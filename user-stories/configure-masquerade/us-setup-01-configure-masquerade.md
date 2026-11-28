@@ -17,12 +17,16 @@ As an AdonisJS application developer, I want to scaffold and finish Masquerade i
 | Raw session guard | `--guard` or **Raw session guard name** prompt   | Required; no default. 1–128 ASCII bytes matching `[A-Za-z][A-Za-z0-9_-]*`      |
 
 - Omitted flags prompt for their values. Invalid names stop with an error before scaffolding.
-- The command requires configured AdonisJS auth, a resolvable user model, assembler and Lucid. An existing `package.json` that cannot be read or is not JSON stops the command with that error before files are written; if absent, the model directory fallback is used. When no database config is already loaded, configure imports `database.ts` from the host config directory; if that file exists but fails to load, the error stops the command before files are written. Configure resolves the user model from the host import map, falling back to the `adonisrc.ts` models directory. The default Lucid connection’s migration directories take precedence over the `adonisrc.ts` migrations directory. Configure searches those directories for an existing Masquerade migration before selecting a destination. Multiple matches stop configure before it writes files. Generated services, providers, controllers, middleware, config, start files and views follow their respective host directories.
-- Without `--force`, any existing generated destination stops the command with an error and exit code 1 before files are written; if a stub is nonetheless skipped, the command stops with exit code 1 before providers or commands are registered. `--force` replaces other generated files and preserves the existing migration’s path and contents. Optional `--banner`, `--form-controller` and `--control-routes` add host-owned scaffolds.
-- The command creates native-session configuration, authority/user provider and, on first setup, a migration using the fixed v1 schema helpers, registers provider and Ace commands, adds the generated routes file to the `adonisrc.ts` preloads with `--control-routes`, appends the status middleware to the router stack with `--banner`, and prints the steps for the host's effective guard, context middleware and control routes.
+- The command requires configured AdonisJS auth, a resolvable user model, assembler and Lucid. An existing `package.json` that cannot be read or is not JSON stops the command with that error before files are written; if absent, the model directory fallback is used. When no database config is already loaded, configure imports `database.ts` from the host config directory; if that file exists but fails to load, the error stops the command before files are written. Configure resolves the user model from the host import map, falling back to the `adonisrc.ts` models directory. The default Lucid connection’s migration directories take precedence over the `adonisrc.ts` migrations directory. Configure searches those directories for existing modes and events migrations independently before selecting destinations. Multiple matches for either table stop configure before it writes files; an occupied proposed path that Lucid ignores also stops configure. Generated services, providers, controllers, middleware, config, start files and views follow their respective host directories.
+- Without `--force`, any existing generated destination stops the command with an error and exit code 1 before files are written; if a stub is nonetheless skipped, the command stops with exit code 1 before providers or commands are registered. `--force` replaces other generated files and preserves each existing table migration’s path and contents, generating only a missing table migration. Optional `--banner`, `--form-controller` and `--control-routes` add host-owned scaffolds.
+- The command creates native-session configuration, authority/user provider and, on first setup, separate modes and events migrations using the fixed v1 schema helpers, registers provider and Ace commands, adds the generated routes file to the `adonisrc.ts` preloads with `--control-routes`, appends the status middleware to the router stack with `--banner`, and prints the steps for the host's effective guard, context middleware and control routes.
 - Native opaque access-token integration is host-configured separately with an effective token guard and authority, as described in the [access-token guide](../../docs/guide/access-tokens.md). Configure does not automatically wire token authentication.
-- Host completes account incarnation, security stamp, active-account and deny-by-default `canMasquerade` callback behaviour, reviews and applies the migration, and verifies context enforcement before enforcing it.
+- Host completes account incarnation, security stamp, active-account and deny-by-default `canMasquerade` callback behaviour, reviews and applies the migrations, and verifies context enforcement before enforcing it.
 - `defineConfig` normalises and validates supplied values. To defer native adapter or policy wiring until provider boot, follow [US-SETUP-03](us-setup-03-register-integration-callbacks.md). Custom authorities/stores are explicit host integrations; this scaffold does not infer their policy.
+
+Additional configure flags default to off: `--force` refreshes generated destinations while preserving discovered migrations; `--banner` generates and registers status middleware plus an Edge banner; `--form-controller` generates an HTML adapter; `--control-routes` generates and preloads JSON routes, or form routes when combined with `--form-controller`, plus separate limiters. `--control-routes` requires an existing host limiter config before generation. Named route-marker middleware is registered as `masquerade` even without these optional flags.
+
+Configuration inputs, defaults and Lucid persistence choices are shared in [the integration reference](../REFERENCE.md#configuration-and-persistence).
 
 ## User flow
 
@@ -37,11 +41,11 @@ flowchart TD
     M -->|Yes| D{"Generated destination already exists?"}
     D -->|Yes without force| E["Existing files remain unchanged; review or rerun with force"]
     D -->|No| S{"Any generated path skipped?"}
-    D -->|Yes with force| U["Refresh scaffolds and keep any existing migration"]
+    D -->|Yes with force| U["Refresh scaffolds and keep existing table migrations"]
     U --> S
     S -->|Yes| T["See partial-files error; nothing registered; review and rerun with force"]
-    S -->|No| F["Review config, provider, migration and host wiring"]
-    F --> G["Implement host policy and apply migration"]
+    S -->|No| F["Review config, provider, migrations and host wiring"]
+    F --> G["Implement host policy and apply migrations"]
     G --> H["Exercise status/start/stop and context-protected routes"]
 ```
 
@@ -60,14 +64,13 @@ flowchart TD
     D -->|No| E
     D -->|Yes| L["resolveMigrationFolders uses loaded config or loadDatabaseConfig"]
     L -->|loadDatabaseConfig throws| R
-    L --> M{"resolveMigrationPathOrReport resolves an unambiguous destination?"}
+    L --> M{"resolveMigrationPathsOrReport resolves an unambiguous destination?"}
     M -->|No| E
     M -->|Yes| X{"Destinations exist and no force?"}
     X -->|Yes| Y["Log existing-files error, exitCode 1, stop"]
     X -->|No| F["codemods.makeUsingStub for other scaffolds"]
-    F --> P{"Existing migration found?"}
-    P -->|Yes| Z
-    P -->|No| Q["codemods.makeUsingStub for the v1 migration"]
+    F --> P["For modes and events separately, preserve discovered migrations"]
+    P --> Q["codemods.makeUsingStub only for each missing v1 table migration"]
     Q --> Z{"Any stub skipped?"}
     Z -->|Yes| Y2["Log skipped-paths error, exitCode 1, stop before registration"]
     Z -->|No| G["codemods.updateRcFile registers providers, commands and the routes preload; registerMiddleware adds the banner middleware"]

@@ -14,6 +14,9 @@ As a signed-in actor, I want to read my current support mode and context token s
 - The response shows the stored idle or active `ModeView` and a context token. An active stored row remains displayed as active even after its expiry until admission or cleanup processes it; status itself does not expire the mode, recheck target admission policy, or write mode state.
 - The context token identifies the current mode context for freshness checks; it does not authorise business access or replace route policy, context middleware, or the raw actor credential.
 
+- `ModeView` always contains `isMasquerading` and `contextToken`; active views additionally contain `targetId`, `access`, `startedAt` and `expiresAt`. It does not expose the start reason, target credentials or full user models.
+- The separate service API `resolveView(request)` uses the same memoised business admission as `resolve(request)`, rather than this read-only status path. If that admission successfully clears an expired or invalid mode, `resolveView` can return its resulting idle view while `resolve` and authentication keep rejecting the original request. Other failures propagate. See [the admission flow](../protect-native-account/us-account-03-invalidate-account-snapshot.md#code-flow).
+
 ## User flow
 
 ```mermaid
@@ -33,12 +36,16 @@ Scope: raw-guarded status read. It projects the stored row without expiring or r
 ```mermaid
 flowchart TD
  A["runtime.registerRoutes mounts GET / with raw-auth route middleware"] --> B["MasqueradeController.status"]
- B --> C["MasqueradeController.control checks selected guard kind is raw"]
+ B --> C["MasqueradeController.#control checks selected guard kind is raw"]
  C --> D["MasqueradeService.status resolves actor including native token ability, then reads stored row"]
  C -->|Non-raw selection| X["Propagate unavailable"]
  D -->|Authentication, ability or store failure| Y["Propagate refusal"]
  D --> E["buildModeView projects idle/active fields and context token"]
  E --> F["Return ModeView without a mode write or target admission policy check"]
+ P["Separate service.resolveView(request)"] --> Q["admitOnce memoises request admission"]
+ Q -->|Admitted| R["Return admitted.view"]
+ Q -->|Successfully expired or invalidated here| S["Return cached idle view; resolve and guards still reject this request"]
+ Q -->|Other failure| T["Propagate failure without admission retry"]
 ```
 
 **Code references:** [route mount](../../src/http/control_routes.ts), [controller](../../src/http/masquerade_controller.ts), [service status](../../src/service.ts), [mode projection](../../src/mode_projection.ts)

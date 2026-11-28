@@ -49,6 +49,10 @@ flowchart TD
     I -->|No| J["next()"]
     I -->|Yes| K["runtime.admit(ctx); share masquerade to view and inertia"]
     K --> J
+    B -->|Runtime resolution failure| X["Propagate failure; no newly shared state"]
+    D -->|Admission failure| X
+    E -->|Authentication, ability or store failure| X
+    K -->|Admission failure| X
 ```
 
 **Code references:** [Edge helpers](../../src/http/edge.ts), [status middleware stub](../../stubs/app/middleware/share_masquerade_status_middleware.stub), [banner stub](../../stubs/resources/views/components/masquerade/banner.stub), [banner option in configure](../../configure.ts), [security guide](../../docs/guide/security.md#context-tokens-and-browser-clients).

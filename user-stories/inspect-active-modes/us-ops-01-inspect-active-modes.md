@@ -39,9 +39,14 @@ flowchart TD
     A["StatusCommand.run"] --> B["Validate limit and load masquerade config"]
     B --> C["listActiveModes(config, dependencies, { limit })"]
     C --> D["openOperatorStore and read active modes"]
+    B -->|Invalid input or setup| X["Propagate error; no success table"]
+    C -->|Store or candidate validation fails| X
     D --> E{"Any modes?"}
     E -->|No| F["Log No active masquerade modes"]
     E -->|Yes| G["Render table with namespace, actor, incarnation, target, access and expiry"]
+    G --> H{"Returned count equals limit?"}
+    H -->|Yes| I["Log first-page limit notice"]
+    H -->|No| J["Finish without limit notice"]
 ```
 
 **Code references:** [StatusCommand](../../commands/status.ts), [active mode query](../../src/active_modes.ts), [operations guide](../../docs/guide/operations.md#see-and-end-active-modes).
