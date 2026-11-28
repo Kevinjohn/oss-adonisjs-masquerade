@@ -1,5 +1,7 @@
 # US-TESTING-01 — Exercise support mode in API client tests
 
+**Refresh scope:** Excluded from the package-code reconciliation at `0eaf3b95`; retained unchanged in substance and not source-verified by this refresh. This story describes test-support APIs.
+
 As an application test author, I want to exercise a real support mode through the API client so that my route tests include the host's authentication, context, policy and audit boundaries.
 
 **Status:** Current; source-reviewed Japa API-client plugin.

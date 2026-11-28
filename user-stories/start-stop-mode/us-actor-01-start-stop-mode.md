@@ -32,7 +32,9 @@ The JSON controller requires a raw guard for both start and stop. It forwards in
 
 The generated form controller uses the shared transition path for an explicit HTML preference. It accepts URL-encoded forms, flashes the action on success or the stable Masquerade code on failure, then redirects to the host-selected path. Other exceptions propagate. Requests preferring JSON delegate to the package controller. Both response paths prevent caching.
 
-**Source:** [control parser](../../src/http/control_input.ts), [controller](../../src/http/masquerade_controller.ts), [example form controller](../../examples/native-session/app/controllers/masquerade_form_controller.ts). **Coverage:** [controller tests](../../tests/http_controllers.spec.ts), [form adapter tests](../../tests/form_controller_stub.spec.ts).
+**Source:** [control parser](../../src/http/control_input.ts), [controller](../../src/http/masquerade_controller.ts), [generated form controller](../../stubs/app/controllers/masquerade_form_controller.stub). **Coverage:** [controller tests](../../tests/http_controllers.spec.ts), [form adapter tests](../../tests/form_controller_stub.spec.ts).
+
+The default [Lucid transition boundary](../REFERENCE.md#configuration-and-persistence) saves the row and transition ledger entry together; observer failures cannot undo an acknowledged commit. Custom stores must implement that contract. The optional HTML adapter defaults success and error redirects to `/`; the host overrides them. It changes response presentation, not control validation.
 
 ## User flow
 
@@ -57,7 +59,7 @@ Scope: raw-guarded control handler through the service start transition and resp
 ```mermaid
 flowchart TD
     A["runtime.registerRoutes mounts POST /start"] --> B["MasqueradeController.start"]
-    B --> C["MasqueradeController.control"]
+    B --> C["MasqueradeController.#control"]
     C --> D["resolveRuntime and raw-guard check"]
     D --> E["parseStartControlOrInvalidMarker(ctx)"]
     E --> F["runtime.service.start(ctx, input); authenticate actor and read row"]

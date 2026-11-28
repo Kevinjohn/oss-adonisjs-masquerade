@@ -4,7 +4,9 @@ Source-reviewed integration and operator journeys for Masquerade's HTTP controls
 
 “Current” records source availability under the stated configuration; it does not claim that an application journey was run.
 
-Source baseline: `4a7022eba8375424cf7b2852417ace11569713d4` (0.6.1).
+Source baseline: `0eaf3b95ef4e25024c91f87f74696d6bcd23a62f` (0.7.1).
+
+This refresh reconciles package implementation, exported runtime APIs, configure templates and Ace commands. It excludes tests, test helpers and example applications. All 24 identifiers remain: 20 package stories are reconciled; US-TESTING-01/02, US-AUDIT-03 and US-CONTEXT-03 are retained outside the reviewed scope. Their historical availability labels are not reverified by this refresh.
 
 ## Index
 

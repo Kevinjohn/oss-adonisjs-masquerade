@@ -17,6 +17,19 @@ As an application developer, I want to bind each effective guard to the intended
 - The Account Kit 0.8.0 raw session guard reports `driverName: 'session'` and can be wrapped by the effective session guard. An adapter can omit its driver declaration at boot; live guards must still match. [Session guard coverage](../../tests/effective_session_guard.spec.ts#L330)
 - On the token route the token adapter supplies the actor even if a different actor has a session cookie. Unrelated raw guards can still serve native routes. An ambiguous or unbound raw selection cannot enter the Masquerade service.
 
+The public factories accept the following inputs; none authenticates a request at registration time.
+
+| Factory                                       | Required inputs and omission behavior                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `effectiveSessionGuard(raw)`                  | Required raw guard config provider. It derives the primary raw guard name from configured/native authority; raw and effective names must differ.                                                                                                                                                                                                                                                                                                                 |
+| `effectiveAccessTokensGuard(raw, { guard })`  | Required raw token guard provider and explicit nonempty raw guard name; raw and effective names must differ.                                                                                                                                                                                                                                                                                                                                                     |
+| `sessionAuthority(options)`                   | Required `namespace`, `guard`, shared `provider`, `incarnation` (`id` or callback), `securityStamp(user)`, `isActive(user)`. Authentication reads the provider wrapper's `getId()`; inspection uses `findById`, `getOriginal`, active flag and stamp.                                                                                                                                                                                                            |
+| `accessTokensAuthority(options)`              | Required `guard`, `provider`, nonblank `ability` (at most 128 bytes) and either `authority` or all standalone namespace/incarnation/stamp/active settings. Mixing shared authority with standalone keys is rejected, even when a supplied key is undefined.                                                                                                                                                                                                      |
+| `nativeAuthorities(primary, additional = [])` | Required primary adapter; optional adapter array defaults empty. Additional adapters must share the exact authority object and unique raw names.                                                                                                                                                                                                                                                                                                                 |
+| `accountKitAuthority(options)`                | Required `namespace`, `incarnation`, `kit()`, shared `provider`, and `managedGuard` with `name`, `strategy` and `current(ctx)`. Token strategy requires `ability`; session strategy refuses a supplied ability. The managed current callback supplies `userId` and transport credential reference (`sessionHandle` or `tokenId`, with optional revision); the package passes that object to Account Kit `authentication.current`. Account Kit owns its validity. |
+
+Namespace/account bounds and configuration validation are shared in [REFERENCE](../REFERENCE.md#configuration-and-persistence). A safe integer, bigint or string provider ID becomes a bounded canonical string; Account Kit additionally requires the provider, managed input and current account IDs to agree. The optional driver declaration on custom adapters can defer boot comparison, but never live driver checking on effective routes.
+
 ## User flow
 
 ```mermaid
@@ -41,6 +54,8 @@ flowchart TD
     B --> S{"Drivers match registration?"}
     S -->|Yes| C
     S -->|No| R
+    C -->|Authentication or token ability fails| R
+    C -->|Authenticated| T["Return actor subject to the calling status, control or admission flow"]
 ```
 
 **Code references:** [Runtime validation and request authentication](../../src/integration/runtime_builder.ts#L71), [route selection](../../src/integration/route_guard_selection.ts#L23).
