@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Inspect `config/database.ts` statically via TypeScript AST during `node ace configure` instead of
+  dynamically importing it, so pre-boot configuration works when `config/database.ts` imports
+  `#start/env`.
+- Memoize `assertManagedRouteRegistration` per `(router, registration)` in `AccountKitBlocker` so
+  steady-state requests to managed `accountKit.*` routes do not call `router.toJSON()` on every
+  request.
+- Apply conventions review polish: extract `#hashStamp` and early-return invalidations in
+  `MasqueradeService.#admit`, update security-stamp and form-controller stub wording, fix TSDoc
+  `@example` blocks, record the `VOC-3` departure in `DECISIONS.md`, and remove the untagged
+  `0.1.2-alpha` changelog heading.
+
 ## 0.8.0 - 2026-11-29
 
 - **Breaking:** Require Account Kit `0.11.0` exactly for the optional integration. Use
@@ -471,9 +482,6 @@
 - The `dependency-issues` workflow now opens minor and major update issues monthly instead of
   weekly. Dependabot still opens patch pull requests weekly.
 - Shorten the README to the pitch, install, a route example and links to the guides.
-
-## 0.1.2-alpha - 2026-11-02
-
 - Pin the repository and examples to TypeScript 5.9.3.
 
 ## 0.1.1-alpha - 2026-10-27

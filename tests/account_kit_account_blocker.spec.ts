@@ -152,4 +152,69 @@ test.group('Account Kit host account blocker', () => {
     }
     assert.equal(h.calls.next, 0)
   })
+
+  test('memoizes managed route validation per router and registration and re-checks on changes or failures', async ({
+    assert,
+  }) => {
+    const h = await host()
+    h.ctx.route = { name: 'accountKit.account.password.change' } as HttpContext['route']
+    const make = h.ctx.containerResolver.make
+    let toJsonCalls = 0
+    const mounted = {
+      root: [
+        {
+          name: 'accountKit.account.password.change',
+          methods: ['PATCH'],
+          pattern: '/auth/account/password',
+        },
+      ],
+    }
+    let router = {
+      toJSON: () => {
+        toJsonCalls++
+        return mounted
+      },
+    }
+    let registration: { routes: { name: string; method: string; path: string }[] } | undefined = {
+      routes: [
+        { name: 'account.password.change', method: 'PATCH', path: '/auth/account/password' },
+      ],
+    }
+    h.ctx.containerResolver.make = (async (key: unknown) => {
+      if (key === 'router') return router
+      if (key === 'account_kit.managed_routes') return { registration: () => registration }
+      return make(key as never)
+    }) as typeof make
+
+    assert.equal(await new AccountKitBlocker().handle(h.ctx, h.next), 'handled')
+    assert.equal(await new AccountKitBlocker().handle(h.ctx, h.next), 'handled')
+    assert.equal(toJsonCalls, 1)
+
+    // A new registration object on the same router re-validates.
+    registration = {
+      routes: [
+        { name: 'account.password.change', method: 'PATCH', path: '/auth/account/password' },
+      ],
+    }
+    assert.equal(await new AccountKitBlocker().handle(h.ctx, h.next), 'handled')
+    assert.equal(toJsonCalls, 2)
+
+    // A new router instance re-validates.
+    router = {
+      toJSON: () => {
+        toJsonCalls++
+        return mounted
+      },
+    }
+    assert.equal(await new AccountKitBlocker().handle(h.ctx, h.next), 'handled')
+    assert.equal(toJsonCalls, 3)
+
+    // A failing registration is never cached.
+    registration = {
+      routes: [{ name: 'account.password.change', method: 'POST', path: '/auth/account/password' }],
+    }
+    await rejects(() => new AccountKitBlocker().handle(h.ctx, h.next), /not registered/)
+    await rejects(() => new AccountKitBlocker().handle(h.ctx, h.next), /not registered/)
+    assert.equal(toJsonCalls, 5)
+  })
 })
