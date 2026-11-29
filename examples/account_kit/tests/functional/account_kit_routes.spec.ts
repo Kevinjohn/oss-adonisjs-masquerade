@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import router from '@adonisjs/core/services/router'
 import db from '@adonisjs/lucid/services/db'
-import { managedRouteRegistration } from '@kevinjohn/adonisjs-account-kit/http'
+import managedRoutes from '@kevinjohn/adonisjs-account-kit/services/managed_routes'
 import { LucidControlStore } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
 import User from '#models/user'
 import { approveUsers } from '#tests/helpers/account_kit_admission'
@@ -87,11 +87,11 @@ test.group('packed Account Kit managed route blocker', (group) => {
     const session = await actorSession(actor)
     await startMode(session, target)
     const before = await controlState(actor.id)
-    const registration = managedRouteRegistration(router)
+    const registration = managedRoutes.registration(router)
     assert.exists(registration)
     assert.isTrue(registration!.routes.length > 0)
     for (const route of registration!.routes) {
-      if (route.name === 'account.logout' || route.name === 'auth.csrf') continue
+      if (route.name === 'account.credential.revoke' || route.name === 'auth.csrf') continue
       const path = route.path.replace(/:[^/]+/g, 'not-a-proof')
       const response = await requestManaged(session, path, route.method)
       assert.equal(response.status, 403, `${route.name} ${route.method} ${path}`)
@@ -172,7 +172,7 @@ test.group('packed Account Kit managed route blocker', (group) => {
     const session = await actorSession(actor)
     await startMode(session, target)
     assert.include(
-      managedRouteRegistration(router)?.routes.map((route) => route.name),
+      managedRoutes.registration(router)?.routes.map((route) => route.name),
       'auth.passwordReset.request'
     )
     const before = await db.from('masquerade_modes').where('actor_id', String(actor.id)).first()

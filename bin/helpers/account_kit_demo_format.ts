@@ -11,15 +11,15 @@ const sourcePaths = [
   'start/env.ts',
 ]
 
-function isKitMigration(name: string): boolean {
-  return /^\d+_account_kit_(?:.+)\.ts$/.test(name)
+function isGeneratedAccountMigration(name: string): boolean {
+  return /^\d+_(?:account_kit_.+|create_account_admissions_table)\.ts$/.test(name)
 }
 
 export async function snapshotDemoMigrations(app: string): Promise<Set<string>> {
   const directory = join(app, 'database/migrations')
   try {
     const entries = await readdir(directory)
-    return new Set(entries.filter(isKitMigration))
+    return new Set(entries.filter(isGeneratedAccountMigration))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Set()
     throw error

@@ -332,10 +332,10 @@ and delivery sequencing is in the [development plan](development-plan.md#accepte
   Masquerade issues no target credential and adds no Account Kit storage.
 - Revalidate the actor through both the native raw guard and Account Kit's configured managed
   guard. Account Kit credential rejection remains unauthenticated behavior. Admission is a
-  separate `AccountAdmission` service exported from `@kevinjohn/adonisjs-account-kit/admission`, with DI
-  binding from `@kevinjohn/adonisjs-account-kit/admission/provider`. Hosts import `admissionMiddleware` from
+  separate `AccountAdmission` service exported from `@kevinjohn/adonisjs-account-admission`, with DI
+  binding from `@kevinjohn/adonisjs-account-admission/admission_provider`. Hosts import `createAdmissionMiddleware` from
   the admission entry and apply
-  `admissionMiddleware({ admission: async () => app.container.make(AccountAdmission), guard: managedGuard })`
+  `createAdmissionMiddleware({ guard: managedGuard }).handle(ctx, next)`
   to selected Masquerade control/business routes before `masqueradeContext`, which otherwise may
   read mode and admit the request. In the host's `canMasquerade` policy, resolve the service with
   `const admission = await app.container.make(AccountAdmission)` and check

@@ -33,11 +33,8 @@ export interface AccountKitService {
     }): Promise<AccountKitAccessSnapshot>
     /** Resolve the account behind the current managed credential. */
     current(input: AccountKitAccountInput): Promise<{ id: AccountKitIdentifier }>
-  }
-  /** Managed HTTP registration, checked by the Account Kit provider at startup. */
-  managedHttp?: {
-    /** Throw unless the managed guard is the one Account Kit registered. */
-    assertGuard(guard: AccountKitManagedGuard): unknown
+    /** Require a matching guard when the Account Kit provider validates startup. */
+    assertGuard?(guard: AccountKitManagedGuard): unknown
   }
 }
 /** The Account Kit managed guard that authenticates the actor. */

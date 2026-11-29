@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url'
 import type { ApplicationService } from '@adonisjs/core/types'
 import { IgnitorFactory } from '@adonisjs/core/factories'
 import type { HttpContext, Router } from '@adonisjs/core/http'
+import type { ManagedRoutes, ManagedRoutesOptions } from '@kevinjohn/adonisjs-account-kit/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { test } from '@japa/runner'
 
@@ -20,17 +21,12 @@ type ReadyObservation = {
   registeredRouteCountAtReady?: number
 }
 
-type AccountKitHttpApi = {
-  registerManagedRoutes(router: Router, options: Record<string, unknown>): readonly unknown[]
-  managedRouteRegistration(router: Router): { routes: readonly unknown[] } | undefined
-}
-
-async function loadAccountKitHttp(): Promise<AccountKitHttpApi> {
+function loadAccountKitProvider() {
   const source = process.env.ACCOUNT_KIT_SOURCE
   const entry = source
-    ? pathToFileURL(resolve(source, 'build/http/main.js')).href
-    : '@kevinjohn/adonisjs-account-kit/http'
-  return (await import(entry)) as AccountKitHttpApi
+    ? pathToFileURL(resolve(source, 'build/providers/account_kit_provider.js')).href
+    : '@kevinjohn/adonisjs-account-kit/account_kit_provider'
+  return import(entry)
 }
 
 /** The core app provider writes `.adonisjs/server` under the app root on ready. */
@@ -38,10 +34,10 @@ async function temporaryRoot(): Promise<string> {
   return mkdtemp(join(tmpdir(), 'masquerade-account-kit-'))
 }
 
-function canResolveAccountKitHttp(): boolean {
+function canResolveAccountKitProvider(): boolean {
   if (process.env.ACCOUNT_KIT_SOURCE) return true
   try {
-    import.meta.resolve('@kevinjohn/adonisjs-account-kit/http')
+    import.meta.resolve('@kevinjohn/adonisjs-account-kit/account_kit_provider')
     return true
   } catch {
     return false
@@ -97,7 +93,7 @@ function readyProbe(
   }
 }
 
-function registrationOptions(): Record<string, unknown> {
+function registrationOptions(): ManagedRoutesOptions<unknown> {
   return {
     prefix: '/kit',
     kit: async () => ({}),
@@ -108,7 +104,7 @@ function registrationOptions(): Record<string, unknown> {
       current: async () => ({}),
     },
     enabled: ['passwordReset'],
-  }
+  } as unknown as ManagedRoutesOptions<unknown>
 }
 
 async function hasBlockerOnEveryManagedRoute(router: Router, expected: unknown): Promise<boolean> {
@@ -143,7 +139,7 @@ test.group('Account Kit integration lifecycle', () => {
   }) => {
     const events: string[] = []
     const root = await temporaryRoot()
-    const accountKitHttp = await loadAccountKitHttp()
+    let managedRoutes: ManagedRoutes
 
     class BlockManagedRoutesMiddleware {
       async handle(ctx: HttpContext, next: NextFn): Promise<unknown> {
@@ -160,7 +156,7 @@ test.group('Account Kit integration lifecycle', () => {
     const readyProvider = readyProbe(
       readyObservations,
       false,
-      (router) => accountKitHttp.managedRouteRegistration(router)?.routes.length ?? 0
+      (router) => managedRoutes.registration(router)?.routes.length ?? 0
     )
     const app = new IgnitorFactory()
       .withCoreProviders()
@@ -169,6 +165,7 @@ test.group('Account Kit integration lifecycle', () => {
         rcFileContents: {
           providers: [
             () => import('./helpers/auth_manager_provider.js'),
+            loadAccountKitProvider,
             async () => ({ default: readyProvider }),
           ],
         },
@@ -181,8 +178,9 @@ test.group('Account Kit integration lifecycle', () => {
       await app.boot()
       const router = await app.container.make('router')
       router.use([initializeAuthImport, blockerImport])
-      accountKitHttp.registerManagedRoutes(router, registrationOptions())
-      const registrationBeforeStart = accountKitHttp.managedRouteRegistration(router)
+      managedRoutes = await app.container.make('account_kit.managed_routes')
+      managedRoutes.register(router, registrationOptions())
+      const registrationBeforeStart = managedRoutes.registration(router)
       assert.exists(registrationBeforeStart, 'registration should be available immediately')
       assert.isAbove(registrationBeforeStart!.routes.length, 0)
 
@@ -191,7 +189,7 @@ test.group('Account Kit integration lifecycle', () => {
         await server.boot()
       })
 
-      const registered = accountKitHttp.managedRouteRegistration(router)
+      const registered = managedRoutes.registration(router)
       assert.exists(registered)
       assert.isAbove(registered!.routes.length, 0)
       assert.deepEqual(readyObservations, [
@@ -238,13 +236,15 @@ test.group('Account Kit integration lifecycle', () => {
       const noBlockerApp = new IgnitorFactory()
         .withCoreProviders()
         .withCoreConfig()
+        .merge({ rcFileContents: { providers: [loadAccountKitProvider] } })
         .create(pathToFileURL(root + '/'))
         .createApp('web')
       try {
         await noBlockerApp.init()
         await noBlockerApp.boot()
         const noBlockerRouter = await noBlockerApp.container.make('router')
-        accountKitHttp.registerManagedRoutes(noBlockerRouter, registrationOptions())
+        const noBlockerRoutes = await noBlockerApp.container.make('account_kit.managed_routes')
+        noBlockerRoutes.register(noBlockerRouter, registrationOptions())
         noBlockerRouter.commit()
         assert.isAbove(
           (noBlockerRouter.toJSON().root ?? []).filter((route) =>
@@ -264,7 +264,7 @@ test.group('Account Kit integration lifecycle', () => {
       await rm(root, { recursive: true, force: true })
     }
   }).skip(
-    !canResolveAccountKitHttp() && !process.env.CI,
+    !canResolveAccountKitProvider() && !process.env.CI,
     'requires installed Account Kit or ACCOUNT_KIT_SOURCE'
   )
 

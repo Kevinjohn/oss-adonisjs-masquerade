@@ -1,6 +1,6 @@
 import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
-import { AccountAdmission } from '@kevinjohn/adonisjs-account-kit/admission'
+import { AccountAdmission } from '@kevinjohn/adonisjs-account-admission'
 import AdmissionRequiredError from '#exceptions/admission_required_error'
 
 const gated = ['/dashboard', '/support', '/masquerade', '/api/masquerade']

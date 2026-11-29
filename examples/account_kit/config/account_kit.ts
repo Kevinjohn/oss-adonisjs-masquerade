@@ -1,4 +1,5 @@
 import app from '@adonisjs/core/services/app'
+import logger from '@adonisjs/core/services/logger'
 import env from '#start/env'
 import {
   createActionUrls,
@@ -49,5 +50,9 @@ export default defineConfig({
       emailChange: 'confirm-email',
     },
   }),
-  notify: createLogNotifications({ brandName: 'Consumer fixture', environment: 'development' }),
+  notify: createLogNotifications({
+    logger: () => logger,
+    brandName: 'Consumer fixture',
+    environment: 'development',
+  }),
 })

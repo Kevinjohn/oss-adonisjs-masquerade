@@ -16,7 +16,7 @@ does not establish what an arbitrary host handler or middleware does.
 
 The report and the global Account Kit blocker use the same route-name rule. After the integration
 provider verifies blocker installation and route registration, the report labels
-`accountKit.account.logout` and `accountKit.auth.csrf` as `Account Kit managed (exempt)` and other
+`accountKit.account.credential.revoke` and `accountKit.auth.csrf` as `Account Kit managed (exempt)` and other
 `accountKit.*` routes as `Account Kit managed (blocked while active)`. Before verification, the
 report labels every `accountKit.*` route `UNCLASSIFIED` with a missing or unverified blocker note.
 Account Kit's `except` option omits endpoints from both mounting and registration. A host-added

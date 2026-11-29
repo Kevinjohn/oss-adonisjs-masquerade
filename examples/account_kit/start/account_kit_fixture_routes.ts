@@ -2,7 +2,7 @@ import app from '@adonisjs/core/services/app'
 import router from '@adonisjs/core/services/router'
 import vine from '@vinejs/vine'
 import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
-import { AccountAdmission, admissionMiddleware } from '@kevinjohn/adonisjs-account-kit/admission'
+import { createAdmissionMiddleware } from '@kevinjohn/adonisjs-account-admission'
 import { managedGuard } from '#services/account_kit_guard'
 
 const changePasswordValidator = vine.compile(
@@ -18,6 +18,9 @@ const changePasswordValidator = vine.compile(
  * masquerading, so this exercises the host-owned raw-actor path without changing that blocker.
  */
 if (process.env.NODE_ENV === 'test') {
+  const admit = createAdmissionMiddleware({ guard: managedGuard })
+  const requireAdmission = admit.handle.bind(admit)
+
   router
     .post('/account/password', async (context) => {
       const { currentPassword, newPassword } =
@@ -44,12 +47,7 @@ if (process.env.NODE_ENV === 'test') {
       }
       return context.response.ok({ changed: true })
     })
-    .use(
-      admissionMiddleware({
-        admission: () => app.container.make(AccountAdmission),
-        guard: managedGuard,
-      })
-    )
+    .use(requireAdmission)
 
   // These raw-actor fixture routes call Account Kit's public session-management service. The
   // mounted managed routes are intentionally blocked while masquerading, so the fixture seam
@@ -64,12 +62,7 @@ if (process.env.NODE_ENV === 'test') {
       })
       return context.response.ok(result)
     })
-    .use(
-      admissionMiddleware({
-        admission: () => app.container.make(AccountAdmission),
-        guard: managedGuard,
-      })
-    )
+    .use(requireAdmission)
 
   router
     .post('/account/sessions/revoke-others', async (context) => {
@@ -77,12 +70,7 @@ if (process.env.NODE_ENV === 'test') {
       const kit = await app.container.make(AccountKit)
       return context.response.ok(await kit.authentication.sessions.revokeOthers({ current }))
     })
-    .use(
-      admissionMiddleware({
-        admission: () => app.container.make(AccountAdmission),
-        guard: managedGuard,
-      })
-    )
+    .use(requireAdmission)
 
   router
     .post('/account/sessions/revoke-all', async (context) => {
@@ -91,10 +79,5 @@ if (process.env.NODE_ENV === 'test') {
       await kit.authentication.sessions.revokeAll({ current })
       return context.response.noContent()
     })
-    .use(
-      admissionMiddleware({
-        admission: () => app.container.make(AccountAdmission),
-        guard: managedGuard,
-      })
-    )
+    .use(requireAdmission)
 }
