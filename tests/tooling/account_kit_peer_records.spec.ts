@@ -15,13 +15,13 @@ test('the changelog and maintainer records name the declared Account Kit peer', 
 }) => {
   const manifest = JSON.parse(await read('package.json'))
   const peer: string = manifest.peerDependencies[peerName]
-  assert.match(peer, /^\^\d+\.\d+\.\d+$/)
-  const version = peer.slice(1)
+  assert.match(peer, /^\d+\.\d+\.\d+$/)
+  const version = peer
 
   const changelog = await read('CHANGELOG.md')
   assert.match(
     changelog.replace(/\s+/g, ' '),
-    new RegExp(`(?:Account Kit|\`${peerName}\`)[^.]*\`\\^${version.replaceAll('.', '\\.')}\``)
+    new RegExp(`(?:Account Kit|\`${peerName}\`)[^.]*\`${version.replaceAll('.', '\\.')}\``)
   )
 
   const conventions = await read('docs/maintainers/conventions.md')
@@ -38,8 +38,8 @@ test('the changelog and maintainer records name the declared Account Kit peer', 
 test('user-facing pages name only the declared Account Kit peer', async ({ assert }) => {
   const manifest = JSON.parse(await read('package.json'))
   const peer: string = manifest.peerDependencies[peerName]
-  assert.match(peer, /^\^\d+\.\d+\.\d+$/)
-  const version = peer.slice(1)
+  assert.match(peer, /^\d+\.\d+\.\d+$/)
+  const version = peer
 
   const stale: string[] = []
   for (const path of trackedMarkdown(['docs/guide/*.md', 'README*.md']).filter(isKitVersionedDoc)) {

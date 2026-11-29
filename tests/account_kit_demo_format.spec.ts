@@ -17,14 +17,14 @@ test.group('Account Kit demo formatting', (group) => {
     return async () => rm(app, { recursive: true, force: true })
   })
 
-  test('selects only newly generated Kit migrations', async ({ assert }) => {
+  test('selects only newly generated Kit and Admission migrations', async ({ assert }) => {
     const migrations = join(app, 'database/migrations')
     await writeFile(join(migrations, '100_account_kit_create_accounts.ts'), 'existing')
     const before = await snapshotDemoMigrations(app)
-    await writeFile(join(migrations, '101_account_kit_admission_create_admissions.ts'), 'new')
+    await writeFile(join(migrations, '101_create_account_admissions_table.ts'), 'new')
     await writeFile(join(migrations, '102_create_other_table.ts'), 'other')
     assert.deepEqual(await newDemoMigrationPaths(app, before), [
-      'database/migrations/101_account_kit_admission_create_admissions.ts',
+      'database/migrations/101_create_account_admissions_table.ts',
     ])
     assert.equal(
       await readFile(join(migrations, '100_account_kit_create_accounts.ts'), 'utf8'),

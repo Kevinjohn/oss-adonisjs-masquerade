@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module'
 import { IgnitorFactory } from '@adonisjs/core/factories'
 import type { ApplicationService } from '@adonisjs/core/types'
 import type { Router } from '@adonisjs/core/http'
+import type { ManagedRoutes, ManagedRoutesOptions } from '@kevinjohn/adonisjs-account-kit/http'
 import type { HttpContext } from '@adonisjs/core/http'
 import { test } from '@japa/runner'
 import AccountKitProvider from '../providers/account_kit_provider.ts'
@@ -17,7 +18,7 @@ import { accountKitBlockerStatus } from '../src/integration/account_kit_status.t
 function canLoadKit(): boolean {
   if (process.env.ACCOUNT_KIT_SOURCE) return true
   try {
-    import.meta.resolve('@kevinjohn/adonisjs-account-kit/http')
+    import.meta.resolve('@kevinjohn/adonisjs-account-kit/account_kit_provider')
     return true
   } catch {
     return false
@@ -25,31 +26,32 @@ function canLoadKit(): boolean {
 }
 
 if (process.env.ACCOUNT_KIT_SOURCE) {
-  const entry = pathToFileURL(resolve(process.env.ACCOUNT_KIT_SOURCE, 'build/http/main.js')).href
+  const entry = pathToFileURL(
+    resolve(process.env.ACCOUNT_KIT_SOURCE, 'build/providers/account_kit_provider.js')
+  ).href
   registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (specifier === '@kevinjohn/adonisjs-account-kit/http')
+      if (specifier === '@kevinjohn/adonisjs-account-kit/account_kit_provider')
         return { url: entry, shortCircuit: true }
       return nextResolve(specifier, context)
     },
   })
 }
 
-async function register(
+function register(
+  managedRoutes: ManagedRoutes,
   router: Router,
   name = 'web',
   strategy = 'session',
   group?: string
-): Promise<void> {
-  const packagePath = '@kevinjohn/adonisjs-account-kit/http'
-  const kit = await import(packagePath)
+): void {
   const mount = () =>
-    kit.registerManagedRoutes(router, {
+    managedRoutes.register(router, {
       prefix: '/kit',
       kit: async () => ({}),
       guard: { strategy, name, forRequest: () => ({}), current: async () => ({}) },
       enabled: ['authentication', 'passwordReset'],
-    })
+    } as unknown as ManagedRoutesOptions<unknown>)
   if (group) router.group(mount).prefix('/api').as(group)
   else mount()
 }
@@ -72,7 +74,10 @@ async function fixture(
     .withCoreConfig()
     .merge({
       rcFileContents: {
-        providers: options.registered ? [() => import('../providers/masquerade_provider.js')] : [],
+        providers: [
+          () => import('@kevinjohn/adonisjs-account-kit/account_kit_provider'),
+          ...(options.registered ? [() => import('../providers/masquerade_provider.js')] : []),
+        ],
       },
     })
     .create(new URL('../', import.meta.url))
@@ -86,7 +91,8 @@ async function fixture(
         ? async () => ({ default: AccountKitBlocker })
         : () => import('../src/account_kit/managed_blocker_middleware.ts'),
     ])
-  await register(router, 'web', 'session', options.group)
+  const managedRoutes = await app.container.make('account_kit.managed_routes')
+  register(managedRoutes, router, 'web', 'session', options.group)
   const adapter = {
     authority: {
       namespace: 'users',
@@ -100,7 +106,7 @@ async function fixture(
     },
     managedGuard: { name: options.name ?? 'web', strategy: options.strategy ?? 'session' },
     kit: async () => ({
-      managedHttp: {
+      authentication: {
         assertGuard(guard: { name: string; strategy: string }) {
           if (guard.name !== 'web' || guard.strategy !== 'session')
             throw new TypeError('wrong guard')
@@ -114,16 +120,24 @@ async function fixture(
   registry?.register(() => ({ native: adapter as never }))
   const providerApp = {
     container: {
-      make: async (key: unknown) =>
-        key === 'router'
-          ? router
-          : options.registered
-            ? app.container.make(NativeAdapter)
-            : adapter,
+      make: async (key: unknown) => {
+        if (key === 'router') return router
+        if (key === 'account_kit.managed_routes') return managedRoutes
+        if (key === NativeAdapter)
+          return options.registered ? app.container.make(NativeAdapter) : adapter
+        throw new Error(`Unexpected container key: ${String(key)}`)
+      },
     },
     getEnvironment: () => options.environment ?? 'console',
   } as unknown as ApplicationService
-  return { app, router, adapter, providerApp, provider: new AccountKitProvider(providerApp) }
+  return {
+    app,
+    router,
+    managedRoutes,
+    adapter,
+    providerApp,
+    provider: new AccountKitProvider(providerApp),
+  }
 }
 
 async function block(
@@ -153,6 +167,7 @@ async function block(
     containerResolver: {
       make: async (key: unknown) => {
         if (key === 'router') return host.router
+        if (key === 'account_kit.managed_routes') return host.managedRoutes
         if (key === NativeAdapter) return host.adapter
         if (key === 'masquerade.runtime')
           return {
@@ -175,22 +190,22 @@ async function block(
 }
 
 test.group('Account Kit provider', () => {
-  test('requires the native adapter and managed HTTP service before route validation', async ({
+  test('requires the native adapter and authentication service before route validation', async ({
     assert,
   }) => {
-    for (const missing of ['adapter', 'managedHttp'] as const) {
+    for (const missing of ['adapter', 'authentication'] as const) {
       const host = await fixture()
       try {
         if (missing === 'adapter') {
           delete (host.adapter as { kit?: unknown }).kit
         } else {
-          host.adapter.kit = async () => ({ managedHttp: undefined }) as never
+          host.adapter.kit = async () => ({ authentication: undefined }) as never
         }
         await assert.rejects(
           () => host.provider.ready(),
           missing === 'adapter'
             ? 'Account Kit native adapter required'
-            : 'Account Kit managed HTTP service required'
+            : 'Account Kit authentication service required'
         )
       } finally {
         await host.app.terminate()
@@ -325,9 +340,7 @@ test.group('Account Kit provider', () => {
     test(`rejects a registered route with a changed ${field}`, async ({ assert }) => {
       const host = await fixture()
       try {
-        const packagePath = '@kevinjohn/adonisjs-account-kit/http'
-        const { managedRouteRegistration } = await import(packagePath)
-        const registration = managedRouteRegistration(host.router)!
+        const registration = host.managedRoutes.registration(host.router)!
         const route = registration.routes[0] as { method: string; path: string }
         route[field] = field === 'method' ? 'DELETE' : '/wrong'
         await assert.rejects(
@@ -387,7 +400,7 @@ test.group('Account Kit provider', () => {
 
       for (const [name, action, label] of [
         ['accountKit.auth.passwordReset.request', 'MUTATION', 'blocked while active'],
-        ['accountKit.account.logout', 'MUTATION', 'exempt'],
+        ['accountKit.account.credential.revoke', 'MUTATION', 'exempt'],
         ['accountKit.auth.csrf', 'READ', 'exempt'],
         ['host.accountKit.auth.csrf', 'READ', undefined],
       ] as const) {
@@ -435,7 +448,7 @@ test.group('Account Kit provider', () => {
       for (const [name, options, expectedReads] of [
         ['accountKit.auth.passwordReset.request', { active: false }, 1],
         ['accountKit.auth.passwordReset.request', { authenticated: false }, 0],
-        ['accountKit.account.logout', { active: true }, 0],
+        ['accountKit.account.credential.revoke', { active: true }, 0],
         ['accountKit.auth.csrf', { active: true }, 0],
         ['business.route', { active: true }, 0],
       ] as const) {

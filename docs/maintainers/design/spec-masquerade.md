@@ -627,14 +627,14 @@ errors map to 503. There is no actor fallback. Account Kit's current check retai
 session-touch behavior.
 
 Account admission remains a separate host gate. Obtain `AccountAdmission` from
-`@kevinjohn/adonisjs-account-kit/admission`; its provider is `@kevinjohn/adonisjs-account-kit/admission/provider`.
-The provider supplies the DI binding; import `admissionMiddleware` separately from
-`@kevinjohn/adonisjs-account-kit/admission`. On host-selected Masquerade control and business routes, register
-`admissionMiddleware({ admission: async () => app.container.make(AccountAdmission), guard: managedGuard })`
+`@kevinjohn/adonisjs-account-admission`; its provider is `@kevinjohn/adonisjs-account-admission/admission_provider`.
+The provider supplies the DI binding; import `createAdmissionMiddleware` separately from
+`@kevinjohn/adonisjs-account-admission`. On host-selected Masquerade control and business routes, register
+`createAdmissionMiddleware({ guard: managedGuard }).handle(ctx, next)`
 before `masqueradeContext`. The middleware calls the admission service's `.require`. The context
 middleware can read mode and admit business requests, so a route-level admission middleware placed
 after it is too late. A revoked actor is denied with
-Account Kit's 403 before the mode row is read or changed; the mode can resume after re-approval if
+Account Admission's 403 before the mode row is read or changed; the mode can resume after re-approval if
 no other invalidation occurred. Hosts that need revocation to end a mode use `changeRestriction`.
 For target policy, resolve `const admission = await app.container.make(AccountAdmission)` and call
 `await admission.isAdmitted(target.id)` inside `canMasquerade`. Target admission is therefore
@@ -645,7 +645,7 @@ re-evaluated on each active admission and denial follows the existing `policy_de
 
 The host installs the adapter global router middleware after session and `initialize_auth`
 middleware, in `start/kernel.ts`. It identifies managed requests by route name beginning `accountKit.`. While a mode is
-active, it blocks every such route except `accountKit.account.logout` and
+active, it blocks every such route except `accountKit.account.credential.revoke` and
 `accountKit.auth.csrf`, returning `E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: 'sensitive'` before
 the handler. This applies to each HTTP method and to custom prefixes or excluded endpoints.
 
@@ -659,8 +659,8 @@ validation, canonical owner key and clock. It opens no second store, does not ca
 expired mode passes; store failure returns 503. A token lacking the Masquerade ability is still
 subject to this blocker when the raw guard authenticates it.
 
-The provider's `ready` hook checks `kit.managedHttp.assertGuard(managedGuard)`, verifies that every
-mounted `accountKit.*` route corresponds to a `managedRouteRegistration` entry, and records that the
+The provider's `ready` hook checks `kit.authentication.assertGuard(managedGuard)`, verifies that every
+mounted `accountKit.*` route corresponds to an entry from `managedRoutes.registration(router)`, and records that the
 blocker is installed for the route report. A failed check fails startup. The HTTP lifecycle runs
 `ready` after the router commits. The console lifecycle used by `masquerade:routes` runs `ready`
 before command execution and before router commit, so when `app.getEnvironment()` is `console` and

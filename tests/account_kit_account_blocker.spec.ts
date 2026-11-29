@@ -124,7 +124,7 @@ test.group('Account Kit host account blocker', () => {
       'masquerade.stop',
       'host.logout',
       'host.csrf',
-      'accountKit.account.logout',
+      'accountKit.account.credential.revoke',
       'accountKit.auth.csrf',
     ]) {
       h.ctx.route = { name } as HttpContext['route']

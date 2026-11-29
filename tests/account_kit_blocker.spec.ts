@@ -66,7 +66,7 @@ test.group('Account Kit managed route coverage', () => {
   test('marks logout and CSRF as exempt in a verified route report', async ({ assert }) => {
     const exempt = {
       root: [
-        { ...managed.root[0], name: 'accountKit.account.logout', methods: ['POST'] },
+        { ...managed.root[0], name: 'accountKit.account.credential.revoke', methods: ['POST'] },
         { ...managed.root[0], name: 'accountKit.auth.csrf', methods: ['GET'] },
       ],
     }

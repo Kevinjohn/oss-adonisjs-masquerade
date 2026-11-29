@@ -90,7 +90,7 @@ test('applies optional Account Kit host route imports and other wiring', async (
     )
     assert.include(
       await readFile(join(patchedApp, 'adonisrc.ts'), 'utf8'),
-      "() => import('@kevinjohn/adonisjs-account-kit/admission/provider')"
+      "() => import('@kevinjohn/adonisjs-masquerade/account-kit/provider')"
     )
 
     const alternateApp = await createHost(root)

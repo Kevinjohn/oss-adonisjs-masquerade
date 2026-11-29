@@ -1,10 +1,10 @@
 import app from '@adonisjs/core/services/app'
 import router from '@adonisjs/core/services/router'
 import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
-import { registerManagedRoutes } from '@kevinjohn/adonisjs-account-kit/http'
+import managedRoutes from '@kevinjohn/adonisjs-account-kit/services/managed_routes'
 import { managedGuard } from '#services/account_kit_guard'
 
-registerManagedRoutes(router, {
+managedRoutes.register(router, {
   prefix: '/kit',
   except: ['auth.methods'],
   enabled: [

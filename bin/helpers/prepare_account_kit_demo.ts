@@ -67,7 +67,7 @@ export async function prepare(
     childEnv,
     signal
   )
-  await ensureKitArtifact(join(workspace, 'account-kit-0.8.0.tgz'), signal)
+  await ensureKitArtifact(join(workspace, 'account-kit-0.11.0.tgz'), signal)
   signal?.throwIfAborted()
   await copyNativeDemo(native, app)
   await overlay(demo, app)
@@ -116,7 +116,8 @@ export async function prepare(
     process.execPath,
     [
       'ace.js',
-      'account-kit:admission:install',
+      'configure',
+      '@kevinjohn/adonisjs-account-admission',
       '--users-table=users',
       '--user-id-type=integer',
       '--migration-directory=database/migrations',

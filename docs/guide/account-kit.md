@@ -1,16 +1,28 @@
 # Account Kit integration preview
 
 This page describes the Account Kit adapter planned for Masquerade v1.2. It is a prerelease
-integration preview using the scoped Account Kit `0.8.0` GitHub release. Install its tarball
+integration preview using the scoped Account Kit `0.11.0` GitHub release. Install its tarball
 with pnpm:
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.8.0/kevinjohn-adonisjs-account-kit-0.8.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.11.0/kevinjohn-adonisjs-account-kit-0.11.0.tgz
 ```
 
 Verify the downloaded archive against the SHA-256 published in the
-[Account Kit 0.8.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.8.0)
+[Account Kit 0.11.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.11.0)
 before installing it.
+
+If the host uses admission, install Account Admission `0.1.0`, then run its configure command and
+review `config/admission.ts` before applying migrations. If migrating an existing admission
+installation, keep the existing `account_admissions` migration and data. Replace the old provider
+and command loader in `adonisrc.ts`, then update the admission config and middleware. The
+[Account Admission upgrade instructions](https://github.com/Kevinjohn/oss-adonisjs-account-admission#move-from-account-kits-bundled-admission)
+cover the config keys and error codes.
+
+```sh
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.1.0/kevinjohn-adonisjs-account-admission-0.1.0.tgz
+node ace configure @kevinjohn/adonisjs-account-admission
+```
 
 Account Kit's HTTP integration requires the host-provided `@vinejs/vine` `^4.4.0` dependency. The
 standard AdonisJS native-auth host already includes it.
@@ -86,7 +98,7 @@ import { defineConfig } from '@kevinjohn/adonisjs-masquerade'
 import { accountKitAuthority } from '@kevinjohn/adonisjs-masquerade/account-kit'
 import { LucidControlStore } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
 import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
-import { AccountAdmission } from '@kevinjohn/adonisjs-account-kit/admission'
+import { AccountAdmission } from '@kevinjohn/adonisjs-account-admission'
 import app from '@adonisjs/core/services/app'
 import { Database } from '@adonisjs/lucid/database'
 import type User from '#models/user'
@@ -173,8 +185,8 @@ export default class MasqueradeNativeProvider {
 ```
 
 Replace the sample model fields and policy with the host's persisted identity and authorisation
-rules. `AccountAdmission` is the service from the host's Account Kit admission provider; it reads
-the same admission configuration used by Account Kit's route middleware.
+rules. `AccountAdmission` is the service from the host's Account Admission provider; it reads
+the same admission configuration used by Account Admission's route middleware.
 
 The adapter reads Account Kit's account snapshot and revision together. A missing, restricted or
 inactive account is ineligible; an operational error fails closed as unavailable. The adapter does
@@ -198,18 +210,18 @@ const masqueradeContext = effective.context
 
 ## Keep admission gates in their proper places
 
-Account Kit admission is separate from account restriction. `canAccess` controls whether an account
+Account Admission is separate from account restriction. `canAccess` controls whether an account
 may authenticate; admission controls whether a signed-in account may use host routes. Keep
 `canAccess` restriction-only.
 
 For **actor admission**, resolve `AccountAdmission` from
-`@kevinjohn/adonisjs-account-kit/admission` and gate the host's Masquerade control and business routes before
-the global `masqueradeContext` middleware. A route-level `admissionMiddleware` is too late when
+`@kevinjohn/adonisjs-account-admission` and gate the host's Masquerade control and business routes before
+the global `masqueradeContext` middleware. A route-level admission middleware is too late when
 `masqueradeContext` runs globally first: active admission can read or invalidate the mode before the
 route middleware runs. Use a host global middleware after Auth initialisation, scoped to the
 explicitly named control and protected business routes. Keep Account Kit's own limited routes and
-public authentication flows outside that scope. The example below wraps Account Kit's
-`admissionMiddleware` and uses route-name prefixes; change the prefixes to match the routes your
+public authentication flows outside that scope. The example below wraps Account Admission's
+`createAdmissionMiddleware` and uses route-name prefixes; change the prefixes to match the routes your
 application protects. Every protected control or business route must have a name that matches one
 of those prefixes; unnamed routes are outside this gate. For example, name a protected `/business`
 route with `.as('business.customers')` when `business.` is in `protectedPrefixes`.
@@ -218,15 +230,11 @@ route with `.as('business.customers')` when `business.` is in `protectedPrefixes
 // app/middleware/account_kit_actor_admission_middleware.ts
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
-import app from '@adonisjs/core/services/app'
-import { AccountAdmission, admissionMiddleware } from '@kevinjohn/adonisjs-account-kit/admission'
+import { createAdmissionMiddleware } from '@kevinjohn/adonisjs-account-admission'
 import { managedGuard } from '#services/account_kit_guard'
 
 const protectedPrefixes = ['masquerade.', 'token.masquerade.', 'business.']
-const requireAdmission = admissionMiddleware({
-  admission: () => app.container.make(AccountAdmission),
-  guard: managedGuard,
-})
+const requireAdmission = createAdmissionMiddleware({ guard: managedGuard })
 
 export default class AccountKitActorAdmissionMiddleware {
   async handle(ctx: HttpContext, next: NextFn): Promise<void> {
@@ -235,7 +243,7 @@ export default class AccountKitActorAdmissionMiddleware {
       await next()
       return
     }
-    await requireAdmission(ctx, next)
+    await requireAdmission.handle(ctx, next)
   }
 }
 ```
@@ -243,7 +251,7 @@ export default class AccountKitActorAdmissionMiddleware {
 The repository's Account Kit test fixture gates by path instead; either works when every protected control and business route is covered.
 
 Place that middleware before `masqueradeContext` in `start/kernel.ts`. Then a denied actor receives
-Account Kit's admission response before Masquerade reads the mode; the row stays untouched and can
+Account Admission's response before Masquerade reads the mode; the row stays untouched and can
 resume after approval if no other condition changed. Use `changeRestriction` when revoking admission
 must also advance the account revision and invalidate the mode.
 
@@ -271,7 +279,7 @@ providers: [
   // Keep the framework providers required by your strategy (including Lucid and limiter) in
   // their normal host order before the Account Kit provider.
   () => import('@kevinjohn/adonisjs-account-kit/account_kit_provider'),
-  () => import('@kevinjohn/adonisjs-account-kit/admission/provider'),
+  () => import('@kevinjohn/adonisjs-account-admission/admission_provider'),
   () => import('#providers/masquerade_native_provider'),
   () => import('@kevinjohn/adonisjs-masquerade/masquerade_provider'),
   () => import('@kevinjohn/adonisjs-masquerade/account-kit/provider'),
@@ -299,12 +307,12 @@ Account Kit. The remaining registered routes are still covered by the global blo
 `accountKit.*` route that is absent from Account Kit's registration fails provider validation rather
 than becoming an unprotected replacement. During its `ready` hook, the provider validates route
 registration and blocker installation once the router is committed; when the host is starting an
-Ace command it commits the router itself first, and it never commits in other environments. Call
-`registerManagedRoutes` outside any route group that has its own name: a group name prefix would
+Ace command it commits the router itself first, and it never commits in other environments. Import `managedRoutes` from
+`@kevinjohn/adonisjs-account-kit/services/managed_routes` and call `managedRoutes.register(router, options)` outside any route group that has its own name: a group name prefix would
 commit the routes as `<group>.accountKit.*`, which the blocker does not match, so startup fails with
 `is not mounted`.
 
-This prerelease interface is verified against Account Kit `0.8.0` (optional peer range `^0.8.0`). Historical matrix results cover the unscoped release for both strategies, with session
+This prerelease interface is verified against Account Kit `0.11.0` (optional peer `0.11.0`). Historical matrix results cover the unscoped release for both strategies, with session
 management on and off, on SQLite and PostgreSQL at the declared floor and latest compatible peers.
 The scoped release is validated separately in the pull request that updates this dependency. Other Account Kit versions and MySQL are not tested; a second composed Masquerade transport is unsupported. The declared release resolves `configProvider` through
 `@adonisjs/core`, so Ace starts under Core `7.0.0`.
@@ -317,8 +325,8 @@ shows a target. It returns `403 E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: 's
 handler. This also applies to an authenticated raw-guard actor whose token lacks the Masquerade
 ability. The blocker reads the existing Masquerade row; a store failure returns 503.
 
-`accountKit.account.logout` and `accountKit.auth.csrf` are exempt. Logout remains available so the
-operator can end their native session. The CSRF endpoint remains available so a session client can
+`accountKit.account.credential.revoke` and `accountKit.auth.csrf` are exempt. Credential revocation remains available so
+the operator can end their native session or revoke the current access token. The CSRF endpoint remains available so a session client can
 fetch a token and stop the mode. These two exemptions and unauthenticated managed requests pass
 without a Masquerade store read. An authenticated request to another managed route reads the actor's mode row:
 an active, unexpired mode is blocked; no row, an idle or expired row, or no active mode for that

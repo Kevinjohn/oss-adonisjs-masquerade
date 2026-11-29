@@ -105,7 +105,7 @@ propagate unchanged.
 The optional [Account Kit integration](account-kit.md) keeps admission distinct from account
 restriction. Account Kit's `canAccess` decision controls authentication eligibility; it does not
 include the separate host admission gate. Resolve `AccountAdmission` from
-`@kevinjohn/adonisjs-account-kit/admission`. Gate the actor's protected control and business routes before the
+`@kevinjohn/adonisjs-account-admission`. Gate the actor's protected control and business routes before the
 global `masqueradeContext` middleware; route-level admission middleware runs too late when that
 global middleware resolves the effective identity first. The [Account Kit guide](account-kit.md)
 shows a scoped pre-context gate. A denied actor then receives the admission response before

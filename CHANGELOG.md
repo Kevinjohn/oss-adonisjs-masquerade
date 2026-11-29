@@ -2,9 +2,12 @@
 
 ## Unreleased
 
-- Declare the optional `@kevinjohn/adonisjs-account-kit` peer as a `^0.8.0` caret range instead of
-  an exact pin, update the Account Kit bump tooling to match, and retire the `PKG-7` convention
-  departure.
+## 0.8.0 - 2026-11-29
+
+- **Breaking:** Require Account Kit `0.11.0` exactly for the optional integration. Use
+  `managedRoutes.register(router, options)` from the Account Kit managed routes service. Hosts using
+  admission install Account Admission `0.1.0` separately and update their configuration, provider
+  and middleware as described in the [integration guide](https://kevinjohn.github.io/oss-adonisjs-masquerade/guide/account-kit).
 
 - Add `MasqueradeRouteMarkerMiddleware` (`/route_marker_middleware`, also exported from `/http`),
   the named-middleware form of `sensitive()` and `allowMutation()`:

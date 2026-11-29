@@ -2,10 +2,12 @@ import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export const kitReleaseUrl =
-  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.8.0/kevinjohn-adonisjs-account-kit-0.8.0.tgz'
-export const kitReleaseSha256 = '292633a28e5cb291c7a6a87e1051ef1125bf5d6d4d55d072d38697dfa8374027'
-export const kitReleaseVersion = '0.8.0'
-export const kitSourceRevision = '42e6c06929baaa01f0c4810e2b9afae2e9953d7d'
+  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.11.0/kevinjohn-adonisjs-account-kit-0.11.0.tgz'
+export const kitReleaseSha256 = '6f5633171a1dce66fc7e1af937c0ef2e06968ae12554314450decaf8a35b0a2f'
+export const admissionReleaseUrl =
+  'https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.1.0/kevinjohn-adonisjs-account-admission-0.1.0.tgz'
+export const kitReleaseVersion = '0.11.0'
+export const kitSourceRevision = '49661fa8f6b8d6d9906896ee2e952f8cb606ddde'
 
 export async function overlay(sourceDir: string, destinationDir: string): Promise<void> {
   for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
@@ -35,6 +37,7 @@ export async function rewriteManifest(
   if (selectedProfile === 'floor') manifest.dependencies['@adonisjs/vite'] = '6.0.1'
   manifest.dependencies['@kevinjohn/adonisjs-masquerade'] = 'file:./masquerade.tgz'
   manifest.dependencies['@kevinjohn/adonisjs-account-kit'] = 'file:./account-kit.tgz'
+  manifest.dependencies['@kevinjohn/adonisjs-account-admission'] = admissionReleaseUrl
   await writeFile(join(app, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
   await writeFile(
     join(app, 'pnpm-workspace.yaml'),
@@ -103,6 +106,6 @@ export async function wireProviders(app: string): Promise<void> {
   await replace(
     join(app, 'adonisrc.ts'),
     "    () => import('@kevinjohn/adonisjs-masquerade/masquerade_provider'),",
-    "    () => import('@kevinjohn/adonisjs-masquerade/masquerade_provider'),\n    () => import('@kevinjohn/adonisjs-masquerade/account-kit/provider'),\n    () => import('@kevinjohn/adonisjs-account-kit/admission/provider'),"
+    "    () => import('@kevinjohn/adonisjs-masquerade/masquerade_provider'),\n    () => import('@kevinjohn/adonisjs-masquerade/account-kit/provider'),"
   )
 }

@@ -5,7 +5,7 @@ import AccountKitBlocker from '../src/account_kit/managed_blocker_middleware.ts'
 import type { AccountKitAdapter } from '../src/types.ts'
 import { assertManagedRouteRegistration } from '../src/account_kit/route_validation.ts'
 import { accountKitBlockerStatus } from '../src/integration/account_kit_status.ts'
-import { readManagedRegistration } from '../src/account_kit/registration.ts'
+import type {} from '@kevinjohn/adonisjs-account-kit/account_kit_provider'
 
 async function checkManagedBlockerCoverage(
   domains: Record<string, { name?: string; middleware: { all(): Set<unknown> } }[]>
@@ -54,11 +54,10 @@ export default class AccountKitProvider {
     if (!adapter.kit || !adapter.managedGuard)
       throw new InvalidArgumentsException('Account Kit native adapter required')
     const kit = await adapter.kit()
-    if (!kit.managedHttp?.assertGuard)
-      throw new InvalidArgumentsException('Account Kit managed HTTP service required')
-    kit.managedHttp.assertGuard(adapter.managedGuard)
+    if (!kit.authentication?.assertGuard)
+      throw new InvalidArgumentsException('Account Kit authentication service required')
+    kit.authentication.assertGuard(adapter.managedGuard)
     const router = await this.app.container.make('router')
-    const registration = await readManagedRegistration(router)
     // Only the console lifecycle reaches ready before the router has committed. HTTP and test
     // lifecycles commit later themselves; committing early there would drop routes a test
     // registers after boot.
@@ -67,7 +66,8 @@ export default class AccountKitProvider {
     // managed request until the HTTP lifecycle reaches ready with a committed router.
     if (!router.commited) return
     const domains = router.toJSON()
-    assertManagedRouteRegistration(domains, registration)
+    const managedRoutes = await this.app.container.make('account_kit.managed_routes')
+    assertManagedRouteRegistration(domains, managedRoutes.registration(router))
     const mounted = Object.values(domains)
       .flat()
       .some((route) => route.name?.startsWith('accountKit.'))

@@ -1,6 +1,5 @@
-import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
-import { AccountAdmission, admissionMiddleware } from '@kevinjohn/adonisjs-account-kit/admission'
+import { createAdmissionMiddleware } from '@kevinjohn/adonisjs-account-admission'
 import { managedGuard } from '#services/account_kit_guard'
 
 /**
@@ -8,6 +7,8 @@ import { managedGuard } from '#services/account_kit_guard'
  * /support workspace and its JSON client, before Masquerade context selection.
  */
 export default class AccountKitAdmissionMiddleware {
+  readonly #admit = createAdmissionMiddleware({ guard: managedGuard })
+
   async handle(context: HttpContext, next: () => Promise<unknown>) {
     const path = context.request.url().split('?', 1)[0]
     const gated =
@@ -23,10 +24,6 @@ export default class AccountKitAdmissionMiddleware {
       path === '/api/support/customer' ||
       path === '/api/business'
     if (!gated) return next()
-    const admit = admissionMiddleware({
-      admission: () => app.container.make(AccountAdmission),
-      guard: managedGuard,
-    })
-    return admit(context, next)
+    return this.#admit.handle(context, next)
   }
 }

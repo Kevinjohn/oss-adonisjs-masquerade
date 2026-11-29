@@ -1,3 +1,4 @@
+import { admissionReleaseUrl } from './account_kit_host_wiring.ts'
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
@@ -73,7 +74,8 @@ export async function rewriteDemoManifest(app: string): Promise<void> {
     allowScripts?: Record<string, boolean>
   }
   manifest.dependencies['@kevinjohn/adonisjs-masquerade'] = 'file:../masquerade.tgz'
-  manifest.dependencies['@kevinjohn/adonisjs-account-kit'] = 'file:../account-kit-0.8.0.tgz'
+  manifest.dependencies['@kevinjohn/adonisjs-account-kit'] = 'file:../account-kit-0.11.0.tgz'
+  manifest.dependencies['@kevinjohn/adonisjs-account-admission'] = admissionReleaseUrl
   await writeFile(path, JSON.stringify(manifest, null, 2) + '\n')
   if (manifest.allowScripts) {
     const workspace = join(app, 'pnpm-workspace.yaml')
