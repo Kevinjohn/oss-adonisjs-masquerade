@@ -33,6 +33,7 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
     const accountBlocker = await import(accountBlockerPath)
     const lucid = await import('@kevinjohn/adonisjs-masquerade/stores/lucid')
     const testing = await import('@kevinjohn/adonisjs-masquerade/testing')
+    assert.isFunction(testing.fakeMasquerade)
     const apiClientPlugin = await import('@kevinjohn/adonisjs-masquerade/plugins/api_client')
     assert.isFunction(apiClientPlugin.masqueradeApiClient)
     assert.equal(typeof root, 'object')

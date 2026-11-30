@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Defer control store initialisation past `MasqueradeProvider.boot()` until the runtime is first
+  resolved (or `ready()`), while keeping configuration and native guard validation in `boot()`.
+  Consumers can now import `db` from `@adonisjs/lucid/services/db` inside `config/masquerade.ts`.
+- Add `fakeMasquerade(app, overrides)` (and `MasqueradeFake` / `MasqueradeOverrides` types) to
+  `@kevinjohn/adonisjs-masquerade/testing` for scoped, disposable `MasqueradeService` method
+  overrides that reach `services/main`, container resolutions, controllers and middleware.
 - Inspect `config/database.ts` statically via TypeScript AST during `node ace configure` instead of
   dynamically importing it, so pre-boot configuration works when `config/database.ts` imports
   `#start/env`.
