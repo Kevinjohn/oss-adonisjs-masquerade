@@ -1,15 +1,15 @@
 # Account Kit integration preview
 
 This page describes the Account Kit adapter planned for Masquerade v1.2. It is a prerelease
-integration preview using the scoped Account Kit `0.11.0` GitHub release. Install its tarball
+integration preview using the scoped Account Kit `0.12.0` GitHub release. Install its tarball
 with pnpm:
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.11.0/kevinjohn-adonisjs-account-kit-0.11.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.12.0/kevinjohn-adonisjs-account-kit-0.12.0.tgz
 ```
 
 Verify the downloaded archive against the SHA-256 published in the
-[Account Kit 0.11.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.11.0)
+[Account Kit 0.12.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.12.0)
 before installing it.
 
 If the host uses admission, install Account Admission `0.1.0`, then run its configure command and
@@ -20,7 +20,7 @@ and command loader in `adonisrc.ts`, then update the admission config and middle
 cover the config keys and error codes.
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.1.0/kevinjohn-adonisjs-account-admission-0.1.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.2.0/kevinjohn-adonisjs-account-admission-0.2.0.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 ```
 
@@ -312,7 +312,7 @@ Ace command it commits the router itself first, and it never commits in other en
 commit the routes as `<group>.accountKit.*`, which the blocker does not match, so startup fails with
 `is not mounted`.
 
-This prerelease interface is verified against Account Kit `0.11.0` (optional peer `0.11.0`). Historical matrix results cover the unscoped release for both strategies, with session
+This prerelease interface is verified against Account Kit `0.12.0` (optional peer `0.12.0`). Historical matrix results cover the unscoped release for both strategies, with session
 management on and off, on SQLite and PostgreSQL at the declared floor and latest compatible peers.
 The scoped release is validated separately in the pull request that updates this dependency. Other Account Kit versions and MySQL are not tested; a second composed Masquerade transport is unsupported. The declared release resolves `configProvider` through
 `@adonisjs/core`, so Ace starts under Core `7.0.0`.

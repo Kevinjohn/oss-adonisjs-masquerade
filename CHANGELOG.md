@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking:** Require Account Kit `0.12.0` exactly for the optional integration (with Account
+  Admission `0.2.0` when admission is enabled).
 - Defer control store initialisation past `MasqueradeProvider.boot()` until the runtime is first
   resolved (or `ready()`), while keeping configuration and native guard validation in `boot()`.
   Consumers can now import `db` from `@adonisjs/lucid/services/db` inside `config/masquerade.ts`.
