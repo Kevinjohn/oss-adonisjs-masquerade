@@ -120,7 +120,7 @@ check into `canAccess`.
 While a mode is active, the Account Kit provider's global blocker prevents managed account routes
 from changing the operator's own password, credentials, identity, recovery settings or sessions.
 The logout and CSRF endpoints remain available: logout must still work, and session clients need to
-fetch a CSRF token to stop the mode. The integration preview documents its current scope and
+fetch a CSRF token to stop the mode. The integration guide documents its current scope and
 verification status in the [Account Kit guide](account-kit.md).
 
 ## Context tokens and browser clients

@@ -45,7 +45,16 @@ If the host uses `withAuthFinder` in its Lucid user model, pass a lazy hash reso
 Use `sessionAuthority` with a stable namespace for the host's account-wide scope, the raw guard name, and the same user provider. Declare an immutable ID or an explicit incarnation callback. Read a host-owned security stamp that the application advances when credentials, suspension, or privilege state changes. Keep the active-account check and operator-to-customer policy in host callbacks:
 
 ```ts
-const native = sessionAuthority({
+// config/masquerade.ts
+import app from '@adonisjs/core/services/app'
+import { Database } from '@adonisjs/lucid/database'
+import { defineConfig } from '@kevinjohn/adonisjs-masquerade'
+import { sessionAuthority } from '@kevinjohn/adonisjs-masquerade/native'
+import { LucidControlStore } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
+import type User from '#models/user'
+import { userProvider } from '#services/web_guard'
+
+export const nativeAdapter = sessionAuthority({
   namespace: 'support-console',
   guard: 'web',
   provider: userProvider,
@@ -55,7 +64,7 @@ const native = sessionAuthority({
 })
 
 export default defineConfig({
-  authority: native.authority,
+  authority: nativeAdapter.authority,
   permissions: {
     // Operators may support active customers. Refusing other operators is the recommended default.
     canMasquerade: ({ actor, target }) =>
@@ -78,7 +87,8 @@ Refusing operator targets is a recommended default; see
 [allow operator targets for view access](../../recipes/who-can-masquerade.md#allow-operator-targets-for-view-access)
 for the alternative.
 
-Register the app's native adapter provider and the package provider. Add the package's Lucid schema in a host migration. Keep customer eligibility in the host's policy and model callbacks; never issue a customer credential or broaden operator permissions.
+Keep the generated native adapter provider in `adonisrc.ts` before the package provider. It
+imports the named `nativeAdapter` export from `#config/masquerade`. Add the package's Lucid schema in a host migration. Keep customer eligibility in the host's policy and model callbacks; never issue a customer credential or broaden operator permissions.
 
 ## Split raw controls from effective work
 

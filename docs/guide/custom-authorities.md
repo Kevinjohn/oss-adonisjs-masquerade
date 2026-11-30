@@ -1,8 +1,9 @@
 # Custom authorities
 
-The native adapter and its exported contract are documented under `@kevinjohn/adonisjs-masquerade/native`;
-shared package types such as `NativeAuthority` are available from `@kevinjohn/adonisjs-masquerade/types` in the
-[API entry-point map](https://kevinjohn.github.io/oss-adonisjs-masquerade/reference/index#supported-package-imports).
+Import native adapter factories and the `NativeAdapter` binding from
+`@kevinjohn/adonisjs-masquerade/native`. Import types such as `NativeAuthority`,
+`NativeSessionAdapter` and `NativeAccessTokensAdapter` from
+`@kevinjohn/adonisjs-masquerade/types`. See the [API entry-point map](https://kevinjohn.github.io/oss-adonisjs-masquerade/reference/index#supported-package-imports).
 
 The built-in native-session authority is the recommended integration. A custom
 `NativeAuthority` returns the current security epoch in the snapshot from `inspectAccount(id)`.

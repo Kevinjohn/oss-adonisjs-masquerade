@@ -15,8 +15,10 @@ actor guard. Keep customer business routes on the effective guard. See the
 
 `MasqueradeController` implements JSON status, start, and stop responses. The package controller
 does not render Edge or redirect. Its control responses are `no-store` and vary on `Accept` and
-`X-Masquerade-Context`. Use `--control-routes` to generate a draft of this mount in `start/masquerade_routes.ts`: `runtime.registerRoutes`
-with raw session authentication and independent host-owned start and stop limiters. The
+`X-Masquerade-Context`. After configuring AdonisJS Limiter, pass `--control-routes` to the
+Masquerade configure hook to draft and preload `start/masquerade_routes.ts`. Otherwise define
+the limiters and mount the controls yourself with `runtime.registerRoutes`, using raw session
+authentication and independent host-owned start and stop limiters. The
 native-session example mounts its bearer controls this way and its session controls by hand on a
 form controller. Keep Shield's CSRF middleware enabled for cookie-authenticated POST requests.
 
@@ -46,9 +48,8 @@ group, so the host can add middleware or a domain. Mount the routes by hand only
 need a different shape; [route coverage review](route-report.md) reports both as `CONTROL`.
 
 Define separate budgets keyed by the authenticated raw actor. Configure writes
-`start/masquerade_limiter.ts` with 10 starts and 10 stops per operator per minute when
-`@adonisjs/limiter` is configured; tune those limits to the host's support workflow and
-infrastructure. The example below reads them from the environment.
+`start/masquerade_limiter.ts` with `--control-routes`. It allows 10 starts and 10 stops per
+operator per minute. Tune both limits to the host's support workflow and infrastructure. The example below reads them from the environment.
 
 <!-- host-recipe:control-limiters -->
 
