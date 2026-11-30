@@ -66,6 +66,13 @@ Keep control routes (start/stop masquerade) on the raw guard with CSRF protectio
 exceptions via `errors` (`import { errors } from '@kevinjohn/adonisjs-masquerade'`); see the
 [error guide](docs/guide/errors.md).
 
+### Registering callbacks from a provider
+
+To avoid importing application services from `config/masquerade.ts`, register `native` and
+`permissions` from an application provider's `boot()` via `MasqueradeCallbackRegistration` (listed
+before `@kevinjohn/adonisjs-masquerade/masquerade_provider` in `adonisrc.ts`). See the
+[setup guide](docs/guide/setup.md) for the full provider pattern.
+
 ## Companion ecosystem
 
 | Package                                                                                                | Role                                                                                |
