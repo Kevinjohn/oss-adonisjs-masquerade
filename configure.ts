@@ -1,7 +1,9 @@
 import type Configure from '@adonisjs/core/commands/configure'
 import { access, lstat, readFile, stat } from 'node:fs/promises'
-import { basename, dirname, extname, join, relative, sep } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parseEnv } from 'node:util'
+import type * as TypeScript from 'typescript'
 
 /**
  * Scaffold a fail-closed native session and Lucid setup and register its providers and commands.
@@ -246,7 +248,7 @@ export async function configure(command: Configure): Promise<void> {
   const steps = [
     `Register () => import('@kevinjohn/adonisjs-masquerade/masquerade_context_middleware') as router middleware in ${kernelFile}, after initialize_auth and before any silent_auth middleware.`,
     `In ${authFile}, pass the generated userProvider from #services/masquerade_user_provider to your raw sessionGuard. Keep it named ${guard}, then make ${effectiveGuardKey} the default: guards: { ${rawGuardKey}: rawGuard, ${effectiveGuardKey}: effectiveSessionGuard(rawGuard) }. Import effectiveSessionGuard from @kevinjohn/adonisjs-masquerade/auth.`,
-    'Implement the generated account incarnation, security stamp, active-account checks, and deny-by-default permissions using your account model. Make stamps change on privilege, password, suspension, and logout-all changes.',
+    'Implement the generated account incarnation, security stamp, active-account checks, and deny-by-default permissions using your account model. Make stamps change on privilege, password and suspension changes, and when all sessions are revoked.',
     `Review the migrations ${migrationDestinations.join(', ')}, back up the database, then run: node ace migration:run`,
     ...(controlRoutes
       ? [
@@ -340,19 +342,236 @@ async function resolveUserModelPath(command: Configure): Promise<string> {
     : join(command.app.rcFile.directories.models, 'user')
 }
 
-/** `config/database.ts`, or `undefined` when the app has none. A file that fails to load throws. */
+/**
+ * Inspect `config/database.ts` statically without executing application code (such as `#start/env`).
+ * Returns `undefined` when the file is absent or declares no static migration paths; throws when
+ * the file cannot be read or parsed.
+ */
 async function loadDatabaseConfig(command: Configure): Promise<DatabaseConfig | undefined> {
+  const path = command.app.configPath('database.ts')
+  let source: string
   try {
-    const module = (await command.app.import(
-      pathToFileURL(command.app.configPath('database.ts')).href
-    )) as {
-      default?: DatabaseConfig
-    }
-    return module.default ?? (module as DatabaseConfig)
+    source = await readFile(path, 'utf8')
   } catch (error) {
-    if (!(await fileExists(command.app.configPath('database.ts')))) return undefined
+    if (isNotFound(error)) return undefined
     throw error
   }
+  const ts = await import('typescript')
+  const diagnostics = ts.transpileModule(source, {
+    fileName: 'database.ts',
+    compilerOptions: { target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext },
+    reportDiagnostics: true,
+  }).diagnostics
+  if (diagnostics?.some((item) => item.category === ts.DiagnosticCategory.Error))
+    throw new Error('Could not parse config/database.ts')
+  const file = ts.createSourceFile('database.ts', source, ts.ScriptTarget.Latest, true)
+  const fields = extractDatabaseConfigFields(ts, file)
+  if (!fields) return undefined
+  const selected = await resolveSelectedConnection(
+    ts,
+    file,
+    fields.connection,
+    fileURLToPath(command.app.appRoot)
+  )
+  if (!selected) return undefined
+  const connections = literalProperties(ts, fields.connections)
+  const settings = connections && literalProperties(ts, connections.get(selected))
+  const migrations = settings && literalProperties(ts, settings.get('migrations'))
+  const pathsNode = migrations && unwrapExpression(ts, migrations.get('paths'))
+  if (!pathsNode || !ts.isArrayLiteralExpression(pathsNode)) return undefined
+  const paths = pathsNode.elements
+    .map((entry) => literalString(ts, entry))
+    .filter((entry): entry is string => entry !== undefined && entry.length > 0)
+  return {
+    connection: selected,
+    connections: { [selected]: { migrations: { paths } } },
+  }
+}
+
+type Compiler = typeof TypeScript
+
+function unwrapExpression(
+  ts: Compiler,
+  node: TypeScript.Expression | undefined
+): TypeScript.Expression | undefined {
+  let current = node
+  while (
+    current &&
+    (ts.isParenthesizedExpression(current) ||
+      ts.isAsExpression(current) ||
+      ts.isSatisfiesExpression(current) ||
+      ts.isNonNullExpression(current) ||
+      ts.isTypeAssertionExpression(current))
+  ) {
+    current = current.expression
+  }
+  return current
+}
+
+function literalString(ts: Compiler, node: TypeScript.Node | undefined): string | undefined {
+  const value = node && ts.isExpression(node) ? unwrapExpression(ts, node) : node
+  if (!value) return undefined
+  if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) return value.text
+  return undefined
+}
+
+function literalProperties(
+  ts: Compiler,
+  node: TypeScript.Expression | undefined
+): Map<string, TypeScript.Expression> | undefined {
+  const object = unwrapExpression(ts, node)
+  if (!object || !ts.isObjectLiteralExpression(object)) return undefined
+  const properties = new Map<string, TypeScript.Expression>()
+  for (const property of object.properties) {
+    if (
+      !ts.isPropertyAssignment(property) ||
+      !(ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ||
+      properties.has(property.name.text)
+    )
+      return undefined
+    properties.set(property.name.text, property.initializer)
+  }
+  return properties
+}
+
+function findImport(ts: Compiler, file: TypeScript.SourceFile, specifier: string) {
+  return file.statements
+    .filter(ts.isImportDeclaration)
+    .find(
+      (node) =>
+        ts.isStringLiteral(node.moduleSpecifier) &&
+        node.moduleSpecifier.text === specifier &&
+        !node.importClause?.isTypeOnly
+    )
+}
+
+function defaultExportExpression(
+  ts: Compiler,
+  file: TypeScript.SourceFile
+): TypeScript.Expression | undefined {
+  const exports = file.statements.filter(ts.isExportAssignment)
+  if (exports.length !== 1 || exports[0].isExportEquals) return undefined
+  const expression = unwrapExpression(ts, exports[0].expression)
+  if (!expression || !ts.isIdentifier(expression)) return expression
+  const binding = expression.text
+  const declaration = file.statements
+    .filter(ts.isVariableStatement)
+    .filter(
+      (statement) =>
+        statement.pos < exports[0].pos &&
+        statement.declarationList.flags & ts.NodeFlags.Const &&
+        !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    )
+    .flatMap((statement) => [...statement.declarationList.declarations])
+    .find((item) => ts.isIdentifier(item.name) && item.name.text === binding)
+  if (!declaration?.initializer) return undefined
+  const { name, initializer } = declaration
+  function hasOtherReference(node: TypeScript.Node): boolean {
+    if (node === name || node === expression || ts.isTypeQueryNode(node)) return false
+    if (ts.isIdentifier(node) && node.text === binding) return true
+    return ts.forEachChild(node, (child) => hasOtherReference(child) || undefined) ?? false
+  }
+  return hasOtherReference(file) ? undefined : unwrapExpression(ts, initializer)
+}
+
+function extractDatabaseConfigFields(
+  ts: Compiler,
+  file: TypeScript.SourceFile
+): { connection: TypeScript.Expression; connections: TypeScript.Expression } | undefined {
+  const exported = defaultExportExpression(ts, file)
+  if (exported) {
+    let target: TypeScript.Expression | undefined = exported
+    if (ts.isCallExpression(target)) {
+      const lucid = findImport(ts, file, '@adonisjs/lucid')?.importClause?.namedBindings
+      const define =
+        lucid && ts.isNamedImports(lucid)
+          ? lucid.elements.find(
+              (item) => !item.isTypeOnly && (item.propertyName ?? item.name).text === 'defineConfig'
+            )?.name.text
+          : undefined
+      target =
+        define && ts.isIdentifier(target.expression) && target.expression.text === define
+          ? target.arguments[0]
+          : undefined
+    }
+    const config = literalProperties(ts, target)
+    const connection = config?.get('connection')
+    const connections = config?.get('connections')
+    if (connection && connections) return { connection, connections }
+  }
+  const named = new Map<string, TypeScript.Expression>()
+  for (const statement of file.statements) {
+    if (
+      !ts.isVariableStatement(statement) ||
+      !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    )
+      continue
+    for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name) && declaration.initializer)
+        named.set(declaration.name.text, declaration.initializer)
+    }
+  }
+  const connection = named.get('connection')
+  const connections = named.get('connections')
+  return connection && connections ? { connection, connections } : undefined
+}
+
+async function resolveSelectedConnection(
+  ts: Compiler,
+  file: TypeScript.SourceFile,
+  node: TypeScript.Expression,
+  root: string
+): Promise<string | undefined> {
+  const direct = literalString(ts, node)
+  if (direct !== undefined) return direct
+  const call = unwrapExpression(ts, node)
+  const envName = findImport(ts, file, '#start/env')?.importClause?.name?.text
+  if (
+    !envName ||
+    !call ||
+    !ts.isCallExpression(call) ||
+    !ts.isPropertyAccessExpression(call.expression) ||
+    !ts.isIdentifier(call.expression.expression) ||
+    call.expression.expression.text !== envName ||
+    call.expression.name.text !== 'get'
+  )
+    return undefined
+  const [nameNode, defaultNode] = call.arguments
+  if (literalString(ts, nameNode) !== 'DB_CONNECTION') return undefined
+  return (await readEnvironmentConnection(root, process.env)) ?? literalString(ts, defaultNode)
+}
+
+async function readEnvironmentConnection(
+  root: string,
+  env: NodeJS.ProcessEnv
+): Promise<string | undefined> {
+  if (Object.hasOwn(env, 'DB_CONNECTION')) return env.DB_CONNECTION
+  const base = resolve(root, env.ENV_PATH || '.')
+  const mode = env.NODE_ENV
+  const filenames = [
+    ...(mode ? [`.env.${mode}.local`] : []),
+    ...(!mode || !['test', 'testing'].includes(mode) ? ['.env.local'] : []),
+    ...(mode ? [`.env.${mode}`] : []),
+    '.env',
+  ]
+  for (const filename of filenames) {
+    let content: string
+    try {
+      content = await readFile(join(base, filename), 'utf8')
+    } catch (error) {
+      if (isNotFound(error)) continue
+      throw error
+    }
+    const value = parseEnv(content).DB_CONNECTION
+    if (value === undefined) continue
+    const assignments = content.match(/^\s*(?:export\s+)?DB_CONNECTION\s*=/gm)
+    return assignments?.length === 1 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value) ? value : undefined
+  }
+  return undefined
+}
+
+function isNotFound(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
 function isNamespace(value: string): boolean {
