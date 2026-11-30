@@ -5,7 +5,7 @@ export const kitReleaseUrl =
   'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.12.0/kevinjohn-adonisjs-account-kit-0.12.0.tgz'
 export const kitReleaseSha256 = '07b64a157b2e4002caedf7b18d193ea55e0f16d60a96ff00fe412cb61cb96bfc'
 export const admissionReleaseUrl =
-  'https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.1.0/kevinjohn-adonisjs-account-admission-0.1.0.tgz'
+  'https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.2.0/kevinjohn-adonisjs-account-admission-0.2.0.tgz'
 export const kitReleaseVersion = '0.12.0'
 export const kitSourceRevision = '3f6802b2079ab50b80502110c4475063e5e3d806'
 

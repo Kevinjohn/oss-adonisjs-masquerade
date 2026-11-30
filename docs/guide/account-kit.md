@@ -20,7 +20,7 @@ and command loader in `adonisrc.ts`, then update the admission config and middle
 cover the config keys and error codes.
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.1.0/kevinjohn-adonisjs-account-admission-0.1.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.2.0/kevinjohn-adonisjs-account-admission-0.2.0.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 ```
 
