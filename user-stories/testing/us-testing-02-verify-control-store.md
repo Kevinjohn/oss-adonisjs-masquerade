@@ -1,6 +1,6 @@
 # US-TESTING-02 — Verify a custom control store against the package contract
 
-**Refresh scope:** Excluded from the package-code reconciliation at `0eaf3b95`; retained unchanged in substance and not source-verified by this refresh. This story describes test-support APIs.
+**Refresh scope:** Excluded from the package-code reconciliation at `fde68f0`; retained unchanged in substance and not source-verified by this refresh. This story describes test-support APIs.
 
 As an application developer with a custom control store, I want to run the package's conformance suite against it so that behaviour the package relies on is checked before the store is used.
 

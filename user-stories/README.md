@@ -4,9 +4,9 @@ Source-reviewed integration and operator journeys for Masquerade's HTTP controls
 
 “Current” records source availability under the stated configuration; it does not claim that an application journey was run.
 
-Source baseline: `0eaf3b95ef4e25024c91f87f74696d6bcd23a62f` (0.7.1).
+Source baseline: `fde68f0c931198bcc4dbff679eefa68a44b52fe5` (0.9.0).
 
-This refresh reconciles package implementation, exported runtime APIs, configure templates and Ace commands. It excludes tests, test helpers and example applications. All 24 identifiers remain: 20 package stories are reconciled; US-TESTING-01/02, US-AUDIT-03 and US-CONTEXT-03 are retained outside the reviewed scope. Their historical availability labels are not reverified by this refresh.
+This refresh reconciles package implementation, exported runtime APIs, the new scoped service fake, configure templates and Ace commands. Tests, examples and previously catalogued test-support journeys remain outside scope. The catalogue contains 25 stories: 21 reconciled package stories and four retained outside scope (US-TESTING-01/02, US-AUDIT-03 and US-CONTEXT-03). The four retained stories keep their historical availability labels.
 
 ## Index
 
@@ -36,6 +36,7 @@ This refresh reconciles package implementation, exported runtime APIs, configure
 | [US-AUDIT-03 — Review a page of transition history](audit-business-work/us-audit-03-review-transition-history.md)                            | Review a page of transition history                   | Reviewer authorised by the host                        | Current  |
 | [US-CONTEXT-03 — Recover a stale or restored browser workspace](submit-context-token/us-context-03-recover-browser-intent.md)                | Recover a stale or restored browser workspace         | Signed-in example operator                             | Current  |
 | [US-SETUP-03](configure-masquerade/us-setup-03-register-integration-callbacks.md)                                                            | Register integration callbacks during provider boot   | Application developer                                  | Operator |
+| [US-TESTING-03](testing/us-testing-03-fake-masquerade.md)                                                                                    | Override Masquerade service methods in a test         | Application test author                                | Current  |
 
 ## Catalogue records
 

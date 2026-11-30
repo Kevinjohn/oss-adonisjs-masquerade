@@ -18,3 +18,14 @@ The previous catalogue recorded review findings for issue 337 against `origin/ma
 - **GAP-01 — Duplicate native adapter contract: retained unresolved.** Runtime still rejects only distinct objects, while guide language says both paths throw. This documentation refresh does not change that contract or either implementation.
 
 No additional package/decision mismatch was identified within this source-only scope. No test, example client, external consuming application or independent security audit is implied.
+
+## Package refresh at 044207c
+
+- **CAT-06 — Account Kit 0.11.0 managed-route validation: fixed.** [Provider startup](../providers/account_kit_provider.ts) asserts the guard through the authentication service and checks committed routes via the managed-route container service. The [request blocker](../src/account_kit/managed_blocker_middleware.ts) uses the same registration source for managed requests. US-ACCOUNT-02 records both paths and US-OPS-02 names current credential revocation and CSRF as the [shared exemptions](../src/integration/account_kit_route_classification.ts).
+- **GAP-01 — Duplicate native adapter contract: retained unresolved.** The relevant runtime and guide wording have not changed.
+
+## Package refresh at fde68f0
+
+- **CAT-07 — Static migration discovery and deferred store construction: fixed.** US-SETUP-01 documents inspection of host database configuration without executing it. US-SETUP-03 identifies the first container runtime resolution as the store construction boundary.
+- **CAT-08 — Managed blocker and scoped fake: fixed.** US-ACCOUNT-02 documents the per-router registration cache and Account Kit 0.12.0. US-TESTING-03 documents the public scoped service override.
+- **GAP-01 — Duplicate native adapter contract: retained unresolved.** Runtime and guide still differ for the same object registered twice.
