@@ -95,7 +95,8 @@ export default class PackageCallbacksProvider {
 ```
 
 List this provider in `adonisrc.ts` before `@kevinjohn/adonisjs-masquerade/masquerade_provider`,
-which builds the runtime at boot. The factory runs once, when Masquerade first needs the callbacks.
+which validates the wiring at boot and initialises the control store when the runtime is first
+resolved. The factory runs once, when Masquerade first needs the callbacks.
 Masquerade binds the registered `native` as `NativeAdapter`, and the runtime uses its
 `authority` when the config has none. An application that binds `NativeAdapter` itself keeps
 working. A value supplied in both places, a second registration, or a registration after the

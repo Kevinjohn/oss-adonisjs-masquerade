@@ -1,4 +1,5 @@
 import { MasqueradeCallbackRegistration } from '../callback_registration.ts'
+import type { MasqueradeFakes } from '../masquerade_fakes.ts'
 import { NativeAdapter } from './native_adapter.ts'
 import { debugLogger, reportObserverError } from '../debug.ts'
 import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
@@ -161,7 +162,8 @@ export async function resolveRuntimeConfiguration(
 }
 export async function createRuntime(
   app: ApplicationService,
-  wiring: RuntimeConfiguration
+  wiring: RuntimeConfiguration,
+  fakes?: MasqueradeFakes
 ): Promise<MasqueradeRuntime> {
   const emitter = await app.container.make('emitter')
   const selectGuard = (ctx: HttpContext) =>
@@ -224,7 +226,8 @@ export async function createRuntime(
     // A failed logger, missing handler or throwing handler reaches this safe diagnostic fallback.
     observerErrorHandler: reportObserverError,
   })
-  return Object.freeze(new BootedMasqueradeRuntime(service as InternalService, wiring, selectGuard))
+  const wrapped = fakes ? fakes.wrap(service as InternalService) : (service as InternalService)
+  return Object.freeze(new BootedMasqueradeRuntime(wrapped, wiring, selectGuard))
 }
 
 type InternalService = MasqueradeRuntime['service'] & {
