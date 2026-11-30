@@ -28,6 +28,13 @@ Each mode row stores `access` as nullable `string(8)`: active rows use `'view'` 
 `recordControlOutcome` accepts a `ControlOutcomeEvent` (`start_denied`, `stop_denied`, or `control_noop`).
 Persisted audit rows still use `AuditEvent` because the table contains both event groups.
 
+For the optional [edit transaction guard](usage.md#guard-an-irreversible-edit), implement
+`readForUpdate(owner, transaction)`. Validate that the supplied transaction belongs to the store's
+write database. Reload the existing owner row under a database lock that prevents changes to
+that row until the transaction ends. Return `null` if there is no row and reject unsupported
+transactions or lock failures. The host owns the transaction and the store performs no transition
+or audit write during this read. Ordinary request admission requires only `read`.
+
 For a successful CAS, `next.revision` and the event revision agree and advance exactly once from the expected revision (an absent owner starts at revision 1). The event must describe the same owner and the transition represented by the row: transition ID, mode ID, state, target and incarnation, access, outcome, and reason where applicable. An end transition retains the active row's mode ID and omits reason from the event. An active row's reason is null, and its `started` event has no reason, when the reason requirement is optional and none was given. Validate persisted rows and incoming transition/event pairs canonically, including revision progression and event projection. Malformed persisted state must fail closed; do not return a row that the service could interpret as valid.
 
 `applied` means the row and event committed together. `conflict` means the expected revision did not match and this attempt did not commit. `indeterminate` means the commit acknowledgement was lost and the transaction may have committed; preserve and return its transition ID. The caller reports the operation as unavailable and recovers through status. Never turn an uncertain result into a definite failure or retry it as if nothing committed.

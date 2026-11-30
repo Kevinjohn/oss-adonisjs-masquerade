@@ -10,12 +10,22 @@ export interface SessionAuthorityOptions<User> {
   guard: string
   /** The same user provider the raw session guard uses. */
   provider: SessionUserProviderContract<User>
+  /**
+   * Required for guarded writes. Load the provider's user using the supplied host transaction.
+   *
+   * @example
+   * ```ts
+   * findByIdInTransaction: (id, transaction) =>
+   *   User.find(id, { client: transaction as TransactionClientContract })
+   * ```
+   */
+  findByIdInTransaction?(id: string, transaction: unknown): Promise<User | null>
   /** `'id'` reuses the ID; a function returns a value that changes when an ID is reused. */
   incarnation: 'id' | ((user: User) => string)
   /** Current account epoch; change it on password, privilege and suspension changes, and when all sessions are revoked. */
-  securityStamp(user: User): string | Promise<string>
+  securityStamp(user: User, transaction?: unknown): string | Promise<string>
   /** Whether the account may act or be targeted; must return a boolean. */
-  isActive(user: User): boolean | Promise<boolean>
+  isActive(user: User, transaction?: unknown): boolean | Promise<boolean>
 }
 /** The native session adapter: account authority plus raw-guard actor authentication. */
 export interface NativeSessionAdapter<User = unknown> {
@@ -48,13 +58,16 @@ interface SharedAuthorityOptions<User> extends AccessTokensAuthorityBase<User> {
   incarnation?: never
   securityStamp?: never
   isActive?: never
+  findByIdInTransaction?: never
 }
-interface StandaloneAuthorityOptions<User> extends AccessTokensAuthorityBase<User> {
+interface StandaloneAuthorityOptions<User>
+  extends
+    AccessTokensAuthorityBase<User>,
+    Pick<
+      SessionAuthorityOptions<User>,
+      'namespace' | 'incarnation' | 'securityStamp' | 'isActive' | 'findByIdInTransaction'
+    > {
   authority?: never
-  namespace: string
-  incarnation: 'id' | ((user: User) => string)
-  securityStamp(user: User): string | Promise<string>
-  isActive(user: User): boolean | Promise<boolean>
 }
 /**
  * Options for `accessTokensAuthority`: either share an existing `authority`, or supply the

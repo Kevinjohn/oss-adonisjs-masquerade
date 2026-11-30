@@ -230,13 +230,33 @@ otherwise reach only that customer, now runs as the operator: it can read the co
 tokens and call the operator's raw-guard routes, including start and stop for other targets. Escape
 target-controlled content and set a Content Security Policy before giving operators access.
 
+## Transaction-time edit checks
+
+Request admission remains a snapshot. A host can opt into
+[`assertActiveInTransaction`](usage.md#guard-an-irreversible-edit) for a database write during an
+admitted edit-mode request. The service reloads and locks the same owner row, verifies it matches
+the admitted mode, and rechecks expiry, actor and target eligibility, security stamps and policy.
+The host runs the business write in that transaction and lets a denial abort it. Normal admission
+or cleanup can still record expiry and invalidation as durable transitions.
+
+On PostgreSQL, `FOR UPDATE` locks the owner row through transaction completion. Use the default
+`READ COMMITTED` isolation for fresh account and policy reads. On SQLite, the guard obtains the
+database write reservation before reading the mode and fails closed on lock or snapshot errors.
+If a mode stop commits first, the write guard rejects. If the guard locks the mode first, the stop
+can commit after the guarded transaction ends. SQLite can also report that the contending stop
+could not acquire the database writer within its retry budget.
+
+The lock serialises changes to the mode row. If PostgreSQL account or policy changes must
+serialise against the business write, the host inspection and policy callbacks must acquire the
+corresponding locks on the supplied transaction. Expiry is checked when the guard runs. Run it
+immediately before the write and keep the remainder of the transaction short.
+
 ## Jobs, external effects and audit
 
 A request admitted before stop or expiry may finish. Masquerade cannot undo work already admitted,
 queued, sent to another service, or committed in a separate system. Jobs and downstream messages do
 not inherit a trusted effective context automatically. If a job needs actor/effective attribution,
 carry the safe `ResolvedContext` projection and apply the host's own authorisation when it runs.
-Irreversible actions need host transaction-time guards where appropriate.
 
 Committed starts, stops, expiry and global invalidation have durable audit events. After native
 authentication, CSRF and the control limiter succeed, admitted start/stop denials, invalid controls,

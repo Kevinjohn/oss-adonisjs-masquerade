@@ -51,7 +51,8 @@ export function accessTokensAuthority<User>(
       Object.hasOwn(options, 'namespace') ||
       Object.hasOwn(options, 'incarnation') ||
       Object.hasOwn(options, 'securityStamp') ||
-      Object.hasOwn(options, 'isActive')
+      Object.hasOwn(options, 'isActive') ||
+      Object.hasOwn(options, 'findByIdInTransaction')
     )
       throw new InvalidArgumentsException('Invalid native access tokens authority')
     authority = options.authority
@@ -70,6 +71,8 @@ export function accessTokensAuthority<User>(
       !isBoundedString(standalone.namespace, 128) ||
       typeof standalone.securityStamp !== 'function' ||
       typeof standalone.isActive !== 'function' ||
+      (standalone.findByIdInTransaction !== undefined &&
+        typeof standalone.findByIdInTransaction !== 'function') ||
       !(standalone.incarnation === 'id' || typeof standalone.incarnation === 'function')
     )
       throw new InvalidArgumentsException('Invalid native access tokens authority')

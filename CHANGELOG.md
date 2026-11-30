@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `service.assertActiveInTransaction(ctx, trx)` to recheck admitted edit modes and lock the
+  mode through a host write transaction on Lucid SQLite or PostgreSQL.
 - Update combined starter app and recipe links to Starter Examples v0.19.0.
 
 ## 0.10.0 - 2026-11-30

@@ -1,5 +1,6 @@
 import { MasqueradeRequestException } from './errors.ts'
 import {
+  E_MASQUERADE_ACTION_BLOCKED,
   E_MASQUERADE_ALREADY_ACTIVE,
   E_MASQUERADE_CONTEXT_CHANGED,
   E_MASQUERADE_INVALID_INPUT,
@@ -119,6 +120,18 @@ type AuditEventInput<Kind extends EventKind> = {
   outcomeCode: string
   reason?: string
 }
+type TransactionScope<User> = {
+  transaction: unknown
+  inspectAccount: (id: string) => Promise<AccountSnapshot<User> | null>
+}
+type AdmissionInvalidation =
+  | 'expired'
+  | 'actor_ineligible'
+  | 'target_ineligible'
+  | 'actor_stamp'
+  | 'target_stamp'
+  | 'policy_denied'
+  | 'edit_denied'
 
 type ControlOutcomeInput = {
   owner: OwnerKey
@@ -136,7 +149,10 @@ type ControlOutcomeInput = {
  */
 class CoreService<User, Request extends object> implements MasqueradeService<Request> {
   #viewsAfterInvalidation = new WeakMap<MasqueradeRequestException, ModeView>()
-  #admissionsByRequest = new WeakMap<Request, Promise<RequestAdmission<User>>>()
+  #admissionsByRequest = new WeakMap<
+    Request,
+    RequestAdmission<User> | Promise<RequestAdmission<User>>
+  >()
   #config: CompleteMasqueradeConfig<User, Request, RequestControlStore>
   #dependencies: ServiceDependencies<User, Request>
   #store: RequestControlStore
@@ -296,9 +312,12 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     await this.#commit(owner, row, next, event)
     return next
   }
-  async #inspect(id: string): Promise<AccountSnapshot<User> | null> {
+  async #inspect(
+    id: string,
+    inspectAccount = this.#config.authority.inspectAccount
+  ): Promise<AccountSnapshot<User> | null> {
     try {
-      const snapshot = await this.#config.authority.inspectAccount(id)
+      const snapshot = await inspectAccount(id)
       if (!snapshot) return null
       requireValidSubject(snapshot.subject, this.#config.authority)
       if (typeof snapshot.active !== 'boolean') throw new E_MASQUERADE_UNAVAILABLE()
@@ -326,16 +345,14 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
   async #checkMasqueradePermission(
     actor: Subject<User>,
     target: Subject<User>,
-    request?: Request,
-    reason?: string
+    details?: { request?: Request; reason?: string; transaction?: unknown }
   ): Promise<boolean> {
     try {
       const allowed =
         (await this.#config.permissions.canMasquerade({
           actor,
           target,
-          ...(request === undefined ? {} : { request }),
-          ...(reason === undefined ? {} : { reason }),
+          ...details,
         })) === true
       if (!allowed)
         reportDiagnostic(
@@ -358,12 +375,13 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
   async #assertRequestPermission(
     actor: Subject<User>,
     target: Subject<User>,
-    request: Request
+    request: Request,
+    scope?: { transaction: unknown }
   ): Promise<void> {
     if (!this.#config.permissions.canUseRequest) return
     let allowed
     try {
-      allowed = await this.#config.permissions.canUseRequest({ actor, target, request })
+      allowed = await this.#config.permissions.canUseRequest({ actor, target, request, ...scope })
     } catch {
       reportDiagnostic(
         this.#dependencies,
@@ -386,16 +404,14 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
   async #checkEditPermission(
     actor: Subject<User>,
     target: Subject<User>,
-    request?: Request,
-    reason?: string
+    details?: { request?: Request; reason?: string; transaction?: unknown }
   ): Promise<boolean> {
     try {
       const allowed =
         (await this.#config.permissions.canEdit?.({
           actor,
           target,
-          ...(request === undefined ? {} : { request }),
-          ...(reason === undefined ? {} : { reason }),
+          ...details,
         })) === true
       if (!allowed)
         reportDiagnostic(this.#dependencies, 'permissions', 'can_edit', 'E_MASQUERADE_NOT_ALLOWED')
@@ -471,24 +487,13 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       if (!this.#isEligibleActor(currentActor, actor) || !target?.active)
         throw new E_MASQUERADE_NOT_ALLOWED()
       // §6.4 Absent/idle: start requires canMasquerade to return true (§7.1 step 3).
-      if (
-        !(await this.#checkMasqueradePermission(
-          currentActor.subject,
-          target.subject,
-          request,
-          reason ?? undefined
-        ))
-      )
+      const details = reason === null ? { request } : { request, reason }
+      if (!(await this.#checkMasqueradePermission(currentActor.subject, target.subject, details)))
         throw new E_MASQUERADE_NOT_ALLOWED()
       // §14.1: an edit start needs canEdit true, after canMasquerade and before canUseRequest.
       if (
         access === 'edit' &&
-        !(await this.#checkEditPermission(
-          currentActor.subject,
-          target.subject,
-          request,
-          reason ?? undefined
-        ))
+        !(await this.#checkEditPermission(currentActor.subject, target.subject, details))
       )
         throw new E_MASQUERADE_NOT_ALLOWED()
       // §7.1 step 3: canUseRequest when configured.
@@ -615,13 +620,63 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       throw error
     }
   }
+  async assertActiveInTransaction(request: Request, transaction: unknown): Promise<void> {
+    const admitted = this.#admissionsByRequest.get(request)
+    if (!admitted || admitted instanceof Promise) throw new E_MASQUERADE_CONTEXT_CHANGED()
+    const { actor, context } = admitted
+    if (!context.isMasquerading) throw new E_MASQUERADE_CONTEXT_CHANGED()
+    if (context.access !== 'edit') throw new E_MASQUERADE_ACTION_BLOCKED('view_only')
+
+    const owner = this.#buildOwnerKey(actor)
+    const row = await this.#readForUpdate(owner, transaction)
+    if (
+      row?.state !== 'active' ||
+      row.access !== 'edit' ||
+      row.modeId !== context.modeId ||
+      row.targetId !== context.effectiveId ||
+      row.targetIncarnation !== context.effectiveIncarnation ||
+      buildContextToken(owner, row) !== context.contextToken
+    )
+      throw new E_MASQUERADE_CONTEXT_CHANGED()
+    advanceRevision(row)
+
+    const inspect = this.#config.authority.inspectAccountInTransaction
+    if (!inspect) {
+      reportDiagnostic(
+        this.#dependencies,
+        'authority',
+        'inspect_account',
+        'E_MASQUERADE_UNAVAILABLE'
+      )
+      throw new E_MASQUERADE_UNAVAILABLE()
+    }
+    await this.#checkActiveAdmission(
+      actor,
+      row,
+      request,
+      () => {
+        // The host rolls back this transaction on denial. Ordinary admission owns invalidation.
+        throw new E_MASQUERADE_CONTEXT_CHANGED()
+      },
+      { transaction, inspectAccount: (id) => inspect(id, transaction) }
+    )
+    if (this.#readCurrentTimestamp() >= row.expiresAt) throw new E_MASQUERADE_CONTEXT_CHANGED()
+  }
+  async #readForUpdate(owner: OwnerKey, transaction: unknown): Promise<ModeRow | null> {
+    try {
+      if (!this.#store.readForUpdate) throw new E_MASQUERADE_UNAVAILABLE()
+      return requireValidModeRow(await this.#store.readForUpdate(owner, transaction), owner)
+    } catch {
+      reportDiagnostic(this.#dependencies, 'store', 'read_for_update', 'E_MASQUERADE_UNAVAILABLE')
+      throw new E_MASQUERADE_UNAVAILABLE()
+    }
+  }
   async #invalidateAdmission(
     owner: OwnerKey,
     row: ActiveModeRow,
-    kind: 'expired' | 'invalidated',
-    code: string
+    code: AdmissionInvalidation
   ): Promise<never> {
-    const idle = await this.#clear(owner, row, kind, code)
+    const idle = await this.#clear(owner, row, code === 'expired' ? 'expired' : 'invalidated', code)
     const error = new E_MASQUERADE_CONTEXT_CHANGED()
     this.#viewsAfterInvalidation.set(error, buildModeView(owner, idle))
     throw error
@@ -640,46 +695,59 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     // §7.2 step 1: read the owner row on every request; no cross-request allow cache.
     const row = await this.#read(owner)
     // §6.4 Any: a revision at Number.MAX_SAFE_INTEGER fails closed.
-    if (row?.revision === Number.MAX_SAFE_INTEGER) throw new E_MASQUERADE_UNAVAILABLE()
+    advanceRevision(row)
     // §7.2 step 2: an idle request runs as the actor.
-    if (row?.state !== 'active') return buildAdmittedProjection(owner, row, actor, actor)
+    const effective =
+      row?.state === 'active'
+        ? await this.#checkActiveAdmission(actor, row, request, (code) =>
+            this.#invalidateAdmission(owner, row, code)
+          )
+        : actor
+    const admitted = buildAdmittedProjection(owner, row, actor, effective)
+    this.#admissionsByRequest.set(request, admitted)
+    return admitted
+  }
+  async #checkActiveAdmission(
+    actor: Subject<User>,
+    row: ActiveModeRow,
+    request: Request,
+    invalidate: (code: AdmissionInvalidation) => Promise<never>,
+    scope?: TransactionScope<User>
+  ): Promise<Subject<User>> {
     // §7.2 step 3, I06: expiry is checked before any account read; the request gets 409.
-    if (this.#readCurrentTimestamp() >= row.expiresAt) {
-      return this.#invalidateAdmission(owner, row, 'expired', 'expired')
-    }
-    // §6.4 Active: an ineligible account, changed stamp or canMasquerade false invalidates.
-    // CAS to idle with one invalidated event; the triggering request gets 409.
-    const currentActor = await this.#inspect(actor.id)
-    const target = await this.#inspect(row.targetId)
+    if (this.#readCurrentTimestamp() >= row.expiresAt) return invalidate('expired')
+    const currentActor = await this.#inspect(actor.id, scope?.inspectAccount)
+    const target = await this.#inspect(row.targetId, scope?.inspectAccount)
     if (!this.#isEligibleActor(currentActor, actor)) {
-      return this.#invalidateAdmission(owner, row, 'invalidated', 'actor_ineligible')
+      return invalidate('actor_ineligible')
     }
     if (
       !target?.active ||
       target.subject.id !== row.targetId ||
       target.subject.incarnation !== row.targetIncarnation
     ) {
-      return this.#invalidateAdmission(owner, row, 'invalidated', 'target_ineligible')
+      return invalidate('target_ineligible')
     }
     if (this.#hashStamp(currentActor.securityStamp) !== row.actorStampHash) {
-      return this.#invalidateAdmission(owner, row, 'invalidated', 'actor_stamp')
+      return invalidate('actor_stamp')
     }
     if (this.#hashStamp(target.securityStamp) !== row.targetStampHash) {
-      return this.#invalidateAdmission(owner, row, 'invalidated', 'target_stamp')
+      return invalidate('target_stamp')
     }
-    if (!(await this.#checkMasqueradePermission(currentActor.subject, target.subject))) {
-      return this.#invalidateAdmission(owner, row, 'invalidated', 'policy_denied')
+    const details = scope && { transaction: scope.transaction }
+    if (!(await this.#checkMasqueradePermission(currentActor.subject, target.subject, details))) {
+      return invalidate('policy_denied')
     }
     // §14.1: an edit mode also needs canEdit true; it is never downgraded to view.
     if (
       row.access === 'edit' &&
-      !(await this.#checkEditPermission(currentActor.subject, target.subject))
+      !(await this.#checkEditPermission(currentActor.subject, target.subject, details))
     ) {
-      return this.#invalidateAdmission(owner, row, 'invalidated', 'edit_denied')
+      return invalidate('edit_denied')
     }
     const effective = target.subject
     // §6.4 Active: canUseRequest false rejects this request only; the mode is unchanged.
-    await this.#assertRequestPermission(currentActor.subject, effective, request)
-    return buildAdmittedProjection(owner, row, actor, effective)
+    await this.#assertRequestPermission(currentActor.subject, effective, request, details)
+    return effective
   }
 }
