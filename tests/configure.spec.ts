@@ -536,25 +536,21 @@ test.group('Masquerade configure scaffold', (group) => {
     }
   })
 
-  test('stops before writing when config/database.ts exists but fails to load', async ({
+  test('stops before writing when config/database.ts exists but fails to parse', async ({
     assert,
     fs,
   }) => {
     const f = await configureFixture(fs)
-    const load = f.app.import
     try {
       await mkdir(join(f.root, 'config'), { recursive: true })
-      await writeFile(join(f.root, 'config/database.ts'), 'export default {}\n')
-      f.app.import = async (specifier: string) => {
-        if (specifier === f.app.makeURL('config/database.ts').href)
-          throw new Error('database config exploded')
-        return load(specifier)
-      }
+      await writeFile(join(f.root, 'config/database.ts'), 'export default defineConfig({\n')
       const configured = f.command({ namespace: 'support', guard: 'web' })
-      await assert.rejects(() => configure(configured as never), 'database config exploded')
+      await assert.rejects(
+        () => configure(configured as never),
+        'Could not parse config/database.ts'
+      )
       assert.deepEqual(await listScaffoldPaths(f.root), [])
     } finally {
-      f.app.import = load
       await f.dispose()
     }
   })
@@ -806,33 +802,43 @@ test.group('Masquerade configure scaffold', (group) => {
     }
   })
 
-  test('reads config/database.ts when configure runs before the app boots', async ({
+  test('inspects config/database.ts statically before boot even when it imports #start/env', async ({
     assert,
     fs,
   }) => {
-    const f = await configureFixture(fs)
-    const load = f.app.import
+    const f = await configureFixture(fs, false)
+    const previousDbConnection = process.env.DB_CONNECTION
+    delete process.env.DB_CONNECTION
     try {
-      f.app.import = async (specifier: string) => {
-        if (specifier === f.app.makeURL('config/database.ts').href)
-          return {
-            default: {
-              connection: 'main',
-              connections: { main: { migrations: { paths: ['database/schema'] } } },
-            },
-          }
-        return load(specifier)
-      }
+      await mkdir(join(f.root, 'config'), { recursive: true })
+      await writeFile(
+        join(f.root, 'config/database.ts'),
+        `import env from '#start/env'
+import { defineConfig } from '@adonisjs/lucid'
+
+const dbConfig = defineConfig({
+  connection: env.get('DB_CONNECTION', 'main'),
+  connections: {
+    main: { migrations: { paths: ['database/schema'] } },
+    reporting: { migrations: { paths: ['database/reporting'] } },
+  },
+})
+
+export default dbConfig
+`
+      )
+      await writeFile(join(f.root, '.env'), 'DB_CONNECTION=reporting\n')
       const configured = f.command({ namespace: 'support', guard: 'web' })
       await configure(configured as never)
-      assert.equal(configured.exitCode, 0)
-      const files = await readdir(join(f.root, 'database/schema'))
+      assert.equal(configured.exitCode, 0, configured.errors.join('\n'))
+      const files = await readdir(join(f.root, 'database/reporting'))
       assert.lengthOf(
         files.filter((file) => /_create_masquerade_(modes|events)\.ts$/.test(file)),
         2
       )
     } finally {
-      f.app.import = load
+      if (previousDbConnection === undefined) delete process.env.DB_CONNECTION
+      else process.env.DB_CONNECTION = previousDbConnection
       await f.dispose()
     }
   })
@@ -947,7 +953,6 @@ async function configureFixture(fs: FileSystem, boot = true) {
     if (specifier === '@adonisjs/lucid') return {}
     if (specifier === '@adonisjs/assembler/code_transformer')
       return import('@adonisjs/assembler/code_transformer')
-    if (specifier === app.makeURL('config/database.ts').href) return import(specifier)
     throw new Error(`Unexpected application import: ${specifier}`)
   }
   const registered: string[] = []
