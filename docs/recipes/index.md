@@ -5,7 +5,7 @@ ends with a test. New to the vocabulary? Read the [terms](../guide/glossary.md) 
 
 ## Start here
 
-The historical v0.18.0 [starter apps](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/tree/v0.18.0/apps) show Masquerade with Account Kit and Access Control. Follow the [shared integration recipes](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/tree/v0.18.0/docs/cookbook) for the tested route and guard setup.
+The tested v0.19.0 [starter apps](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/tree/v0.19.0/apps) show Masquerade with Account Kit and Access Control. Follow the [shared integration recipes](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/tree/v0.19.0/docs/cookbook) for the tested route and guard setup.
 
 **[Historical Hypermedia recipe (Masquerade 0.1.5)](starter-kit.md)**: from `pnpm create adonisjs` to a
 support page, a banner with Stop, and passing tests. Tested by hand against a fresh Hypermedia
