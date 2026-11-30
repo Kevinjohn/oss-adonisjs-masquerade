@@ -8,6 +8,8 @@ Source baseline: `fde68f0c931198bcc4dbff679eefa68a44b52fe5` (0.9.0).
 
 This refresh reconciles package implementation, exported runtime APIs, the new scoped service fake, configure templates and Ace commands. Tests, examples and previously catalogued test-support journeys remain outside scope. The catalogue contains 25 stories: 21 reconciled package stories and four retained outside scope (US-TESTING-01/02, US-AUDIT-03 and US-CONTEXT-03). The four retained stories keep their historical availability labels.
 
+Targeted audit reconciliation at `bc612708` covers the scaffold’s context enforcement in US-SETUP-01 and route verification in US-OPS-02. Both stories retain their operator status.
+
 ## Index
 
 | Story                                                                                                                                        | Action                                                | Access                                                 | Status   |
@@ -27,7 +29,7 @@ This refresh reconciles package implementation, exported runtime APIs, the new s
 | [US-TESTING-02 — Verify a custom control store against the package contract](testing/us-testing-02-verify-control-store.md)                  | Verify a custom control store                         | Application test author                                | Current  |
 | [US-AUDIT-01 — Attach actor and target identity to a host audit record](audit-business-work/us-audit-01-attach-audit-fields.md)              | Attach identity fields to a host audit record         | Application developer                                  | Current  |
 | [US-OPS-01 — Inspect active support modes](inspect-active-modes/us-ops-01-inspect-active-modes.md)                                           | Inspect active support modes                          | Host operator                                          | Operator |
-| [US-OPS-02 — Review route coverage for Masquerade](review-routes/us-ops-02-review-routes.md)                                                 | Review route coverage                                 | Application maintainer                                 | Operator |
+| [US-OPS-02 — Review route coverage for Masquerade](review-routes/us-ops-02-review-routes.md)                                                 | Report and verify route coverage                      | Application maintainer                                 | Operator |
 | [US-OPS-03 — Expire lapsed modes and prune retained events](expire-retain-modes/us-ops-03-expire-retain-modes.md)                            | Expire modes and prune events                         | Host operator                                          | Operator |
 | [US-OPS-04 — Revoke one or all active support modes](expire-retain-modes/us-ops-04-revoke-active-modes.md)                                   | Revoke one or all active modes                        | Host operator                                          | Operator |
 | [US-SETUP-02 — Select the credential transport for each route](configure-masquerade/us-setup-02-select-credential-transport.md)              | Select the credential transport for each route        | Application developer                                  | Current  |

@@ -218,6 +218,9 @@ for the alternative.
 
 This is a configuration fragment; add `stampFrom` to the generated import from
 `@kevinjohn/adonisjs-masquerade/native`, and retain the other generated imports, store, and retention settings.
+An ordinary configure rerun preserves existing files, including a deliberate `report` setting.
+A forced rerun replaces the config with the generated `enforce` setting and preserves existing table migrations.
+
 The generated config selects `contextEnforcement: 'enforce'`. Every covered unsafe business
 request without a token receives 428, including when no one is masquerading. If you are adding
 Masquerade to an application with existing forms or clients, you can explicitly select `report`
