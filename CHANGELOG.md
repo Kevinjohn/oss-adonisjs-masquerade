@@ -4,6 +4,8 @@
 
 ## 0.10.0 - 2026-11-30
 
+- **Breaking:** Require Account Kit `0.13.0` exactly for the optional integration. Use Account
+  Admission `0.3.0` when admission is enabled.
 - Generate `config/masquerade.ts` with context token enforcement enabled. Existing applications
   can explicitly select `report` while migrating their forms and clients.
 - Flag marked business routes without compatible effective auth. Add `masquerade:routes --verify`
