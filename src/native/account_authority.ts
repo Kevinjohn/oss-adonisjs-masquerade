@@ -1,3 +1,4 @@
+import type { SessionGuardUser } from '@adonisjs/auth/types/session'
 import type { SessionAuthorityOptions } from '../types.ts'
 import type { NativeAuthority, Subject } from '../types.ts'
 import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
@@ -26,6 +27,7 @@ export class AccountAuthority<User> implements NativeAuthority<User> {
   declare readonly guard: string
   declare readonly incarnation: 'id' | ((user: User) => string)
   declare readonly inspectAccount: NativeAuthority<User>['inspectAccount']
+  declare readonly inspectAccountInTransaction?: NativeAuthority<User>['inspectAccountInTransaction']
   #provider: SessionAuthorityOptions<User>['provider']
   #isActive: SessionAuthorityOptions<User>['isActive']
   #securityStamp: SessionAuthorityOptions<User>['securityStamp']
@@ -42,19 +44,32 @@ export class AccountAuthority<User> implements NativeAuthority<User> {
     this.#provider = provider
     this.#isActive = options.isActive.bind(options)
     this.inspectAccount = this.#inspectAccount.bind(this)
+    if (options.findByIdInTransaction) {
+      const findById = options.findByIdInTransaction.bind(options)
+      this.inspectAccountInTransaction = async (id, transaction) => {
+        const user = await findById(id, transaction)
+        if (user === null) return null
+        const account = await this.#provider.createUserForGuard(user)
+        return this.#snapshot(account, transaction)
+      }
+    }
     Object.freeze(this)
   }
 
   async #inspectAccount(id: string) {
     const account = await this.#provider.findById(id)
     if (!account) return null
+    return this.#snapshot(account)
+  }
+
+  async #snapshot(account: SessionGuardUser<User>, ...scope: [transaction?: unknown]) {
     const user = account.getOriginal()
-    const active = await this.#isActive(user)
+    const active = await this.#isActive(user, ...scope)
     if (typeof active !== 'boolean') throw new E_MASQUERADE_UNAVAILABLE()
     return {
       subject: buildSubject(user, account.getId(), this.incarnation),
       active,
-      securityStamp: await this.#securityStamp(user),
+      securityStamp: await this.#securityStamp(user, ...scope),
     }
   }
 }

@@ -52,8 +52,23 @@ export interface NativeAuthority<User> {
    * ```
    */
   inspectAccount(id: SubjectId): Promise<AccountSnapshot<User> | null>
+  /**
+   * Inspect the account using the host transaction supplied to the write guard.
+   *
+   * @example
+   * ```ts
+   * const account = await authority.inspectAccountInTransaction?.('customer-42', trx)
+   * ```
+   */
+  inspectAccountInTransaction?(
+    id: SubjectId,
+    transaction: unknown
+  ): Promise<AccountSnapshot<User> | null>
 }
-/** Global eligibility, optional edit permission and request-local access; only literal true permits access. */
+/**
+ * Global eligibility, optional edit permission and request-local access. Only literal true
+ * permits access. The transaction is supplied only by the edit write guard.
+ */
 export interface MasqueradePermissions<User, Request> {
   /** Whether `actor` may masquerade as `target`; checked at start and on every active admission. */
   canMasquerade(input: {
@@ -61,6 +76,7 @@ export interface MasqueradePermissions<User, Request> {
     target: Subject<User>
     reason?: string
     request?: Request
+    transaction?: unknown
   }): boolean | Promise<boolean>
   /** Required to start or continue edit access; absent denies edit. */
   canEdit?(input: {
@@ -68,12 +84,14 @@ export interface MasqueradePermissions<User, Request> {
     target: Subject<User>
     reason?: string
     request?: Request
+    transaction?: unknown
   }): boolean | Promise<boolean>
   /** Request-local access, such as a tenant check; `false` rejects this request only (403). */
   canUseRequest?(input: {
     actor: Subject<User>
     target: Subject<User>
     request: Request
+    transaction?: unknown
   }): boolean | Promise<boolean>
 }
 /** Identifies one actor's mode row: one row per namespace, actor ID and incarnation. */
@@ -150,6 +168,7 @@ export type DiagnosticOperation =
   | 'validate'
   | 'open'
   | 'read'
+  | 'read_for_update'
   | 'compare_and_set'
   | 'record_control_outcome'
   | 'inspect_account'
@@ -199,6 +218,16 @@ export interface ControlStore {
    * ```
    */
   read(owner: OwnerKey): Promise<ModeRow | null>
+  /**
+   * Reload and lock an existing owner row until the supplied host transaction completes.
+   * Return null for absence and reject unsupported or unrelated transactions.
+   *
+   * @example
+   * ```ts
+   * const row = await store.readForUpdate?.(owner, trx)
+   * ```
+   */
+  readForUpdate?(owner: OwnerKey, transaction: unknown): Promise<ModeRow | null>
   /**
    * Atomically match the expected revision (null means absent), replace the row and append its event.
    *
@@ -253,7 +282,7 @@ export interface ControlStore {
 /** Request-serving capabilities; operator housekeeping is optional for a host store. */
 export type RequestControlStore = Pick<
   ControlStore,
-  'testOnly' | 'read' | 'compareAndSet' | 'recordControlOutcome'
+  'testOnly' | 'read' | 'readForUpdate' | 'compareAndSet' | 'recordControlOutcome'
 >
 /** Masquerade configuration, validated by `defineConfig`. */
 export interface MasqueradeConfig<User, Request, Store extends RequestControlStore = ControlStore> {
@@ -384,6 +413,22 @@ export interface MasqueradeService<Request> {
    * ```
    */
   resolve(request: Request): Promise<ResolvedContext>
+  /**
+   * Recheck an already admitted edit mode immediately before a write in the same host
+   * transaction. The store and account authority must support that transaction.
+   *
+   * @throws `E_MASQUERADE_CONTEXT_CHANGED`, `E_MASQUERADE_ACTION_BLOCKED`,
+   *   `E_MASQUERADE_NOT_ALLOWED` or `E_MASQUERADE_UNAVAILABLE`.
+   *
+   * @example
+   * ```ts
+   * await db.transaction(async (trx) => {
+   *   await service.assertActiveInTransaction(ctx, trx)
+   *   await trx.from('tickets').where('id', ticket.id).update({ status: 'resolved' })
+   * })
+   * ```
+   */
+  assertActiveInTransaction(request: Request, transaction: unknown): Promise<void>
   /**
    * Get the view from this request's admitted snapshot. If this request clears its own expired or
    * invalid mode, return the committed idle view. Business admission still refuses that request.

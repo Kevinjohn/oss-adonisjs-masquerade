@@ -5,6 +5,7 @@ import type { ControlStore, RequestControlStore } from './types.ts'
 const storeErrorFields: Record<keyof ControlStore, MasqueradeSetupErrorField> = {
   testOnly: 'store.testOnly',
   read: 'store.read',
+  readForUpdate: 'store.readForUpdate',
   compareAndSet: 'store.compareAndSet',
   recordControlOutcome: 'store.recordControlOutcome',
   expiredBatch: 'store.expiredBatch',

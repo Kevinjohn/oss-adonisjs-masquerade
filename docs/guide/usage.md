@@ -210,6 +210,47 @@ customer's normal business ability still applies; edit access and `allowMutation
 required for a non-sensitive mutation. The sensitive route is rejected before its handler runs. Do not
 offer a bypass for it during support mode.
 
+### Guard an irreversible edit
+
+On an edit-mode route, call `runtime.service.assertActiveInTransaction(ctx, trx)` after the route
+and Bouncer checks and immediately before the write. Use the same transaction for the check and
+the business write, on the connection configured for the Lucid control store.
+
+```ts
+import db from '@adonisjs/lucid/services/db'
+import runtime from '@kevinjohn/adonisjs-masquerade/services/main'
+import type { HttpContext } from '@adonisjs/core/http'
+
+async function resolveTicket(ctx: HttpContext, authorisedTicketId: string) {
+  await db.transaction(async (trx) => {
+    await runtime.service.assertActiveInTransaction(ctx, trx)
+    await trx.from('tickets').where('id', authorisedTicketId).update({ status: 'resolved' })
+  })
+}
+```
+
+In the existing `sessionAuthority` or standalone `accessTokensAuthority` options, provide
+`findByIdInTransaction` to load the same user model as the configured provider on that transaction.
+For a Lucid model, add this option after importing your user model and
+`TransactionClientContract` from `@adonisjs/lucid/types/database`.
+
+```ts
+findByIdInTransaction: (id, transaction) =>
+  User.find(id, { client: transaction as TransactionClientContract }),
+```
+
+For a custom authority, implement `inspectAccountInTransaction(id, transaction)`. Any native
+`isActive` and `securityStamp` callbacks receive the transaction as a second argument during
+the guard. The `canMasquerade`, `canEdit` and `canUseRequest` callbacks receive it as
+`input.transaction`. Use the supplied client for reads in these callbacks against the same
+database, including on SQLite pools with one connection. The built-in Account Kit authority
+currently lacks transaction-bound inspection and returns `E_MASQUERADE_UNAVAILABLE` from the guard.
+
+A stopped, replaced, expired or no longer eligible mode causes `E_MASQUERADE_CONTEXT_CHANGED`.
+Allow a check failure to leave the transaction callback so Lucid rolls it back. Refresh after a
+context change and ask the operator to submit a fresh action. See the
+[transaction boundary](security.md#transaction-time-edit-checks) for ordering and database scope.
+
 ## Stop with the refreshed token
 
 Every rendered stop form uses the current `contextToken`, including a stop form shown on a customer

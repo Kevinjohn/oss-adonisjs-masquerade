@@ -124,6 +124,42 @@ export class LucidControlStore implements ControlStore {
     return raw ? decodeRow(raw, owner) : null
   }
   /**
+   * Reload the owner row under a lock held by the host's write transaction.
+   *
+   * @example
+   * ```ts
+   * await db.transaction(async (trx) => {
+   *   const row = await store.readForUpdate(owner, trx)
+   *   return row?.revision
+   * })
+   * ```
+   */
+  async readForUpdate(owner: OwnerKey, transaction: unknown): Promise<ModeRow | null> {
+    this.#assertAvailable()
+    const trx = transaction as Partial<TransactionClientContract> | null
+    const write = this.#client.getWriteClient()
+    if (
+      trx?.isTransaction !== true ||
+      trx.isCompleted !== false ||
+      trx.knexClient?.isTransaction !== true ||
+      // The transaction's Knex client inherits its parent write client's config object.
+      trx.knexClient.client.config !== write.client.config
+    )
+      throw new E_MASQUERADE_UNAVAILABLE()
+
+    const modes = trx.knexClient.table('masquerade_modes')
+    const query = modes.clone().where(buildOwnerRecord(owner))
+    if (this.#client.dialect.name === 'postgres') {
+      query.forUpdate()
+    } else {
+      // SQLite has no row locks. A zero-row UPDATE reserves the writer without changing a row
+      // or firing row triggers, and rejects a transaction whose read snapshot cannot be upgraded.
+      await modes.whereRaw('1 = 0').update('revision', trx.knexClient.ref('revision'))
+    }
+    const raw = await query.first()
+    return raw ? decodeRow(raw, owner) : null
+  }
+  /**
    * Replace an expected mode row and append its transition event together.
    *
    * @example

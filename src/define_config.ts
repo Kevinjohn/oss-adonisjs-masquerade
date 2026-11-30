@@ -109,7 +109,14 @@ function validateConfigFields<User, Request, Store extends RequestControlStore>(
     if (!authority) fail('authority')
     if (
       Object.keys(authority).some(
-        (key) => !['namespace', 'guard', 'incarnation', 'inspectAccount'].includes(key)
+        (key) =>
+          ![
+            'namespace',
+            'guard',
+            'incarnation',
+            'inspectAccount',
+            'inspectAccountInTransaction',
+          ].includes(key)
       )
     )
       fail('authority')
@@ -122,6 +129,11 @@ function validateConfigFields<User, Request, Store extends RequestControlStore>(
     if (!(authority.incarnation === 'id' || typeof authority.incarnation === 'function'))
       fail('authority.incarnation')
     if (typeof authority.inspectAccount !== 'function') fail('authority.inspectAccount')
+    if (
+      authority.inspectAccountInTransaction !== undefined &&
+      typeof authority.inspectAccountInTransaction !== 'function'
+    )
+      fail('authority.inspectAccountInTransaction')
   }
   if (permissions !== undefined) {
     if (!permissions) fail('permissions')
@@ -175,6 +187,11 @@ function validateConfigFields<User, Request, Store extends RequestControlStore>(
             ? authority.incarnation.bind(authority)
             : authority.incarnation,
         inspectAccount: authority.inspectAccount.bind(authority),
+        ...(authority.inspectAccountInTransaction
+          ? {
+              inspectAccountInTransaction: authority.inspectAccountInTransaction.bind(authority),
+            }
+          : {}),
       }),
     }),
     ...(permissions && {

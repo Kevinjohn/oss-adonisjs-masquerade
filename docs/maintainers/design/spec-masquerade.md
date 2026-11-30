@@ -175,6 +175,7 @@ interface MasqueradeService<Request> {
   stop(request: Request, input: StopInput): Promise<ModeView>
   status(request: Request): Promise<ModeView>
   resolve(request: Request): Promise<ResolvedContext>
+  assertActiveInTransaction(request: Request, transaction: unknown): Promise<void>
 }
 interface ResolvedContext {
   namespace: string
@@ -355,7 +356,13 @@ Until then, hosts using Account Kit may wire the native contract by hand against
 
 - Each threat maps to one test family in section 11.1: privilege escalation to T-AUTH and T-IDENTITY, stale or cross-account intent to T-CONTEXT, races to T-CONCURRENCY, renewal to T-EXPIRY, outage fallback to T-FAILURE, listener failure to T-AUDIT, data leakage to T-PRIVACY, hidden mutations to T-ACTIONS, tenant crossing to T-TENANT.
 - Background workers, jobs, WebSocket messages and external calls do not inherit a safe effective context. Jobs created under a mode must carry the `ResolvedContext` projection and the host's own authorisation.
-- Already admitted requests finish; a stop cannot retract their effects. Transaction-time guards for irreversible operations are the host's responsibility. Shared automation credentials should use a distinct namespace or subject so operator modes never apply to them.
+- Already admitted requests retain their effective identity. For edit-mode database writes, the
+  host can call `assertActiveInTransaction` before writing on the same transaction. The optional
+  store capability locks and reloads the owner row, and the optional authority capability rechecks
+  both accounts on that client. The guard checks eligibility, stamps, expiry and permission
+  against the same admitted mode and rejects on denial or infrastructure failure. The host
+  transaction owns rollback. The guard emits no transition or audit event. Shared automation
+  credentials should use a distinct namespace or subject so operator modes never apply to them.
 - `retention: { days: n }` makes `masquerade:prune --batch-size=100` delete events older than `n` days, then expire active rows by conditional update. Event retention runs first, so a row that blocks expiry never blocks retention. The two steps are separate store calls: if the expiry scan fails after events were deleted, prune reports the failure and the deleted events stay deleted. `'host-managed'` prunes expiry only and leaves events to the host.
 - Pruning rechecks revision and expiry per row so a stale batch cannot clear a newer mode. Idle rows are never pruned.
 - Owner erasure for account deletion is a documented SQL recipe: delete the retired incarnation's row and apply the host's event policy. No erasure API ships.

@@ -35,6 +35,8 @@ export function sessionAuthority<User>(
     !options ||
     typeof options.provider?.createUserForGuard !== 'function' ||
     typeof options.provider.findById !== 'function' ||
+    (options.findByIdInTransaction !== undefined &&
+      typeof options.findByIdInTransaction !== 'function') ||
     typeof options.isActive !== 'function' ||
     typeof options.securityStamp !== 'function' ||
     !(options.incarnation === 'id' || typeof options.incarnation === 'function')
