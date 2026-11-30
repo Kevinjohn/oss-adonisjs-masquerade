@@ -271,7 +271,7 @@ export async function configure(command: Configure): Promise<void> {
           `Include components/masquerade/banner in an authenticated Edge layout. ${bannerDestinations[0]} is registered at the end of the router middleware in ${kernelFile}.`,
         ]
       : []),
-    'Keep context enforcement in report mode during form rollout; switch to enforce after clients submit the current context token. Host-managed retention never prunes idle rows.',
+    'Context enforcement starts in enforce mode. Add a context token to each unsafe business form and client. For an existing application, explicitly select report during rollout, then return to enforce. Host-managed retention never prunes idle rows.',
   ]
   command.logger.info(
     'Masquerade scaffold generated. Complete these steps before enabling masquerade routes:'

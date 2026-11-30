@@ -59,10 +59,11 @@ and the other words used below.
    Put context middleware after Auth initialisation and before middleware that calls `auth.check()`.
    Keep controls on the raw actor guard and business routes on the effective guard. Preserve
    Shield CSRF and host rate limits on state-changing controls.
-5. **Add context to every covered unsafe client.** Edge forms include the rendered token; clients
-   send their captured token with each mutation. Use `contextEnforcement: 'report'` while migrating,
-   then switch to `enforce` after coverage is complete and warnings stop. A refreshed token does
-   not authorise an old form's intent.
+5. **Add context to every covered unsafe client.** Edge forms include the rendered token and clients
+   send their captured token with each mutation. Generated configs use `contextEnforcement: 'enforce'`.
+   For an existing application, you can temporarily opt into `report` while updating clients, then
+   switch back to `enforce` after coverage is complete and warnings stop. A refreshed token does not
+   authorise an old form's intent.
 6. **Review coverage and exercise two sessions.** Run `node ace masquerade:routes`, review every
    business and raw-guard route, then verify start, stop, fixed expiry, stale forms, and the shared
    mode from two valid sessions. See [route coverage review](route-report.md) and

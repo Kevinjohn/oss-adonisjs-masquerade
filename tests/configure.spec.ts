@@ -64,7 +64,7 @@ test.group('Masquerade configure scaffold', (group) => {
       const output = await readScaffold(f.root)
       assert.include(output.config, 'namespace: "support"')
       assert.include(output.config, 'guard: "web"')
-      assert.include(output.config, "contextEnforcement: 'report'")
+      assert.include(output.config, "contextEnforcement: 'enforce'")
       assert.include(output.config, "retention: 'host-managed'")
       assert.include(output.config, 'return false')
       assert.include(
@@ -119,9 +119,19 @@ test.group('Masquerade configure scaffold', (group) => {
         )
       )
       assert.isTrue(first.messages.some((message) => message.includes('node ace migration:run')))
+      assert.isTrue(
+        first.messages.some((message) =>
+          message.includes('Context enforcement starts in enforce mode')
+        )
+      )
       assert.equal(await readFile(join(f.root, 'start/kernel.ts'), 'utf8'), 'host kernel')
       assert.equal(await readFile(join(f.root, 'start/routes.ts'), 'utf8'), 'host routes')
 
+      const configPath = join(f.root, 'config/masquerade.ts')
+      await writeFile(
+        configPath,
+        output.config.replace("contextEnforcement: 'enforce'", "contextEnforcement: 'report'")
+      )
       const before = await snapshot(f.root)
       const second = f.command({ namespace: 'support', guard: 'web' })
       await configure(second as never)
@@ -134,13 +144,11 @@ test.group('Masquerade configure scaffold', (group) => {
         path.startsWith('database/migrations/')
       )
       await writeFile(join(f.root, 'unrelated.txt'), 'untouched')
-      await writeFile(join(f.root, 'config/masquerade.ts'), 'customized')
       const forced = f.command({ namespace: 'support', guard: 'web' }, true)
       await configure(forced as never)
-      assert.include(
-        await readFile(join(f.root, 'config/masquerade.ts'), 'utf8'),
-        'namespace: "support"'
-      )
+      const forcedConfig = await readFile(configPath, 'utf8')
+      assert.include(forcedConfig, 'namespace: "support"')
+      assert.include(forcedConfig, "contextEnforcement: 'enforce'")
       const pathsAfterForce = await listScaffoldPaths(f.root)
       assert.deepEqual(
         pathsAfterForce.filter((path) => path.startsWith('database/migrations/')),

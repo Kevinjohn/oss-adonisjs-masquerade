@@ -279,12 +279,6 @@ async function applyRecipe(app: string): Promise<void> {
   )
   config = replaceOnce(
     config,
-    /contextEnforcement: 'report'/,
-    "contextEnforcement: 'enforce'",
-    'context enforcement'
-  )
-  config = replaceOnce(
-    config,
     /function configureAccountIdentity\(\): never \{[\s\S]*?\n\}\n/,
     '',
     'unused generated callback placeholder'

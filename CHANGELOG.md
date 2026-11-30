@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Generate `config/masquerade.ts` with context token enforcement enabled. Existing applications
+  can explicitly select `report` while migrating their forms and clients.
+- Flag marked business routes without compatible effective auth. Add `masquerade:routes --verify`
+  to check all routes outside effective auth, with exact exclusions for reviewed raw or public
+  host routes.
+
 ## 0.9.0 - 2026-11-30
 
 - **Breaking:** Require Account Kit `0.12.0` exactly for the optional integration (with Account
