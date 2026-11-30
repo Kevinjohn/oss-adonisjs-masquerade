@@ -1,6 +1,6 @@
 # US-ACCOUNT-02 — Install the Account Kit provider and global blocker
 
-As an application developer integrating Account Kit, I want to register the Account Kit provider and global blocker so that every managed `accountKit.*` route is blocked while the actor has an active mode and a mismatched guard or route registration fails at startup.
+As an application developer integrating Account Kit, I want to register the Account Kit provider and global blocker so that managed account actions are blocked while the actor has an active mode and a mismatched guard or route registration fails at startup.
 
 **Status:** Current when the host registers both; source-reviewed, not runtime-tested.
 **Access:** Application developer with permission to edit `adonisrc.ts` providers and `start/kernel.ts` router middleware.
@@ -11,11 +11,11 @@ As an application developer integrating Account Kit, I want to register the Acco
 
 ## Acceptance criteria
 
-- The provider's `ready` hook requires an Account Kit native adapter with a managed guard and a managed HTTP service, then asserts the managed guard. A missing piece throws `InvalidArgumentsException` and startup fails.
-- Once the router is committed, the provider checks the registered `accountKit.*` routes against Account Kit's route registration, and fails startup with `Account Kit blocker middleware is missing` when any mounted managed route lacks the blocker. A console lifecycle commits the router itself first; other lifecycles do not. Route registration is asserted first: registered `accountKit.*` routes that are not mounted fail startup with an `is not mounted` error. With no mounted `accountKit.*` route, the blocker-installation check is skipped.
-- On a request, the global blocker passes any route that is not named `accountKit.*`, and passes `accountKit.account.credential.revoke` and `accountKit.auth.csrf` without a store read. These two stay available so the actor can end the session or fetch a CSRF token to stop the mode.
-- For other managed routes it re-validates route registration, then applies the raw-actor check: unauthenticated requests continue; an authenticated actor with an unexpired active mode receives `E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: 'sensitive'` before the handler; a store or adapter failure is `E_MASQUERADE_UNAVAILABLE`. An expired stored row is treated as inactive without changing it.
-- Once verified, `masquerade:routes` lists managed routes as blocked while active (logout and CSRF as exempt); otherwise they stay `UNCLASSIFIED`.
+- The provider's `ready` hook requires an Account Kit native adapter with a managed guard and Account Kit 0.12.0 authentication service, then calls `kit.authentication.assertGuard(adapter.managedGuard)`. A missing piece throws `InvalidArgumentsException` and startup fails.
+- Once the router is committed, the provider checks the registered `accountKit.*` routes against the registration returned by the `account_kit.managed_routes` container service for that router, and fails startup with `Account Kit blocker middleware is missing` when any mounted `accountKit.*` route lacks the blocker, including the request-time exemptions. A console lifecycle commits the router itself first; other lifecycles do not. Route registration is asserted first: registered `accountKit.*` routes that are not mounted fail startup with an `is not mounted` error. With no mounted `accountKit.*` route, the blocker-installation check is skipped.
+- On a request, the global blocker passes any route that is not named `accountKit.*`, and passes `accountKit.account.credential.revoke` and `accountKit.auth.csrf` without validating route registration or reading the mode store at request time. These routes let the actor revoke the current credential or obtain a CSRF token while support mode is active.
+- For other managed routes it validates the registration unless the same defined registration object was already validated for that router, then applies the raw-actor check: unauthenticated requests continue; an authenticated actor with an unexpired active mode receives `E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: 'sensitive'` before the handler; a store or adapter failure is `E_MASQUERADE_UNAVAILABLE`. An expired stored row is treated as inactive without changing it.
+- Once verified, `masquerade:routes` lists managed routes as blocked while active (current credential revocation and CSRF as exempt); otherwise they stay `UNCLASSIFIED`.
 - Host-owned account routes are not covered by this global blocker; see US-ACCOUNT-01.
 
 ## User flow
@@ -23,12 +23,14 @@ As an application developer integrating Account Kit, I want to register the Acco
 ```mermaid
 flowchart TD
     A["Developer registers the Account Kit provider and global blocker"] --> B["Start the application"]
-    B --> C{"Guard, managed routes and blocker verified?"}
+    B --> C{"Do the startup checks pass?"}
     C -->|No| D["Startup fails with a setup error; fix registration"]
     C -->|Yes| E["Actor requests a managed account route"]
-    E --> F{"Logout or CSRF route?"}
+    E --> F{"Current credential revocation or CSRF route?"}
     F -->|Yes| G["Route proceeds without a mode check"]
-    F -->|No| H{"Actor has an active mode?"}
+    F -->|No| K{"Managed-route registration valid?"}
+    K -->|No| R["Request fails with a setup error"]
+    K -->|Yes| H{"Actor has an active mode?"}
     H -->|Yes| I["Refused: action blocked while masquerading"]
     H -->|No| J["Route proceeds as the actor"]
 ```
@@ -39,25 +41,30 @@ Scope: provider startup validation and the global blocker's per-request branch; 
 
 ```mermaid
 flowchart TD
-    A["AccountKitProvider.ready"] --> B{"Adapter, managedGuard and kit.managedHttp.assertGuard present?"}
-    B -->|No| C["Throw InvalidArgumentsException"]
-    B -->|Yes| D["assertGuard; readManagedRegistration(router); commit uncommitted console router"]
+    A["AccountKitProvider.ready"] --> B{"Adapter, managedGuard and kit.authentication.assertGuard present?"}
+    B -->|No| C["Reject startup or request with InvalidArgumentsException"]
+    B -->|Yes| D["kit.authentication.assertGuard; commit uncommitted console router"]
+    D -->|Guard mismatch| C
     D --> E{"Router committed?"}
-    E -->|No| F["Return; the blocker validates per request"]
-    E -->|Yes| G["assertManagedRouteRegistration"]
+    E -->|No| F["Return before checking route registration"]
+    E -->|Yes| G["Resolve account_kit.managed_routes; assertManagedRouteRegistration against registration(router)"]
     G -->|Registration fails| C
-    G --> Q{"Any managed route mounted?"}
-    Q -->|No| F
+    G --> Q{"Any accountKit.* route mounted?"}
+    Q -->|No| R["Return without recording blocker verification"]
     Q -->|Yes| H{"Blocker on every accountKit.* route?"}
     H -->|No| C
     H -->|Yes| I["recordAccountKitBlocker"]
-    J["AccountKitBlocker.handle"] --> K{"accountKit.* name and not logout or csrf?"}
+    J["AccountKitBlocker.handle"] --> K{"classifyAccountKitRoute returns managed?"}
     K -->|No| L["next()"]
-    K -->|Yes| M["assertManagedRouteRegistration"]
-    M --> N["AccountKitAccountBlocker.handle: raw.check and activeMode"]
+    K -->|Yes| M{"Same defined registration already verified for this router?"}
+    M -->|No| T["assertManagedRouteRegistration; cache defined registration on success"]
+    T -->|Registration fails| C
+    T -->|Success| N
+    M -->|Yes| N["AccountKitAccountBlocker.handle: raw.check and activeMode"]
+    N -->|Credential or mode lookup fails| U["Throw E_MASQUERADE_UNAVAILABLE"]
     N --> O{"Authenticated with unexpired active mode?"}
     O -->|Yes| P["Throw E_MASQUERADE_ACTION_BLOCKED"]
     O -->|No| L
 ```
 
-**Code references:** [provider](../../providers/account_kit_provider.ts), [global blocker](../../src/account_kit/managed_blocker_middleware.ts), [installation guide](../../docs/guide/account-kit.md#install-the-provider-and-blocker), [route report classification](../../commands/routes.ts).
+**Code references:** [provider](../../providers/account_kit_provider.ts), [global blocker](../../src/account_kit/managed_blocker_middleware.ts), [route registration validation](../../src/account_kit/route_validation.ts), [raw actor blocker](../../src/account_kit/account_blocker_middleware.ts), [installation guide](../../docs/guide/account-kit.md#install-the-provider-and-blocker), [route report classification](../../commands/routes.ts).

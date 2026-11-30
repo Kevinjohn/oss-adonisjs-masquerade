@@ -2,7 +2,7 @@
 
 ## Source baseline and scope
 
-Source baseline: [`0eaf3b95ef4e25024c91f87f74696d6bcd23a62f`](https://github.com/Kevinjohn/oss-adonisjs-masquerade/commit/0eaf3b95ef4e25024c91f87f74696d6bcd23a62f). Inventory covers package runtime exports and types, configure scaffolds, HTTP control routes, effective guards, context and route markers, native and Account Kit authorities/blockers, Lucid persistence and the four Ace commands. Tests, test helpers and example applications are excluded. US-TESTING-01/02, US-AUDIT-03 and US-CONTEXT-03 retain their IDs and historical content without source sign-off. Existing test links identify locations only; they were not inspected or executed for this refresh.
+Source baseline: [`fde68f0c931198bcc4dbff679eefa68a44b52fe5`](https://github.com/Kevinjohn/oss-adonisjs-masquerade/commit/fde68f0c931198bcc4dbff679eefa68a44b52fe5). Inventory covers package runtime exports and types, configure scaffolds, HTTP control routes, effective guards, context and route markers, native and Account Kit authorities/blockers, Lucid persistence and the four Ace commands. The new public `fakeMasquerade` API maps to [US-TESTING-03](testing/us-testing-03-fake-masquerade.md). Tests, example applications and the two previously catalogued test-support journeys remain outside scope. US-TESTING-01/02, US-AUDIT-03 and US-CONTEXT-03 retain their IDs and historical content without source sign-off. Existing test links identify locations only; they were not inspected or executed for this refresh.
 
 ## Roles and boundaries
 
@@ -13,7 +13,7 @@ Source baseline: [`0eaf3b95ef4e25024c91f87f74696d6bcd23a62f`](https://github.com
 
 These terms describe integration roles. They are not framework roles or a built-in authorisation model. Effective account permissions remain those of the target, and every host business handler still runs its own authorisation. The package has no end-user UI; optional generated form/controller/banner stubs are host-owned integration artifacts.
 
-The [package provider](../providers/masquerade_provider.ts) resolves the configured runtime at boot. Hosts can register an adapter and policy through [US-SETUP-03](configure-masquerade/us-setup-03-register-integration-callbacks.md). Standalone service creation requires authority and policy in its supplied config.
+The [package provider](../providers/masquerade_provider.ts) validates runtime configuration at boot and constructs the configured store when the runtime is first resolved. Hosts can register an adapter and policy through [US-SETUP-03](configure-masquerade/us-setup-03-register-integration-callbacks.md). Standalone service creation requires authority and policy in its supplied config.
 
 ## Availability and evidence
 

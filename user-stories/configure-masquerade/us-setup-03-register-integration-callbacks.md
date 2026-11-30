@@ -14,7 +14,7 @@ As an application developer, I want to register the native adapter and policy fr
 - `register(factory)` accepts a zero-argument factory which returns an object with optional `native` and `permissions`, either synchronously or through a promise. The registry runs the factory when first needed and caches its promise. It refuses a second factory and registration after resolution has begun.
 - The package uses an existing `NativeAdapter` binding when supplied. Otherwise the package's binding reads `native` from the registry and errors if it is absent. If both supply native adapters, runtime validation rejects distinct adapter objects. Provide the native adapter through one path.
 - The runtime uses the authority from `config/masquerade.ts` when supplied and otherwise uses the chosen native adapter's authority. An explicit authority must match the adapter's namespace and guard. For policy, provide either config or registered `permissions`; the runtime rejects both and requires one.
-- Loading the config validates supplied values and permits omitted authority and policy. Boot with Masquerade config resolves the completed runtime, including guard wiring and store construction. Calling standalone `createMasqueradeService` directly requires the completed config with both authority and policy.
+- Loading the config validates supplied values and permits omitted authority and policy. Boot with Masquerade config validates completed configuration and guard wiring. Store construction waits for the first runtime resolution, such as in the `app.booted()` callback used by `services/main` or the provider's `ready()` hook. Calling standalone `createMasqueradeService` directly requires the completed config with both authority and policy.
 - The provider exposes `masquerade.runtime` through the booted container service at `/services/main`. Registration does not authenticate a request. [US-SETUP-02](us-setup-02-select-credential-transport.md) describes live guard checks.
 
 ## User flow
@@ -47,8 +47,9 @@ flowchart TD
     G -->|No| H["Select config authority or native authority; select configured or registered policy"]
     H --> I["defineConfig and completeConfig; validate native metadata and Auth registration"]
     I -->|Invalid or missing| Y
-    I -->|Valid| K["createRuntime opens configured service and store"]
-    K -->|Error| Y
+    I -->|Valid| V["Boot resolves configuration without opening store"]
+    V --> K["First resolution of masquerade.runtime constructs the service and store via createRuntime"]
+    K -->|Error| W["Runtime resolution fails"]
     K -->|Success| L["The container service exposes masquerade.runtime"]
 ```
 

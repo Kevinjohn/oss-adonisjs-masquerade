@@ -1,6 +1,6 @@
 # US-AUDIT-03 — Review a page of transition history
 
-**Refresh scope:** Excluded from the package-code reconciliation at `0eaf3b95`; retained unchanged in substance and not source-verified by this refresh. This story describes an example-owned journey, not a mounted package capability.
+**Refresh scope:** Excluded from the package-code reconciliation at `fde68f0`; retained unchanged in substance and not source-verified by this refresh. This story describes an example-owned journey, not a mounted package capability.
 
 As an authorised host reviewer, I want to filter the control ledger by time so that I can investigate historical actions without misidentifying a reused account ID.
 

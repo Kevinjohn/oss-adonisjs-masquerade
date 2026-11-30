@@ -1,6 +1,6 @@
 # US-CONTEXT-03 — Recover a stale or restored browser workspace
 
-**Refresh scope:** Excluded from the package-code reconciliation at `0eaf3b95`; retained unchanged in substance and not source-verified by this refresh. This story describes an example-owned journey, not a mounted package capability.
+**Refresh scope:** Excluded from the package-code reconciliation at `fde68f0`; retained unchanged in substance and not source-verified by this refresh. This story describes an example-owned journey, not a mounted package capability.
 
 As a support actor, I want to revalidate the identity behind my open workspace so that a restored draft or delayed response cannot silently apply to another account.
 
