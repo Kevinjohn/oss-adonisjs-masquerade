@@ -207,8 +207,7 @@ export default defineConfig<User, HttpContext>({
       actor.id !== target.id,
     // Add canUseRequest only when the application needs a request-local rule.
   },
-  // Keep the generated store and retention settings. Enforce only after every
-  // unsafe business form and client sends its captured context token.
+  // Keep the generated store, retention and context enforcement settings.
   contextEnforcement: 'enforce',
 })
 ```
@@ -219,11 +218,10 @@ for the alternative.
 
 This is a configuration fragment; add `stampFrom` to the generated import from
 `@kevinjohn/adonisjs-masquerade/native`, and retain the other generated imports, store, and retention settings.
-Set `contextEnforcement` to `enforce` when business forms carry a captured context token: the generated
-`report` setting logs stale tokens but allows the request to continue. Enforcement rejects every
-covered unsafe business request without the token with 428, including when no one is
-masquerading. An application with existing unsafe forms or clients on effective-guard routes keeps
-the generated `report` until each one sends the token, as described in
+The generated config selects `contextEnforcement: 'enforce'`. Every covered unsafe business
+request without a token receives 428, including when no one is masquerading. If you are adding
+Masquerade to an application with existing forms or clients, you can explicitly select `report`
+while adding tokens as described in
 [context tokens and browser clients](security.md#context-tokens-and-browser-clients). Replace the sample model fields and host callbacks with your own. The callbacks stay under the `permissions` key in the public config. You can also
 [register callbacks from a provider](#registering-callbacks-from-a-provider). For a different
 control store, see [custom stores](custom-stores.md).
@@ -411,8 +409,7 @@ migration process, for example `node ace migration:run`. Follow [pruning and ret
 operations](operations.md) for scheduling and retention; this setup guide does not duplicate that
 operational recipe.
 
-After wiring is complete, run the application checks and test with separate actor sessions. Use
-`contextEnforcement: 'enforce'` once business forms and clients send their captured context token;
-in `report`, stale mutations are logged and allowed through. A temporary `report` phase is only for
-updating existing forms and clients and must end with enforcement enabled after their warnings stop. See [security](security.md) for token
-handling and the actor/effective identity boundary.
+After wiring is complete, run the application checks and test with separate actor sessions.
+If you opted into `report`, switch to `enforce` once every business form and client sends its
+captured context token and the warnings stop. See [security](security.md) for token handling and
+the actor/effective identity boundary.

@@ -90,7 +90,9 @@ route middleware, is `UNCLASSIFIED`. There the effective guard falls back to the
 returns the actor, `masqueradeContext` does not run, and audit fields and Edge status describe the
 actor. Business work on such a route runs as the operator, not the target. Mount every business
 route with `middleware.auth({ guards: [...] })` naming the effective guard, and resolve each
-`UNCLASSIFIED` entry in [route coverage review](route-report.md).
+`UNCLASSIFIED` entry in [route coverage review](route-report.md). Use
+`masquerade:routes --verify` to flag marked and unmarked host routes outside the effective guard.
+An operator can explicitly exclude an exact raw or public host route after reviewing its handler.
 
 The effective guards refuse an active-mode identity with 503 unless `masqueradeContext` ran for the
 request, so a missing middleware, or one registered with `server.use` where no route is known yet,
@@ -167,8 +169,8 @@ If a request sends both header and form tokens, they must match. GET/HEAD/OPTION
 need the token, though active-mode policy still applies. A GET/HEAD/OPTIONS request that does send
 `X-Masquerade-Context` has that value checked like an unsafe request's token.
 
-`contextEnforcement` decides what a business route does when that check fails. The two modes differ
-only there:
+`contextEnforcement` decides what a business route does when that check fails. New generated
+configurations select `enforce`.
 
 - **`enforce`** refuses the request. A missing or malformed token is
   `428 E_MASQUERADE_CONTEXT_REQUIRED`; a stale or conflicting one is
@@ -185,10 +187,10 @@ context header is stale and admits a current one" (stale reads per mode), "requi
 unsafe routes in report mode and ignores query state" and "report mode still applies the access
 rule".
 
-Do not fetch a newer token and replay an old intent: refresh or rebuild the user's action under the
-current mode first. Run business middleware in `report` while the host migrates forms. Inventory all
-rendered forms and clients, deploy token submission, verify the warnings have stopped, then switch to
-`enforce` before relying on stale intent rejection.
+Do not fetch a newer token and replay an old intent. Refresh or rebuild the user's action under the
+current mode first. An existing application can explicitly opt into `report` while migrating forms.
+Inventory all rendered forms and clients, deploy token submission, verify the warnings have stopped,
+then switch to `enforce` before relying on stale intent rejection.
 
 <a id="duration-transition-and-recovery-behavior"></a>
 

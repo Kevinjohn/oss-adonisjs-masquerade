@@ -11,8 +11,8 @@ node ace masquerade:routes
 ```
 
 The report groups routes by matched authentication guard and shows the request method, route markers,
-and a coverage label. It is a review aid, not a boot-time registry or an enforcement mechanism. It
-does not establish what an arbitrary host handler or middleware does.
+and a coverage label. Use it during operator verification alongside the host's route definitions.
+Diagnostics leave startup, authentication and route execution unchanged.
 
 The report and the global Account Kit blocker use the same route-name rule. After the integration
 provider verifies blocker installation and route registration, the report labels
@@ -63,6 +63,48 @@ by the report. The `unsupported mixed effective/non-effective guards` flag means
 both kinds of guard. The `unsupported distinct effective credential transports` flag means one
 route lists effective guards that wrap different raw guards, such as a session guard and an
 access-token guard; give each route one effective guard. Resolve either case by inspecting the registered handler and route definition.
+
+`business marker needs compatible effective auth` identifies a route marked with `sensitive()` or
+`allowMutation()` that lacks recognised effective auth middleware or selects incompatible guards.
+The report checks both function markers and the named `masquerade` middleware, including markers
+inherited from a route group. For example, an unclassified route with
+`.use(middleware.masquerade({ marker: 'allowMutation' }))` produces:
+
+```text
+  PATCH              /preferences [UNCLASSIFIED MUTATION] (allowMutation,business marker needs compatible effective auth)
+```
+
+Mount marked business routes on the appropriate effective guard with
+`.use(middleware.auth({ guards: ['web_effective'] }))`, using the application's guard name.
+
+## Verify coverage in a deployment check
+
+Run the same command with `--verify` to exit with status 1 when a route requires review. It reports
+unmarked host routes outside the effective guard as well as marked ones. Inspect each reported host
+handler and move business work to the effective guard. For a reviewed public route, authentication
+action or raw operator control, pass a repeatable `--allow-outside-effective` flag with the exact
+domain, comma-separated methods and registered pattern printed in the diagnostic.
+
+```sh
+node ace masquerade:routes --verify \
+  --allow-outside-effective 'root GET,HEAD /login' \
+  --allow-outside-effective 'root POST /login' \
+  --allow-outside-effective 'support.example.test GET,HEAD /operator'
+```
+
+`root` is the router's default domain. Keep the methods together as printed, including `HEAD` when
+registered with `GET`. Copy parameterised patterns as printed. Each exclusion covers one committed
+route and unused entries fail verification so policy stays aligned with the inventory. Review the
+handler and middleware again if the work on an excluded route changes. Names such as `logout` only
+suggest intent and still require an explicit exclusion if the route is outside the effective guard.
+
+The verification mode accepts recognised Masquerade controls on one configured raw guard and
+Account Kit routes after blocker verification. A business marker outside compatible effective auth,
+mixed effective/non-effective guards, distinct effective credential transports, an invalid package
+control guard or unverified Account Kit coverage fails even when listed as an exclusion. The check
+reads the committed router for the current environment. Review any environment-dependent route
+registration in the environment you deploy. Host handler behaviour and middleware ordering still
+require review.
 
 ## Review procedure
 

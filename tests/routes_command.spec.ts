@@ -2,16 +2,12 @@ import { fixture } from './helpers/core.ts'
 import { defineConfig } from '../src/define_config.ts'
 import { test } from '@japa/runner'
 import { IgnitorFactory } from '@adonisjs/core/factories'
+import { Kernel } from '@adonisjs/core/ace'
 import { inspectRouteCoverage } from '../commands/routes.ts'
 import { sensitive } from '../src/integration/route_metadata.ts'
 
 test.group('masquerade:routes Ace command', () => {
   test('reports routes from the actual router grouped by guard and marker', async ({ assert }) => {
-    class AuthMiddleware {
-      async handle(_ctx: unknown, next: () => Promise<unknown>, _options?: { guards: string[] }) {
-        await next()
-      }
-    }
     const app = new IgnitorFactory()
       .withCoreProviders()
       .withCoreConfig()
@@ -106,11 +102,21 @@ test.group('masquerade:routes Ace command', () => {
         .use(auth.auth({ guards: ['web_effective'] }))
         .use(auth.masquerade({ marker: 'sensitive' }))
         .toJSON()
+      const missingGuard = router
+        .post('/preferences', async () => {})
+        .use(auth.masquerade({ marker: 'allowMutation' }))
+        .toJSON()
+      const publicLogin = router
+        .post('/sign-in', async () => {})
+        .as('login')
+        .toJSON()
       const sections = await inspectRouteCoverage(
         {
           root: [
             route,
             namedMarker,
+            missingGuard,
+            publicLogin,
             packageControl,
             reexportDoesNotProveControl,
             misleadingHostName,
@@ -136,8 +142,18 @@ test.group('masquerade:routes Ace command', () => {
       assert.isBelow(report.indexOf('/admin/accounts'), report.indexOf('/masquerade/start'))
       assert.isBelow(report.indexOf('/masquerade/start'), report.indexOf('/business/start'))
       assert.include(report, 'sensitive')
+      const guardDiagnostic = 'business marker needs compatible effective auth'
+      assert.include(
+        report,
+        `/admin/accounts [RAW-GUARD BUSINESS READ] (sensitive,${guardDiagnostic})`
+      )
+      assert.include(
+        report,
+        `/preferences [UNCLASSIFIED MUTATION] (allowMutation,${guardDiagnostic})`
+      )
+      assert.include(report, '/sign-in [UNCLASSIFIED MUTATION] (name-inferred; review handler)')
       const namedLine = report.split('\n').find((line) => line.includes('/named/billing'))
-      assert.include(namedLine, 'sensitive')
+      assert.include(namedLine, '/named/billing [BUSINESS MUTATION] (sensitive)')
       assert.include(report, 'RAW-GUARD BUSINESS')
       assert.include(report, '/masquerade/start [CONTROL MUTATION]')
       assert.include(report, '/business/start [RAW-GUARD BUSINESS MUTATION]')
@@ -181,6 +197,106 @@ test.group('masquerade:routes Ace command', () => {
     assert.exists(reportMetadata)
     const command = await commands.getCommand(reportMetadata!)
     assert.equal(command?.commandName, 'masquerade:routes')
+  })
+
+  test('verifies unmarked host routes by exact domain, methods, and pattern', async ({
+    assert,
+  }) => {
+    const app = await createConsoleApp()
+    try {
+      const router = await app.container.make('router')
+      const middleware = router.named({ auth: async () => ({ default: AuthMiddleware }) })
+      router.post('/sign-in', async () => {}).as('login')
+      router.get('/help', async () => {})
+      router.get('/operator', async () => {}).use(middleware.auth({ guards: ['web'] }))
+      router
+        .group(() => router.get('/operator', async () => {}).use(middleware.auth()))
+        .domain('support.example.test')
+      router
+        .post('/masquerade/stop', [() => import('../src/http/masquerade_controller.js'), 'stop'])
+        .use(middleware.auth({ guards: ['web'] }))
+
+      const kernel = new Kernel(app)
+      kernel.addLoader(() => import('./helpers/commands.js'))
+      const findings: string[] = []
+      kernel.ui.logger.info = () => {}
+      kernel.ui.logger.error = (message) => {
+        findings.push(String(message))
+      }
+
+      const report = await kernel.exec('masquerade:routes', [])
+      assert.equal(report.exitCode, 0)
+      assert.deepEqual(findings, [])
+
+      const unreviewed = await kernel.exec('masquerade:routes', [
+        '--verify',
+        '--allow-outside-effective=root POST /sign-in',
+        '--allow-outside-effective=root GET /operator',
+        '--allow-outside-effective=support.example.test GET,HEAD /operator',
+      ])
+      assert.equal(unreviewed.exitCode, 1)
+      assert.sameMembers(findings, [
+        'root GET,HEAD /help — outside effective guard; review route intent',
+        'root GET,HEAD /operator — outside effective guard; review route intent',
+        'root GET /operator — unused --allow-outside-effective entry',
+        'support.example.test GET,HEAD /operator — unused --allow-outside-effective entry',
+      ])
+
+      findings.length = 0
+      const reviewed = await kernel.exec('masquerade:routes', [
+        '--verify',
+        '--allow-outside-effective=root POST /sign-in',
+        '--allow-outside-effective=root GET,HEAD /help',
+        '--allow-outside-effective=root GET,HEAD /operator',
+      ])
+      assert.equal(reviewed.exitCode, 0)
+      assert.deepEqual(findings, [])
+    } finally {
+      await app.terminate()
+    }
+  })
+
+  test('verification rejects marked and managed coverage problems even with exclusions', async ({
+    assert,
+  }) => {
+    const app = await createConsoleApp()
+    try {
+      const router = await app.container.make('router')
+      const middleware = router.named({ auth: async () => ({ default: AuthMiddleware }) })
+      router
+        .post('/preferences', async () => {})
+        .use(sensitive())
+        .as('logout')
+      router
+        .get('/projects', async () => {})
+        .use(middleware.auth({ guards: ['web_effective', 'web'] }))
+      router
+        .post('/masquerade/stop', [() => import('../src/http/masquerade_controller.js'), 'stop'])
+        .use(middleware.auth())
+      router.post('/account/managed', async () => {}).as('accountKit.fixture')
+
+      const kernel = new Kernel(app)
+      kernel.addLoader(() => import('./helpers/commands.js'))
+      const findings: string[] = []
+      kernel.ui.logger.info = () => {}
+      kernel.ui.logger.error = (message) => {
+        findings.push(String(message))
+      }
+      const excluded = await kernel.exec('masquerade:routes', [
+        '--verify',
+        '--allow-outside-effective=root POST /preferences',
+      ])
+      assert.equal(excluded.exitCode, 1)
+      assert.sameMembers(findings, [
+        'root POST /preferences — business marker needs compatible effective auth',
+        'root GET,HEAD /projects — incompatible effective guards',
+        'root POST /masquerade/stop — package control needs one raw guard',
+        'root POST /account/managed — Account Kit blocker missing or unverified',
+        'root POST /preferences — unused --allow-outside-effective entry',
+      ])
+    } finally {
+      await app.terminate()
+    }
   })
 
   test('runs through Ace and commits registered routes before reporting them', async ({
@@ -242,3 +358,25 @@ test.group('masquerade:routes Ace command', () => {
     assert.equal(exitCode, 0)
   })
 })
+
+class AuthMiddleware {
+  async handle(_ctx: unknown, next: () => Promise<unknown>, _options?: { guards: string[] }) {
+    await next()
+  }
+}
+
+async function createConsoleApp() {
+  const app = new IgnitorFactory()
+    .withCoreProviders()
+    .withCoreConfig()
+    .merge({
+      config: { masquerade: defineConfig(fixture().config) },
+      rcFileContents: { providers: [() => import('./helpers/auth_manager_provider.js')] },
+    })
+    .create(new URL('../', import.meta.url))
+    .createApp('console')
+  await app.init()
+  await app.boot()
+  await app.start(() => {})
+  return app
+}

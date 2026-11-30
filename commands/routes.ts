@@ -1,4 +1,4 @@
-import { BaseCommand } from '@adonisjs/core/ace'
+import { BaseCommand, flags } from '@adonisjs/core/ace'
 import MasqueradeController from '../src/http/masquerade_controller.ts'
 import { resolveMasqueradeConfig } from '../src/define_config.ts'
 import { routeGuards, routeMarkers } from '../src/integration/route_metadata.ts'
@@ -13,7 +13,18 @@ export default class RoutesCommand extends BaseCommand {
   static description = 'Report masquerade route coverage and markers'
   static options = { startApp: true }
 
+  @flags.boolean({ description: 'Fail when route coverage requires review' })
+  declare verify: boolean
+
+  @flags.array({ description: 'Accept a reviewed host route by exact domain, methods and pattern' })
+  declare allowOutsideEffective?: string[]
+
   async run(): Promise<void> {
+    if (this.allowOutsideEffective?.length && !this.verify) {
+      this.logger.error('--allow-outside-effective requires --verify.')
+      this.exitCode = 1
+      return
+    }
     const config = await resolveMasqueradeConfig<object>(this.app)
     const router = await this.app.container.make('router')
     const auth = await this.app.container.make('auth.manager')
@@ -33,129 +44,183 @@ export default class RoutesCommand extends BaseCommand {
       const runtime = await this.app.container.make('masquerade.runtime')
       authority = runtime.config.authority
     }
-    for (const section of await inspectRouteCoverage(
+    const { sections, findings } = await analyzeRouteCoverage(
       domains,
       authority.guard,
       String(auth.defaultGuard),
       effectiveGuardNames,
       effectiveRawGuards,
-      accountKitBlockerStatus.hasVerifiedAccountKitBlocker(this.app)
-    ))
-      this.logger.info(section)
+      accountKitBlockerStatus.hasVerifiedAccountKitBlocker(this.app),
+      this.verify
+        ? {
+            exclusions: this.allowOutsideEffective ?? [],
+            configuredGuards: Object.keys(auth.config.guards),
+          }
+        : undefined
+    )
+    for (const section of sections) this.logger.info(section)
+    for (const finding of findings) this.logger.error(finding)
+    if (findings.length) this.exitCode = 1
   }
 }
 
-export function inspectRouteCoverage(
-  domains: Record<
-    string,
-    Array<{
-      handler: unknown
-      methods: string[]
-      pattern: string
-      name?: string
-      middleware: { all(): Set<unknown> }
-    }>
-  >,
+type RouteDomains = Record<
+  string,
+  Array<{
+    handler: unknown
+    methods: string[]
+    pattern: string
+    name?: string
+    middleware: { all(): Set<unknown> }
+  }>
+>
+
+export async function inspectRouteCoverage(
+  domains: RouteDomains,
   rawGuard: string,
   effectiveGuardName = 'default guard',
   effectiveGuardNames: readonly string[] = [effectiveGuardName],
   effectiveRawGuards: Readonly<Record<string, string>> = {},
   verifiedAccountKitBlocker = false
 ): Promise<string[]> {
+  const { sections } = await analyzeRouteCoverage(
+    domains,
+    rawGuard,
+    effectiveGuardName,
+    effectiveGuardNames,
+    effectiveRawGuards,
+    verifiedAccountKitBlocker
+  )
+  return sections
+}
+
+async function analyzeRouteCoverage(
+  domains: RouteDomains,
+  rawGuard: string,
+  effectiveGuardName: string,
+  effectiveGuardNames: readonly string[],
+  effectiveRawGuards: Readonly<Record<string, string>>,
+  verifiedAccountKitBlocker: boolean,
+  verification?: { exclusions: readonly string[]; configuredGuards: readonly string[] }
+): Promise<{ sections: string[]; findings: string[] }> {
   const grouped = new Map<string, string[]>()
   const blockerImports = new Map<Function, Promise<boolean>>()
   const controllerResultsByFunction = new Map<Function, Promise<ControllerResult>>()
-  return (async () => {
-    for (const [domain, routes] of Object.entries(domains)) {
-      for (const route of routes) {
-        const accountKitRoute = classifyAccountKitRoute(route.name)
-        if (accountKitRoute !== 'host') {
-          const action = route.methods.some(
-            (method) => !['GET', 'HEAD', 'OPTIONS'].includes(method)
+  const findings: string[] = []
+  const unusedExclusions = new Set(verification?.exclusions)
+  for (const [domain, routes] of Object.entries(domains)) {
+    for (const route of routes) {
+      const methods = route.methods.join(',')
+      const routeId = `${domain} ${methods} ${route.pattern}`
+      const accountKitRoute = classifyAccountKitRoute(route.name)
+      if (accountKitRoute !== 'host') {
+        if (verification && !verifiedAccountKitBlocker)
+          findings.push(`${routeId} — Account Kit blocker missing or unverified`)
+        const action = route.methods.some((method) => !['GET', 'HEAD', 'OPTIONS'].includes(method))
+          ? 'MUTATION'
+          : 'READ'
+        const category = verifiedAccountKitBlocker
+          ? accountKitRoute === 'exempt'
+            ? 'Account Kit managed (exempt)'
+            : 'Account Kit managed (blocked while active)'
+          : 'UNCLASSIFIED'
+        const note = verifiedAccountKitBlocker ? '' : ' (blocker missing or unverified)'
+        const line = `  ${methods.padEnd(18)} ${route.pattern}${domain === 'root' ? '' : ` [${domain}]`} [${category} ${action}]${note}`
+        const group = verifiedAccountKitBlocker ? 'Account Kit managed' : 'unprotected'
+        const lines = grouped.get(group)
+        if (lines) lines.push(line)
+        else grouped.set(group, [line])
+        continue
+      }
+      const blockerRegistered = await checkAccountKitBlockerRegistration(
+        route.middleware.all(),
+        blockerImports
+      )
+      const guards = routeGuards(route, effectiveGuardName)
+      const labels = guards.length ? guards : ['unprotected']
+      const hasEffectiveGuard = guards.some((guard) => effectiveGuardNames.includes(guard))
+      const hasOtherGuard = guards.some((guard) => !effectiveGuardNames.includes(guard))
+      const mixedEffectiveGuards = hasEffectiveGuard && hasOtherGuard
+      const distinctEffectiveTransports =
+        new Set(
+          guards
+            .filter((guard) => effectiveGuardNames.includes(guard))
+            .map((guard) =>
+              Object.hasOwn(effectiveRawGuards, guard) ? effectiveRawGuards[guard] : undefined
+            )
+            .filter((raw): raw is string => Boolean(raw))
+        ).size > 1
+      const markers = routeMarkers({ route })
+      const packageControl = await classifyPackageControl(
+        route.handler,
+        controllerResultsByFunction
+      )
+      const isControlInferredFromName = !packageControl.control && isHostControl(route.name)
+      const effectiveGuardedControl = packageControl.control && hasEffectiveGuard
+      const compatibleEffectiveGuards =
+        hasEffectiveGuard && !mixedEffectiveGuards && !distinctEffectiveTransports
+      const markedBusinessOutsideEffectiveGuard =
+        !packageControl.control &&
+        (markers.sensitive || markers.allowMutation) &&
+        !compatibleEffectiveGuards
+      if (verification) {
+        if (packageControl.control) {
+          if (
+            hasEffectiveGuard ||
+            guards.length !== 1 ||
+            !verification.configuredGuards.includes(guards[0])
           )
-            ? 'MUTATION'
-            : 'READ'
-          const category = verifiedAccountKitBlocker
-            ? accountKitRoute === 'exempt'
-              ? 'Account Kit managed (exempt)'
-              : 'Account Kit managed (blocked while active)'
-            : 'UNCLASSIFIED'
-          const note = verifiedAccountKitBlocker ? '' : ' (blocker missing or unverified)'
-          const line = `  ${route.methods.join(',').padEnd(18)} ${route.pattern}${domain === 'root' ? '' : ` [${domain}]`} [${category} ${action}]${note}`
-          const group = verifiedAccountKitBlocker ? 'Account Kit managed' : 'unprotected'
-          const lines = grouped.get(group)
-          if (lines) lines.push(line)
-          else grouped.set(group, [line])
-          continue
-        }
-        const blockerRegistered = await checkAccountKitBlockerRegistration(
-          route.middleware.all(),
-          blockerImports
-        )
-        const guards = routeGuards(route, effectiveGuardName)
-        const labels = guards.length ? guards : ['unprotected']
-        const hasEffectiveGuard = guards.some((guard) => effectiveGuardNames.includes(guard))
-        const hasOtherGuard = guards.some((guard) => !effectiveGuardNames.includes(guard))
-        const mixedEffectiveGuards = hasEffectiveGuard && hasOtherGuard
-        const distinctEffectiveTransports =
-          new Set(
-            guards
-              .filter((guard) => effectiveGuardNames.includes(guard))
-              .map((guard) =>
-                Object.hasOwn(effectiveRawGuards, guard) ? effectiveRawGuards[guard] : undefined
-              )
-              .filter((raw): raw is string => Boolean(raw))
-          ).size > 1
-        const markers = routeMarkers({ route })
-        const methods = route.methods.join(',')
-        const packageControl = await classifyPackageControl(
-          route.handler,
-          controllerResultsByFunction
-        )
-        const isControlInferredFromName = !packageControl.control && isHostControl(route.name)
-        const effectiveGuardedControl = packageControl.control && hasEffectiveGuard
-        for (const declaredGuard of labels) {
-          const guard = declaredGuard
-          const category =
-            guard === 'unprotected'
-              ? 'UNCLASSIFIED'
-              : packageControl.control
-                ? 'CONTROL'
-                : isControlInferredFromName
-                  ? 'POSSIBLE CONTROL'
-                  : guard === rawGuard || !effectiveGuardNames.includes(guard)
-                    ? 'RAW-GUARD BUSINESS'
-                    : 'BUSINESS'
-          const action = route.methods.some(
-            (method) => !['GET', 'HEAD', 'OPTIONS'].includes(method)
-          )
-            ? 'MUTATION'
-            : 'READ'
-          const flags = [
-            markers.sensitive ? 'sensitive' : '',
-            blockerRegistered ? 'Account Kit blocker registered' : '',
-            markers.allowMutation ? 'allowMutation' : '',
-            isControlInferredFromName ? 'name-inferred; review handler' : '',
-            packageControl.unresolved ? 'unresolved handler' : '',
-            effectiveGuardedControl ? 'effective guard; controls must use raw guard' : '',
-            mixedEffectiveGuards ? 'unsupported mixed effective/non-effective guards' : '',
-            distinctEffectiveTransports
-              ? 'unsupported distinct effective credential transports'
-              : '',
-          ]
-            .filter(Boolean)
-            .join(',')
-          const line = `  ${methods.padEnd(18)} ${route.pattern}${domain === 'root' ? '' : ` [${domain}]`} [${category} ${action}]${flags ? ` (${flags})` : ''}`
-          const lines = grouped.get(guard)
-          if (lines) lines.push(line)
-          else grouped.set(guard, [line])
+            findings.push(`${routeId} — package control needs one raw guard`)
+        } else if (markedBusinessOutsideEffectiveGuard) {
+          findings.push(`${routeId} — business marker needs compatible effective auth`)
+        } else if (mixedEffectiveGuards || distinctEffectiveTransports) {
+          findings.push(`${routeId} — incompatible effective guards`)
+        } else if (!compatibleEffectiveGuards && !unusedExclusions.delete(routeId)) {
+          findings.push(`${routeId} — outside effective guard; review route intent`)
         }
       }
+      for (const guard of labels) {
+        const category =
+          guard === 'unprotected'
+            ? 'UNCLASSIFIED'
+            : packageControl.control
+              ? 'CONTROL'
+              : isControlInferredFromName
+                ? 'POSSIBLE CONTROL'
+                : guard === rawGuard || !effectiveGuardNames.includes(guard)
+                  ? 'RAW-GUARD BUSINESS'
+                  : 'BUSINESS'
+        const action = route.methods.some((method) => !['GET', 'HEAD', 'OPTIONS'].includes(method))
+          ? 'MUTATION'
+          : 'READ'
+        const notes = [
+          markers.sensitive ? 'sensitive' : '',
+          blockerRegistered ? 'Account Kit blocker registered' : '',
+          markers.allowMutation ? 'allowMutation' : '',
+          markedBusinessOutsideEffectiveGuard
+            ? 'business marker needs compatible effective auth'
+            : '',
+          isControlInferredFromName ? 'name-inferred; review handler' : '',
+          packageControl.unresolved ? 'unresolved handler' : '',
+          effectiveGuardedControl ? 'effective guard; controls must use raw guard' : '',
+          mixedEffectiveGuards ? 'unsupported mixed effective/non-effective guards' : '',
+          distinctEffectiveTransports ? 'unsupported distinct effective credential transports' : '',
+        ]
+          .filter(Boolean)
+          .join(',')
+        const line = `  ${methods.padEnd(18)} ${route.pattern}${domain === 'root' ? '' : ` [${domain}]`} [${category} ${action}]${notes ? ` (${notes})` : ''}`
+        const lines = grouped.get(guard)
+        if (lines) lines.push(line)
+        else grouped.set(guard, [line])
+      }
     }
-    return [...grouped]
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([guard, lines]) => `${guard}\n${lines.join('\n')}`)
-  })()
+  }
+  for (const routeId of unusedExclusions)
+    findings.push(`${routeId} — unused --allow-outside-effective entry`)
+  const sections = [...grouped]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([guard, lines]) => `${guard}\n${lines.join('\n')}`)
+  return { sections, findings }
 }
 
 type ControllerResult = { control: boolean; unresolved: boolean }
