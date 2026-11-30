@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0 - 2026-11-30
+
 - **Breaking:** Require Account Kit `0.12.0` exactly for the optional integration (with Account
   Admission `0.2.0` when admission is enabled).
 - Defer control store initialisation past `MasqueradeProvider.boot()` until the runtime is first
