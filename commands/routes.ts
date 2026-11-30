@@ -6,6 +6,7 @@ import { guardRegistration } from '../src/integration/guard_registration.ts'
 import { accountKitBlockerStatus } from '../src/integration/account_kit_status.ts'
 import { checkAccountKitBlockerRegistration } from '../src/integration/account_kit_blocker_registration.ts'
 import { classifyAccountKitRoute } from '../src/integration/account_kit_route_classification.ts'
+import { NativeAdapter } from '../src/integration/native_adapter.ts'
 
 /** Print a route coverage report from the router's committed route definitions. */
 export default class RoutesCommand extends BaseCommand {
@@ -44,6 +45,12 @@ export default class RoutesCommand extends BaseCommand {
       const runtime = await this.app.container.make('masquerade.runtime')
       authority = runtime.config.authority
     }
+    const native =
+      this.verify && this.app.container.hasBinding(NativeAdapter)
+        ? await this.app.container.make(NativeAdapter)
+        : undefined
+    const rawAdapters =
+      native && (native.adapters ?? { [native.guard ?? native.authority.guard]: native })
     const { sections, findings } = await analyzeRouteCoverage(
       domains,
       authority.guard,
@@ -51,12 +58,17 @@ export default class RoutesCommand extends BaseCommand {
       effectiveGuardNames,
       effectiveRawGuards,
       accountKitBlockerStatus.hasVerifiedAccountKitBlocker(this.app),
-      this.verify
-        ? {
-            exclusions: this.allowOutsideEffective ?? [],
-            configuredGuards: Object.keys(auth.config.guards),
-          }
-        : undefined
+      {
+        importController: (specifier) => this.app.import(specifier),
+        verification: this.verify
+          ? {
+              exclusions: this.allowOutsideEffective ?? [],
+              rawAdapterGuards: Object.keys(auth.config.guards).filter(
+                (guard) => rawAdapters && Object.hasOwn(rawAdapters, guard)
+              ),
+            }
+          : undefined,
+      }
     )
     for (const section of sections) this.logger.info(section)
     for (const finding of findings) this.logger.error(finding)
@@ -74,6 +86,7 @@ type RouteDomains = Record<
     middleware: { all(): Set<unknown> }
   }>
 >
+type ControllerImporter = (specifier: string) => unknown
 
 export async function inspectRouteCoverage(
   domains: RouteDomains,
@@ -101,11 +114,17 @@ async function analyzeRouteCoverage(
   effectiveGuardNames: readonly string[],
   effectiveRawGuards: Readonly<Record<string, string>>,
   verifiedAccountKitBlocker: boolean,
-  verification?: { exclusions: readonly string[]; configuredGuards: readonly string[] }
+  {
+    importController,
+    verification,
+  }: {
+    importController?: ControllerImporter
+    verification?: { exclusions: readonly string[]; rawAdapterGuards: readonly string[] }
+  } = {}
 ): Promise<{ sections: string[]; findings: string[] }> {
   const grouped = new Map<string, string[]>()
   const blockerImports = new Map<Function, Promise<boolean>>()
-  const controllerResultsByFunction = new Map<Function, Promise<ControllerResult>>()
+  const controllerImports = new Map<string | Function, Promise<ControllerResult>>()
   const findings: string[] = []
   const unusedExclusions = new Set(verification?.exclusions)
   for (const [domain, routes] of Object.entries(domains)) {
@@ -153,7 +172,8 @@ async function analyzeRouteCoverage(
       const markers = routeMarkers({ route })
       const packageControl = await classifyPackageControl(
         route.handler,
-        controllerResultsByFunction
+        controllerImports,
+        importController
       )
       const isControlInferredFromName = !packageControl.control && isHostControl(route.name)
       const effectiveGuardedControl = packageControl.control && hasEffectiveGuard
@@ -168,9 +188,9 @@ async function analyzeRouteCoverage(
           if (
             hasEffectiveGuard ||
             guards.length !== 1 ||
-            !verification.configuredGuards.includes(guards[0])
+            !verification.rawAdapterGuards.includes(guards[0])
           )
-            findings.push(`${routeId} — package control needs one raw guard`)
+            findings.push(`${routeId} — package control needs one raw guard with a native adapter`)
         } else if (markedBusinessOutsideEffectiveGuard) {
           findings.push(`${routeId} — business marker needs compatible effective auth`)
         } else if (mixedEffectiveGuards || distinctEffectiveTransports) {
@@ -227,29 +247,44 @@ type ControllerResult = { control: boolean; unresolved: boolean }
 
 async function classifyPackageControl(
   handler: unknown,
-  cache: Map<Function, Promise<ControllerResult>>
+  cache: Map<string | Function, Promise<ControllerResult>>,
+  importController?: ControllerImporter
 ): Promise<ControllerResult> {
   if (!handler || typeof handler !== 'object') return { control: false, unresolved: false }
-  const registered = handler as { method?: unknown; reference?: unknown }
-  const reference = registered.reference
-  if (!['status', 'start', 'stop'].includes(String(registered.method)))
+  const { method, reference, importExpression } = handler as {
+    method?: unknown
+    reference?: unknown
+    importExpression?: unknown
+  }
+  if (!['status', 'start', 'stop'].includes(String(method)))
     return { control: false, unresolved: false }
-  if (typeof reference === 'string') return { control: false, unresolved: true }
+  if (typeof reference === 'string') {
+    if (typeof importExpression !== 'string' || !importController)
+      return { control: false, unresolved: true }
+    return classifyImportedControl(
+      importExpression,
+      () => importController(importExpression),
+      cache
+    )
+  }
   if (!Array.isArray(reference)) return { control: false, unresolved: false }
   const lazyController = reference[0]
   if (typeof lazyController !== 'function') return { control: false, unresolved: true }
   if (isClassConstructor(lazyController))
-    return {
-      control:
-        isMasqueradeController(lazyController) &&
-        ['status', 'start', 'stop'].includes(String(registered.method)),
-      unresolved: false,
-    }
-  let result = cache.get(lazyController)
+    return { control: isMasqueradeController(lazyController), unresolved: false }
+  return classifyImportedControl(lazyController, () => lazyController(), cache)
+}
+
+function classifyImportedControl(
+  key: string | Function,
+  load: () => unknown,
+  cache: Map<string | Function, Promise<ControllerResult>>
+): Promise<ControllerResult> {
+  let result = cache.get(key)
   if (!result) {
     result = (async () => {
       try {
-        const module = await lazyController()
+        const module = await load()
         const controller =
           module && typeof module === 'object' && 'default' in module
             ? (module as { default?: unknown }).default
@@ -262,7 +297,7 @@ async function classifyPackageControl(
         return { control: false, unresolved: true }
       }
     })()
-    cache.set(lazyController, result)
+    cache.set(key, result)
   }
   return result
 }

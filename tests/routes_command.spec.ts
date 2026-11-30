@@ -5,6 +5,7 @@ import { IgnitorFactory } from '@adonisjs/core/factories'
 import { Kernel } from '@adonisjs/core/ace'
 import { inspectRouteCoverage } from '../commands/routes.ts'
 import { sensitive } from '../src/integration/route_metadata.ts'
+import { NativeAdapter } from '../src/integration/native_adapter.ts'
 
 test.group('masquerade:routes Ace command', () => {
   test('reports routes from the actual router grouped by guard and marker', async ({ assert }) => {
@@ -213,13 +214,16 @@ test.group('masquerade:routes Ace command', () => {
         .group(() => router.get('/operator', async () => {}).use(middleware.auth()))
         .domain('support.example.test')
       router
-        .post('/masquerade/stop', [() => import('../src/http/masquerade_controller.js'), 'stop'])
+        .post('/masquerade/stop', `${controllerSpecifier}.stop`)
         .use(middleware.auth({ guards: ['web'] }))
 
       const kernel = new Kernel(app)
       kernel.addLoader(() => import('./helpers/commands.js'))
       const findings: string[] = []
-      kernel.ui.logger.info = () => {}
+      const sections: string[] = []
+      kernel.ui.logger.info = (message) => {
+        sections.push(String(message))
+      }
       kernel.ui.logger.error = (message) => {
         findings.push(String(message))
       }
@@ -227,6 +231,7 @@ test.group('masquerade:routes Ace command', () => {
       const report = await kernel.exec('masquerade:routes', [])
       assert.equal(report.exitCode, 0)
       assert.deepEqual(findings, [])
+      assert.include(sections.join('\n'), '/masquerade/stop [CONTROL MUTATION]')
 
       const unreviewed = await kernel.exec('masquerade:routes', [
         '--verify',
@@ -270,9 +275,7 @@ test.group('masquerade:routes Ace command', () => {
       router
         .get('/projects', async () => {})
         .use(middleware.auth({ guards: ['web_effective', 'web'] }))
-      router
-        .post('/masquerade/stop', [() => import('../src/http/masquerade_controller.js'), 'stop'])
-        .use(middleware.auth())
+      router.post('/masquerade/stop', `${controllerSpecifier}.stop`).use(middleware.auth())
       router.post('/account/managed', async () => {}).as('accountKit.fixture')
 
       const kernel = new Kernel(app)
@@ -290,9 +293,63 @@ test.group('masquerade:routes Ace command', () => {
       assert.sameMembers(findings, [
         'root POST /preferences — business marker needs compatible effective auth',
         'root GET,HEAD /projects — incompatible effective guards',
-        'root POST /masquerade/stop — package control needs one raw guard',
+        'root POST /masquerade/stop — package control needs one raw guard with a native adapter',
         'root POST /account/managed — Account Kit blocker missing or unverified',
         'root POST /preferences — unused --allow-outside-effective entry',
+      ])
+    } finally {
+      await app.terminate()
+    }
+  })
+
+  test('checks the native adapter map for package controls and accepts reviewed raw host routes', async ({
+    assert,
+  }) => {
+    const app = await createConsoleApp()
+    try {
+      const auth = await app.container.make('auth.manager')
+      const rawFactory = () => ({})
+      Object.assign(auth.config.guards, { secondary: rawFactory, host_raw: rawFactory })
+      const native = await app.container.make(NativeAdapter)
+      const authenticateActor = native.authenticateActor.bind(native)
+      app.container.bindValue(NativeAdapter, {
+        authority: native.authority,
+        authenticateActor,
+        adapters: {
+          web: native,
+          secondary: { authority: native.authority, authenticateActor, guard: 'secondary' },
+        },
+      })
+
+      const router = await app.container.make('router')
+      const middleware = router.named({ auth: async () => ({ default: AuthMiddleware }) })
+      const controller = () => import('../src/http/masquerade_controller.js')
+      router
+        .post('/secondary/stop', [controller, 'stop'])
+        .use(middleware.auth({ guards: ['secondary'] }))
+        .as('secondary.stop')
+      router
+        .post('/host/stop', [controller, 'stop'])
+        .use(middleware.auth({ guards: ['host_raw'] }))
+        .as('host.stop')
+      router.get('/operator', async () => {}).use(middleware.auth({ guards: ['host_raw'] }))
+
+      const kernel = new Kernel(app)
+      kernel.addLoader(() => import('./helpers/commands.js'))
+      const findings: string[] = []
+      kernel.ui.logger.info = () => {}
+      kernel.ui.logger.error = (message) => {
+        findings.push(String(message))
+      }
+      const command = await kernel.exec('masquerade:routes', [
+        '--verify',
+        '--allow-outside-effective=root GET,HEAD /operator',
+        '--allow-outside-effective=root POST /host/stop',
+      ])
+      assert.equal(command.exitCode, 1)
+      assert.sameMembers(findings, [
+        'root POST /host/stop — package control needs one raw guard with a native adapter',
+        'root POST /host/stop — unused --allow-outside-effective entry',
       ])
     } finally {
       await app.terminate()
@@ -365,18 +422,25 @@ class AuthMiddleware {
   }
 }
 
+const controllerSpecifier = new URL('../src/http/masquerade_controller.ts', import.meta.url).href
+
 async function createConsoleApp() {
+  const f = fixture()
   const app = new IgnitorFactory()
     .withCoreProviders()
     .withCoreConfig()
     .merge({
-      config: { masquerade: defineConfig(fixture().config) },
+      config: { masquerade: defineConfig(f.config) },
       rcFileContents: { providers: [() => import('./helpers/auth_manager_provider.js')] },
     })
-    .create(new URL('../', import.meta.url))
+    .create(new URL('../', import.meta.url), { importer: (specifier) => import(specifier) })
     .createApp('console')
   await app.init()
   await app.boot()
+  app.container.bindValue(NativeAdapter, {
+    authority: f.config.authority,
+    authenticateActor: () => f.dependencies.authenticateActor({}),
+  })
   await app.start(() => {})
   return app
 }

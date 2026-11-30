@@ -98,9 +98,10 @@ route and unused entries fail verification so policy stays aligned with the inve
 handler and middleware again if the work on an excluded route changes. Names such as `logout` only
 suggest intent and still require an explicit exclusion if the route is outside the effective guard.
 
-The verification mode accepts recognised Masquerade controls on one configured raw guard and
-Account Kit routes after blocker verification. A business marker outside compatible effective auth,
-mixed effective/non-effective guards, distinct effective credential transports, an invalid package
+The verification mode accepts recognised Masquerade controls on one raw guard with a registered
+native adapter and Account Kit routes after blocker verification. The report resolves string
+controller registrations through the application importer. A business marker outside compatible
+effective auth, mixed effective/non-effective guards, distinct credential transports, an invalid package
 control guard or unverified Account Kit coverage fails even when listed as an exclusion. The check
 reads the committed router for the current environment. Review any environment-dependent route
 registration in the environment you deploy. Host handler behaviour and middleware ordering still
