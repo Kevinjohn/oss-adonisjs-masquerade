@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking:** Require Account Kit `0.12.0` exactly for the optional integration.
+
 ## 0.8.0 - 2026-11-29
 
 - **Breaking:** Require Account Kit `0.11.0` exactly for the optional integration. Use
