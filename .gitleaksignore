@@ -1,0 +1,13 @@
+# Reviewed historical fixture fingerprints. New occurrences are scanned.
+# Fixed app key for a local test/example.
+1f224c6f4f9695bdf566a6a96634f8b664c80464:examples/inertia-vue/.env.test:generic-api-key:5
+# Fixed app key in local adoption fixture patch.
+35c51ffe2b4f03d2cfbf9b6f92dc3662ca3a6a38:docs/maintainers/adoption-validation/vue-fresh-host.patch:generic-api-key:10
+# Fixed app key for a local test/example.
+422fde6a5f7f47891100d133abe0b9fed4683617:examples/native-session/.env.example:generic-api-key:9
+# Synthetic test input.
+dad0ae3d782b05641537061ceba5b58a611313b3:tests/configure.spec.ts:generic-api-key:145
+# Fixed app key for a local test/example.
+e23c71afc5a2e8807d9d0aff50aec3ef43c1de14:bin/test_consumer.ts:generic-api-key:58
+# Synthetic test input.
+f7281aa9273325c22b2895302f8f4ac4971e5b6b:tests/configure.spec.ts:generic-api-key:132
