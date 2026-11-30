@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Defer control store initialisation past `MasqueradeProvider.boot()` until the runtime is first
+  resolved (or `ready()`), while keeping configuration and native guard validation in `boot()`.
+  Consumers can now import `db` from `@adonisjs/lucid/services/db` inside `config/masquerade.ts`.
+- Add `fakeMasquerade(app, overrides)` (and `MasqueradeFake` / `MasqueradeOverrides` types) to
+  `@kevinjohn/adonisjs-masquerade/testing` for scoped, disposable `MasqueradeService` method
+  overrides that reach `services/main`, container resolutions, controllers and middleware.
+
 ## 0.8.0 - 2026-11-29
 
 - **Breaking:** Require Account Kit `0.11.0` exactly for the optional integration. Use

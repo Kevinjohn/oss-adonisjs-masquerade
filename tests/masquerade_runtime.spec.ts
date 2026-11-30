@@ -7,14 +7,16 @@ import { sqlFixture } from './helpers/sql_store.ts'
 import { contextEnforcement } from '../src/integration/context_enforcement.ts'
 import { resolveRuntime } from '../src/integration/runtime.ts'
 
-test('configured provider validates native binding and rejects test-only store during boot', async ({
+test('configured provider defers store creation past boot and rejects test-only store on first resolution', async ({
   assert,
 }) => {
   const f = await nativeRuntimeFixture()
   try {
+    await f.app.boot()
+    assert.equal(f.storeCreations(), 0)
     let error: unknown
     try {
-      await f.app.boot()
+      await f.app.start(() => {})
     } catch (caught) {
       error = caught
     }

@@ -64,6 +64,38 @@ tight test limit should use a fresh operator per test.
 The native-session example's `tests/functional/masquerading_helper.spec.ts` covers a view-only
 denial, a `sensitive()` route, an allowed edit-mode mutation and a policy denial.
 
+## Faking the masquerade service
+
+When a unit or functional test needs to stub `MasqueradeService` methods (such as `status`, `start`,
+`stop`, `resolve` or `resolveView`) without mutating properties on the booted service, use
+`fakeMasquerade` from `@kevinjohn/adonisjs-masquerade/testing`:
+
+```ts
+import app from '@adonisjs/core/services/app'
+import { fakeMasquerade } from '@kevinjohn/adonisjs-masquerade/testing'
+
+test('renders the active banner', async ({ client }) => {
+  using _fake = await fakeMasquerade(app, {
+    status: async () => ({
+      isMasquerading: true,
+      contextToken: 'fake-token',
+      targetId: '42',
+      access: 'view',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      expiresAt: '2026-01-01T00:15:00.000Z',
+    }),
+  })
+
+  // Overrides reach services/main, container resolutions, controllers and middleware.
+  // Unoverridden methods continue to call the real service.
+})
+```
+
+`fakeMasquerade(app, overrides)` returns a disposable `MasqueradeFake` handle. Bind it with `using`
+to restore the real service automatically when the block exits (even on throw), or call
+`fake.restore()` manually (`restore()` is idempotent). Only one fake may be active per application
+at a time, and `MasqueradeProvider` must be registered before installing a fake.
+
 ## Reset the database between tests
 
 Use `testUtils.db().truncate()` rather than `withGlobalTransaction()`:

@@ -4,6 +4,7 @@ import type { ApplicationService } from '@adonisjs/core/types'
 import { createRuntime, resolveRuntimeConfiguration } from '../src/integration/runtime_builder.ts'
 import type { RuntimeConfiguration } from '../src/integration/runtime_builder.ts'
 import { MasqueradeCallbackRegistration, resolveCallbacks } from '../src/callback_registration.ts'
+import { MasqueradeFakes } from '../src/masquerade_fakes.ts'
 import { controlRouteGuards } from '../src/integration/runtime.ts'
 import type { MasqueradeRuntime } from '../src/integration/runtime.ts'
 import type { ObserverEvent } from '../src/types.ts'
@@ -13,10 +14,11 @@ export default class MasqueradeProvider {
   #wiring?: Promise<RuntimeConfiguration>
   constructor(protected app: ApplicationService) {}
   /**
-   * Bind the callback registration and runtime. Resolve the native adapter from the registered
-   * callbacks when the application has not bound an adapter itself.
+   * Bind the test fake registry, callback registration and runtime. Resolve the native adapter
+   * from the registered callbacks when the application has not bound an adapter itself.
    */
   register(): void {
+    this.app.container.singleton(MasqueradeFakes, () => new MasqueradeFakes())
     this.app.container.singleton(
       MasqueradeCallbackRegistration,
       () => new MasqueradeCallbackRegistration()
@@ -33,14 +35,20 @@ export default class MasqueradeProvider {
       })
     this.app.container.singleton('masquerade.runtime', async () => {
       this.#wiring ??= resolveRuntimeConfiguration(this.app)
-      return createRuntime(this.app, await this.#wiring)
+      const fakes = await this.app.container.make(MasqueradeFakes)
+      return createRuntime(this.app, await this.#wiring, fakes)
     })
   }
-  /** Build the runtime at boot when `config/masquerade.ts` exists, so a bad config fails early. */
+  /**
+   * Validate configuration and native guard wiring at boot without opening the control store.
+   * Store initialisation is deferred until the runtime is first resolved (or `ready()`), so
+   * service imports such as `db` from `@adonisjs/lucid/services/db` have resolved via
+   * `app.booted()`.
+   */
   async boot(): Promise<void> {
     if (this.app.config.get('masquerade') === undefined) return
     this.#wiring ??= resolveRuntimeConfiguration(this.app)
-    await this.app.container.make('masquerade.runtime')
+    await this.#wiring
   }
   /** Refuse control routes mounted on an effective guard: every control request would fail. */
   async ready(): Promise<void> {
