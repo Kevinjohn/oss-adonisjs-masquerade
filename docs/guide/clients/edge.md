@@ -1,14 +1,17 @@
 # Edge forms and host redirects
 
 The package controller keeps its JSON response for JSON clients. To scaffold a host-owned
-controller that also accepts Edge form posts, opt in when configuring the package:
+controller and routes that accept Edge form posts, configure AdonisJS Limiter and use both flags:
 
 ```sh
-node ace configure @kevinjohn/adonisjs-masquerade --form-controller
+node ace configure @kevinjohn/adonisjs-masquerade --namespace=my_app --guard=web --form-controller --control-routes
 ```
 
-Configure creates `app/controllers/masquerade_form_controller.ts`. Use `--control-routes` to draft
-the matching routes; configure adds them to the `preloads` in `adonisrc.ts`. Only requests that explicitly accept HTML and negotiate it use the form adapter; JSON
+`--form-controller` creates `app/controllers/masquerade_form_controller.ts`. `--control-routes`
+drafts `start/masquerade_form_routes.ts` and the two limiters, and adds the routes to
+`preloads` in `adonisrc.ts`. Without that flag, mount the form routes and limiters manually.
+[Wire the effective guard and context middleware](../setup.md) as part of the host setup.
+Only requests that explicitly accept HTML and negotiate it use the form adapter. JSON
 requests, requests without an `Accept` header, and wildcard-only requests delegate to the package
 controller. HTML requests call the same service, redirect, and flash a typed result
 under the `masquerade` key. Success values identify `started` or `stopped`; errors carry the stable
@@ -17,10 +20,10 @@ redirect methods `redirectAfterStart` and `redirectAfterStop` for the destinatio
 `errorPath` for the form recovery page. HTML forms require the host's session middleware for flash
 storage. The controller renders no UI.
 
-Use `--banner --form-controller` together when generating the starter banner: its
-`route('masquerade.stop')` action then reaches the host-owned HTML adapter. Without
-`--form-controller`, the package route keeps its JSON response, including for a browser form.
-Configure registers the generated routes and status middleware and prints the remaining steps.
+Add `--banner` to draft the Edge banner and register the status-sharing middleware. The banner's
+`route('masquerade.stop')` form should reach the host-owned HTML adapter. If you mount the form
+routes manually, give the stop route that name or update the banner action. The package JSON
+control returns JSON when used as a form target.
 
 The native-session example extends the generated controller and overrides only its app-specific
 redirects. For a host-rendered status page, call `runtime.service.status(ctx)`, load eligible target

@@ -5,9 +5,9 @@ ends with a test. New to the vocabulary? Read the [terms](../guide/glossary.md) 
 
 ## Start here
 
-The [four released starter apps](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/tree/v0.18.0/apps) show Masquerade with Account Kit and Access Control. Follow the [shared integration recipes](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/tree/v0.18.0/docs/cookbook) for the tested route and guard setup.
+The historical v0.18.0 [starter apps](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/tree/v0.18.0/apps) show Masquerade with Account Kit and Access Control. Follow the [shared integration recipes](https://github.com/Kevinjohn/oss-adonisjs-starter-examples/tree/v0.18.0/docs/cookbook) for the tested route and guard setup.
 
-**[Add support mode to a new AdonisJS app](starter-kit.md)**: from `pnpm create adonisjs` to a
+**[Historical Hypermedia recipe (Masquerade 0.1.5)](starter-kit.md)**: from `pnpm create adonisjs` to a
 support page, a banner with Stop, and passing tests. Tested by hand against a fresh Hypermedia
 starter kit with Masquerade 0.1.5 in November 2026; CI does not run it.
 
@@ -15,7 +15,7 @@ starter kit with Masquerade 0.1.5 in November 2026; CI does not run it.
 
 | I want to…                                            | Recipe                                                                                             | Main files                                    |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Install and get a working support page                | [Starter kit](starter-kit.md)                                                                      | `config/masquerade.ts`, `start/routes.ts`     |
+| Install and get a working support page                | [Setup](../guide/setup.md) and [usage](../guide/usage.md)                                          | `config/masquerade.ts`, `start/routes.ts`     |
 | Add the account columns Masquerade needs              | [Starter kit, step 2](starter-kit.md#step-2-add-the-account-columns)                               | `database/migrations/*`                       |
 | Let only support staff start a mode                   | [Who can support whom](who-can-masquerade.md#a-boolean-operator-flag)                              | `config/masquerade.ts`                        |
 | Let everyone view but only leads edit                 | [Who can support whom](who-can-masquerade.md#roles-everyone-views-leads-edit)                      | `config/masquerade.ts`                        |

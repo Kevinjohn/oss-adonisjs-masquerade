@@ -4,7 +4,11 @@ The accepted actor/target, read-only default, edit access, route coverage and co
 
 The host supplies the history route, ability and view in [US-AUDIT-03](audit-business-work/us-audit-03-review-transition-history.md). The package provides no mounted review screen. The React, Vue and JSON workspaces in [US-CONTEXT-03](submit-context-token/us-context-03-recover-browser-intent.md) demonstrate recovery for their own clients. A consuming application needs to verify its middleware order, policies and browser flows separately.
 
-**GAP-01 — Duplicate native adapter registration.** The [callback registration guide](../README.md#registering-callbacks-from-a-provider) says native registration in both places throws. [Runtime validation](../src/integration/runtime_builder.ts#L44) rejects distinct native adapter objects. The same object under both sources is accepted. [US-SETUP-03](configure-masquerade/us-setup-03-register-integration-callbacks.md) records the current behaviour and retains the single-source setup guidance. The guide or runtime duplicate contract needs clarification; this catalogue records the current implementation and does not choose a new contract.
+**GAP-01 — Duplicate native adapter registration: fixed in the guide.** The
+[callback registration guide](../docs/guide/setup.md#registering-callbacks-from-a-provider) and
+[US-SETUP-03](configure-masquerade/us-setup-03-register-integration-callbacks.md) now match
+[runtime validation](../src/integration/runtime_builder.ts#L44). A container binding and a
+registration can supply the same native adapter instance. Distinct instances fail at startup.
 
 The previous catalogue recorded review findings for issue 337 against `origin/main` at `c93b1c2`. The package portions were rechecked at `0eaf3b95`; the example and test portions are outside this refresh. Corrections recorded in the catalogue: the effective access-token facade omits `currentAccessToken` only in its TypeScript type; `masquerade:routes` now identifies direct named registrations of `AccountKitAccountBlocker` on host-owned routes; wrappers still need manual review, so blocker placement there is a manual review. These are documentation corrections, not package/contract mismatches.
 
@@ -15,17 +19,14 @@ The previous catalogue recorded review findings for issue 337 against `origin/ma
 - **CAT-03 — Actual middleware/controller symbols: fixed.** [context middleware](../src/http/context_middleware.ts#L29) owns `handle`; no exported `masqueradeContext` function exists. Controller diagrams and the copied template name private `#control`, not a public method.
 - **CAT-04 — Missing public capabilities and defaults: fixed.** Coverage maps all package export paths; shared configuration/Lucid inputs, named markers and `resolveView` invalidation recovery are documented in their owning stories/reference. Persistence is traced through its actual shared transaction boundary rather than attributed to testing helpers.
 - **CAT-05 — Outcome branches: fixed.** Status limits/errors, observer failure isolation, Edge failures and invalidation commit failures are explicit in their flows. Other package flows were reviewed as complete actions through their named source boundaries, including unchanged branches.
-- **GAP-01 — Duplicate native adapter contract: retained unresolved.** Runtime still rejects only distinct objects, while guide language says both paths throw. This documentation refresh does not change that contract or either implementation.
 
 No additional package/decision mismatch was identified within this source-only scope. No test, example client, external consuming application or independent security audit is implied.
 
 ## Package refresh at 044207c
 
 - **CAT-06 — Account Kit 0.11.0 managed-route validation: fixed.** [Provider startup](../providers/account_kit_provider.ts) asserts the guard through the authentication service and checks committed routes via the managed-route container service. The [request blocker](../src/account_kit/managed_blocker_middleware.ts) uses the same registration source for managed requests. US-ACCOUNT-02 records both paths and US-OPS-02 names current credential revocation and CSRF as the [shared exemptions](../src/integration/account_kit_route_classification.ts).
-- **GAP-01 — Duplicate native adapter contract: retained unresolved.** The relevant runtime and guide wording have not changed.
 
 ## Package refresh at fde68f0
 
 - **CAT-07 — Static migration discovery and deferred store construction: fixed.** US-SETUP-01 documents inspection of host database configuration without executing it. US-SETUP-03 identifies the first container runtime resolution as the store construction boundary.
 - **CAT-08 — Managed blocker and scoped fake: fixed.** US-ACCOUNT-02 documents the per-router registration cache and Account Kit 0.12.0. US-TESTING-03 documents the public scoped service override.
-- **GAP-01 — Duplicate native adapter contract: retained unresolved.** Runtime and guide still differ for the same object registered twice.

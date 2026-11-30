@@ -1,8 +1,7 @@
-# Account Kit integration preview
+# Account Kit integration
 
-This page describes the Account Kit adapter planned for Masquerade v1.2. It is a prerelease
-integration preview using the scoped Account Kit `0.12.0` GitHub release. Install its tarball
-with pnpm:
+Masquerade 0.9.0 ships adapters for the Account Kit `0.12.0` GitHub release. Install the Account
+Kit archive with pnpm:
 
 ```sh
 pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.12.0/kevinjohn-adonisjs-account-kit-0.12.0.tgz
@@ -12,11 +11,11 @@ Verify the downloaded archive against the SHA-256 published in the
 [Account Kit 0.12.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.12.0)
 before installing it.
 
-If the host uses admission, install Account Admission `0.1.0`, then run its configure command and
+If the host uses admission, install Account Admission `0.2.0`, then run its configure command and
 review `config/admission.ts` before applying migrations. If migrating an existing admission
 installation, keep the existing `account_admissions` migration and data. Replace the old provider
 and command loader in `adonisrc.ts`, then update the admission config and middleware. The
-[Account Admission upgrade instructions](https://github.com/Kevinjohn/oss-adonisjs-account-admission#move-from-account-kits-bundled-admission)
+[Account Admission upgrade instructions](https://github.com/Kevinjohn/oss-adonisjs-account-admission/blob/v0.2.0/README.md#move-from-account-kits-bundled-admission)
 cover the config keys and error codes.
 
 ```sh
@@ -421,7 +420,5 @@ An idle request that passes through Account Kit's managed authentication runs on
 transaction, plus the host gate transaction if that route is in its scope. Retries can re-run
 callbacks, including `canAccess`, so keep them safe to retry. PostgreSQL locks the individual
 account row. Masquerade supports this integration only on SQLite and PostgreSQL, matching its
-existing database support; this preview does not claim MySQL support.
-
-This integration remains a prerelease preview. Account Kit is distributed as a scoped GitHub release artifact. Public registry publication is separate from integration acceptance. Check the
-[troubleshooting guide](troubleshooting.md) for common configuration failures.
+existing database support. See the [troubleshooting guide](troubleshooting.md) for common
+configuration failures.

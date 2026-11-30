@@ -18,8 +18,9 @@ and the other words used below.
 
 ## Choose a path
 
-- **Start a new app.** Follow [Add support mode to a new AdonisJS app](../recipes/starter-kit.md)
-  from the official starter kit to a tested support page.
+- **Start a new app.** Follow [Install and configure](setup.md), then
+  [Use a support mode](usage.md). The [historical Hypermedia recipe](../recipes/starter-kit.md)
+  shows the complete journey on Masquerade 0.1.5.
 - **Try the working demo.** Follow the [native-session demo instructions](https://github.com/Kevinjohn/oss-adonisjs-masquerade/blob/main/examples/native-session/README.md#one-command-demo)
   to run the fictional operator and customer application.
 - **Add support mode to an existing app.** Continue with [Install and configure](setup.md), then
@@ -44,10 +45,11 @@ and the other words used below.
 2. **Configure identity and host callbacks.** Review the generated namespace, guard,
    `incarnation`, `securityStamp`, `isActive`, and store. The default `node ace configure`
    scaffolding requires `@adonisjs/assembler` and `@adonisjs/lucid` to be installed and importable,
-   even when you later choose another store. On a starter-kit-shaped host, configure also adds
-   the effective guard to `config/auth.ts`, the context middleware to `start/kernel.ts` and the
-   control routes; [setup](setup.md#generate-the-starter-files) lists each edit. Review conflicts
-   and boot diagnostics rather than forcing generated files over existing application code.
+   even when you later choose another store. Add the effective guard to `config/auth.ts` and
+   register context middleware in `start/kernel.ts` manually. To draft and preload control
+   routes, configure AdonisJS Limiter first and pass `--control-routes`. The
+   [setup guide](setup.md#generate-the-starter-files) lists the generated files and remaining
+   host edits.
 3. **Choose host-owned callbacks.** `canMasquerade` is required and must explicitly authorise the
    actor-target pair at start and on every active admission. Decide what persisted security epoch
    changes invalidate all modes, and how target account-wide eligibility is checked. Add

@@ -54,7 +54,7 @@ is 15 minutes, with a one-hour maximum; an application may choose shorter limits
 
 ## Explore the delivered clients
 
-To build this journey in a new app, follow [Add support mode to a new AdonisJS app](../recipes/starter-kit.md). For an existing application, start with [Install and configure](setup.md) and follow [Use a support mode](usage.md). Its [Edge form recipe](clients/edge.md) matches the journey above; the [native-session demo](https://github.com/Kevinjohn/oss-adonisjs-masquerade/tree/main/examples/native-session) is runnable and includes the fictional accounts.
+To build this journey, start with [Install and configure](setup.md) and follow [Use a support mode](usage.md). Its [Edge form recipe](clients/edge.md) matches the journey above; the [native-session demo](https://github.com/Kevinjohn/oss-adonisjs-masquerade/tree/main/examples/native-session) is runnable and includes the fictional accounts. The [historical Hypermedia recipe](../recipes/starter-kit.md) shows the journey on Masquerade 0.1.5.
 
 For a same-origin browser client, follow the [JSON client guide](clients/json.md) and try it in the same [native-session example](https://github.com/Kevinjohn/oss-adonisjs-masquerade/tree/main/examples/native-session) at `/support/json`. For React and Inertia, follow the [React client guide](clients/react.md) and run its [Inertia example](https://github.com/Kevinjohn/oss-adonisjs-masquerade/tree/main/examples/inertia-react). For Vue and Inertia, follow the [Vue client guide](clients/vue.md) and run its [Vue example](https://github.com/Kevinjohn/oss-adonisjs-masquerade/tree/main/examples/inertia-vue). The [Security and operations guide](security.md) explains authorisation, expiry, account-wide
 behaviour, recovery and side effects.

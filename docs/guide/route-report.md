@@ -21,7 +21,7 @@ provider verifies blocker installation and route registration, the report labels
 report labels every `accountKit.*` route `UNCLASSIFIED` with a missing or unverified blocker note.
 Account Kit's `except` option omits endpoints from both mounting and registration. A host-added
 `accountKit.*` route absent from registration fails provider validation. See the
-[integration preview](account-kit.md).
+[integration guide](account-kit.md).
 
 On a host-owned route, `(Account Kit blocker registered)` means the report resolved a named
 middleware entry to the package's exact `AccountKitAccountBlocker` class. Custom aliases are

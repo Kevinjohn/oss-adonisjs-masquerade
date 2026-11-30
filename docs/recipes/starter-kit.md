@@ -1,5 +1,8 @@
 # Add support mode to a new AdonisJS app
 
+> Historical recipe for Masquerade 0.1.5. For a current installation, follow
+> [Install and configure](../guide/setup.md) and [Use a support mode](../guide/usage.md).
+
 This recipe takes the official AdonisJS 7 Hypermedia starter kit from `pnpm create adonisjs` to a
 working support mode: a support page where an operator picks a customer, a banner with a Stop
 button on customer pages, and a test that proves both. In November 2026 every file below was
@@ -7,8 +10,8 @@ applied by hand to a fresh starter kit with Masquerade 0.1.5 and passed its type
 does not run this recipe, so check it against your versions.
 
 For the Inertia React or Vue starter kits, follow steps 1–5, then build the support page and banner
-with the [React](../guide/clients/react.md) or [Vue](../guide/clients/vue.md) client guide. For an
-older application, read [Install and configure](../guide/setup.md) next to this recipe.
+with the [React](../guide/clients/react.md) or [Vue](../guide/clients/vue.md) client guide,
+checking all steps against the versions in use.
 
 ## What you change
 

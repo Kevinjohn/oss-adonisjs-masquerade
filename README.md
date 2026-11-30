@@ -40,8 +40,8 @@ node ace migration:run
 
 `configure` writes the config, native adapter scaffold, shared user provider and Lucid migrations,
 and registers the providers and Ace commands in `adonisrc.ts`. Pass `--control-routes` to generate
-draft control routes and rate limiters. See the [setup guide](docs/guide/setup.md) to mount
-`masquerade_context_middleware` and wire the effective guard.
+draft control routes and rate limiters after configuring AdonisJS Limiter. Manually wire the
+effective guard and context middleware as shown in the [setup guide](docs/guide/setup.md).
 
 ## Quick example
 
@@ -71,7 +71,7 @@ exceptions via `errors` (`import { errors } from '@kevinjohn/adonisjs-masquerade
 To avoid importing application services from `config/masquerade.ts`, register `native` and
 `permissions` from an application provider's `boot()` via `MasqueradeCallbackRegistration` (listed
 before `@kevinjohn/adonisjs-masquerade/masquerade_provider` in `adonisrc.ts`). See the
-[setup guide](docs/guide/setup.md) for the full provider pattern.
+[provider callback guide](docs/guide/setup.md#registering-callbacks-from-a-provider) for the full pattern.
 
 ## Companion ecosystem
 

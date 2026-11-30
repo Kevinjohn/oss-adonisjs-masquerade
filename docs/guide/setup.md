@@ -6,7 +6,7 @@ a target login or credential. For token-only or mixed session/token transport, s
 [opaque access-token guide](access-tokens.md). Also see [security](security.md) for the identity
 boundary and [custom authorities](custom-authorities.md) for the native authority contract. The
 [API entry-point map](https://kevinjohn.github.io/oss-adonisjs-masquerade/reference/index#supported-package-imports) links supported imports.
-Hosts using Account Kit should also read the [Account Kit integration preview](account-kit.md).
+Hosts using Account Kit should also read the [Account Kit integration](account-kit.md).
 
 This guide follows the current checkout. For the published archive, follow the
 [0.9.0 setup guide](https://github.com/Kevinjohn/oss-adonisjs-masquerade/blob/v0.9.0/docs/guide/setup.md).
@@ -224,8 +224,9 @@ Set `contextEnforcement` to `enforce` when business forms carry a captured conte
 covered unsafe business request without the token with 428, including when no one is
 masquerading. An application with existing unsafe forms or clients on effective-guard routes keeps
 the generated `report` until each one sends the token, as described in
-[context tokens and browser clients](security.md#context-tokens-and-browser-clients). Replace the sample model fields and host callbacks with your own. The callbacks stay under the `permissions` key in the public config. `authority` and `permissions` may instead come from the callback registration: see
-[registering callbacks from a provider](https://github.com/Kevinjohn/oss-adonisjs-masquerade/blob/main/README.md#registering-callbacks-from-a-provider). If you choose a store other than the generated Lucid store, see [custom stores](custom-stores.md).
+[context tokens and browser clients](security.md#context-tokens-and-browser-clients). Replace the sample model fields and host callbacks with your own. The callbacks stay under the `permissions` key in the public config. You can also
+[register callbacks from a provider](#registering-callbacks-from-a-provider). For a different
+control store, see [custom stores](custom-stores.md).
 `incarnation` must be stable for one account's lifetime and different if a deleted ID can be
 reused. Use `incarnation: 'id'` only if the host guarantees account IDs are never reused. The
 incarnation must not change during ordinary security updates.
@@ -302,6 +303,43 @@ route. It does not run for ordinary idle-route requests or every control route; 
 authorisation and tenant checks in the host's route middleware and handlers. A throw returns
 unavailable (503) and leaves the mode unchanged. If no request-local rule is needed, remove the
 generated `canUseRequest` property entirely; its `false` placeholder denies every start.
+
+## Registering callbacks from a provider
+
+To load application callbacks outside `config/masquerade.ts`, leave `authority` and
+`permissions` unset there. Register the factory in an application provider's `boot()`.
+List that provider in `adonisrc.ts` before
+`@kevinjohn/adonisjs-masquerade/masquerade_provider`, which validates the wiring at boot.
+The factory runs once, when Masquerade first needs the callbacks.
+
+```ts
+// providers/package_callbacks_provider.ts
+import type { ApplicationService } from '@adonisjs/core/types'
+import { MasqueradeCallbackRegistration } from '@kevinjohn/adonisjs-masquerade'
+
+export default class PackageCallbacksProvider {
+  constructor(protected app: ApplicationService) {}
+
+  async boot() {
+    const callbacks = await this.app.container.make(MasqueradeCallbackRegistration)
+    callbacks.register(async () => {
+      const { nativeAdapter, masqueradePermissions } =
+        await import('#services/auth/masquerade_authority')
+      return { native: nativeAdapter, permissions: masqueradePermissions }
+    })
+  }
+}
+```
+
+The example moves the native adapter and permission callbacks into the application service
+module. Masquerade can use the registered `native` as the `NativeAdapter` binding and its
+`authority` when the config leaves it unset. If you keep the generated native provider, update
+its adapter import to the application service module. A container binding and a registration may
+supply the same adapter instance. If they supply distinct instances, startup fails. You can
+also keep the adapter binding and register only `permissions`.
+
+Supplying `permissions` in both the config and factory, registering a second time, or
+registering after Masquerade first resolves the callbacks raises an error.
 
 ## Wire auth middleware and routes
 
