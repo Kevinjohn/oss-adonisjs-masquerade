@@ -21,7 +21,7 @@ As an AdonisJS application developer, I want to scaffold and finish Masquerade i
 - Without `--force`, any existing generated destination stops the command with an error and exit code 1 before files are written; if a stub is nonetheless skipped, the command stops with exit code 1 before providers or commands are registered. `--force` replaces other generated files and preserves each existing table migration’s path and contents, generating only a missing table migration. Optional `--banner`, `--form-controller` and `--control-routes` add host-owned scaffolds.
 - The command creates native-session configuration, authority/user provider and, on first setup, separate modes and events migrations using the fixed v1 schema helpers, registers provider and Ace commands, adds the generated routes file to the `adonisrc.ts` preloads with `--control-routes`, appends the status middleware to the router stack with `--banner`, and prints the steps for the host's effective guard, context middleware and control routes.
 - Native opaque access-token integration is host-configured separately with an effective token guard and authority, as described in the [access-token guide](../../docs/guide/access-tokens.md). Configure does not automatically wire token authentication.
-- Host completes account incarnation, security stamp, active-account and deny-by-default `canMasquerade` callbacks, reviews and applies the migrations, and verifies context enforcement. The scaffold calls for a different stamp after privilege, password or suspension changes and whenever all sessions are revoked.
+- Host completes account incarnation, security stamp, active-account and deny-by-default `canMasquerade` callbacks, reviews and applies the migrations, and verifies context enforcement. The generated config starts with `contextEnforcement: 'enforce'`. Covered unsafe business requests need a current token even when no support mode is active. Set `report` temporarily to log freshness failures while existing clients add tokens, then restore enforcement. An ordinary rerun preserves existing config, including a deliberate `report` setting. `--force` replaces it with the scaffold and restores `enforce`. The scaffold calls for a different stamp after privilege, password or suspension changes and whenever all sessions are revoked.
 - `defineConfig` normalises and validates supplied values. To defer native adapter or policy wiring until provider boot, follow [US-SETUP-03](us-setup-03-register-integration-callbacks.md). Custom authorities/stores are explicit host integrations; this scaffold does not infer their policy.
 
 Additional configure flags default to off: `--force` refreshes generated destinations while preserving discovered migrations; `--banner` generates and registers status middleware plus an Edge banner; `--form-controller` generates an HTML adapter; `--control-routes` generates and preloads JSON routes, or form routes when combined with `--form-controller`, plus separate limiters. `--control-routes` requires an existing host limiter config before generation. Named route-marker middleware is registered as `masquerade` even without these optional flags.
@@ -39,14 +39,17 @@ flowchart TD
     B -->|Yes| M{"Migration location valid and unambiguous?"}
     M -->|No| P["Resolve the reported directory problem or competing migrations"]
     M -->|Yes| D{"Generated destination already exists?"}
-    D -->|Yes without force| E["Existing files remain unchanged; review or rerun with force"]
+    D -->|Yes without force| E["Existing files and context setting stay as saved; review before rerunning with force"]
     D -->|No| S{"Any generated path skipped?"}
-    D -->|Yes with force| U["Refresh scaffolds and keep existing table migrations"]
+    D -->|Yes with force| U["Refresh scaffolds with context enforcement on; keep existing table migrations"]
     U --> S
     S -->|Yes| T["See partial-files error; nothing registered; review and rerun with force"]
     S -->|No| F["Review config, provider, migrations and host wiring"]
     F --> G["Implement host policy and apply migrations"]
-    G --> H["Exercise status/start/stop and context-protected routes"]
+    G --> V{"Do existing forms and clients send current context tokens?"}
+    V -->|Yes| H["Exercise status, start, stop and context-protected routes with enforcement on"]
+    V -->|Migration needed| R["Select report explicitly while adding tokens"]
+    R --> J["Restore enforcement after token rollout and exercise protected routes"]
 ```
 
 ## Code flow
@@ -68,15 +71,15 @@ flowchart TD
     M -->|No| E
     M -->|Yes| X{"Destinations exist and no force?"}
     X -->|Yes| Y["Log existing-files error, exitCode 1, stop"]
-    X -->|No| F["codemods.makeUsingStub for other scaffolds"]
+    X -->|No| F["codemods.makeUsingStub generates config with contextEnforcement enforce"]
     F --> P["For modes and events separately, preserve discovered migrations"]
     P --> Q["codemods.makeUsingStub only for each missing v1 table migration"]
     Q --> Z{"Any stub skipped?"}
     Z -->|Yes| Y2["Log skipped-paths error, exitCode 1, stop before registration"]
-    Z -->|No| G["codemods.updateRcFile registers providers, commands and the routes preload; registerMiddleware adds the banner middleware"]
+    Z -->|No| G["codemods.updateRcFile registers providers and commands, plus a preload if selected; registerMiddleware adds the route marker and optional banner middleware"]
     G --> V{"Registration failed?"}
     V -->|Yes| W["Log registration error; exitCode 1"]
-    V -->|No| H["Print required Auth, context middleware, permissions, migration and limiter steps"]
+    V -->|No| H["Print wiring steps, including enforce by default and explicit report for existing clients"]
 ```
 
-**Code references:** [configure](../../configure.ts), [defineConfig](../../src/define_config.ts), [modes schema](../../src/stores/lucid_modes_table.ts), [events schema](../../src/stores/lucid_events_table.ts), [setup guide](../../docs/guide/setup.md).
+**Code references:** [configure](../../configure.ts), [generated config](../../stubs/config/masquerade.stub), [defineConfig](../../src/define_config.ts), [context middleware](../../src/http/context_middleware.ts), [modes schema](../../src/stores/lucid_modes_table.ts), [events schema](../../src/stores/lucid_events_table.ts), [setup guide](../../docs/guide/setup.md).
