@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-01
+
+- **Breaking:** The optional integration requires Account Kit `0.14.0` exactly. Use Account
+  Admission `0.5.0` when admission is enabled.
 - Add `service.assertActiveInTransaction(ctx, trx)` to recheck admitted edit modes and lock the
   mode through a host write transaction on Lucid SQLite or PostgreSQL.
 - Update combined starter app and recipe links to Starter Examples v0.19.0.

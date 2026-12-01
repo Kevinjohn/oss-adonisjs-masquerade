@@ -2,7 +2,7 @@
 
 Inventory at `fde68f0c931198bcc4dbff679eefa68a44b52fe5` covers package runtime implementation, exports, configuration/templates and commands. The new scoped service fake is included as a public export. Tests, examples and previously catalogued test-support journeys remain outside scope. Existing identifies a retained story. New identifies newly documented functionality. Of the 25 stories at that baseline, 21 were reconciled and four were retained outside scope. Availability labels on excluded rows are historical and unverified by this refresh.
 
-The targeted update at `3faa87d` adds US-EDIT-01 for the unreleased transaction-time edit guard, bringing the catalogue to 26 stories. US-ACTOR-03 and US-ACCOUNT-03 are retained and reconciled with the optional transaction-time edit check.
+The targeted update at `3faa87d` adds US-EDIT-01 for the transaction-time edit guard released in v0.11.0, bringing the catalogue to 26 stories. US-ACTOR-03 and US-ACCOUNT-03 are retained and reconciled with the optional transaction-time edit check.
 
 | Story                                                                                | Action                                                                               | Access                                                 | Status   | Catalogue |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------------ | -------- | --------- |
