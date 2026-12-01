@@ -150,7 +150,12 @@ class InvalidModeRowException extends Exception {
   static status = 503
   static message = 'Masquerade is unavailable'
 
+  constructor() {
+    super()
+  }
+
   handle(error: unknown, ctx: HttpContext): void {
+    // Hide malformed storage details from HTTP clients.
     new UnavailableException().handle(error, ctx)
   }
 }
