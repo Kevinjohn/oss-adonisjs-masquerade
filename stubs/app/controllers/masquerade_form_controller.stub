@@ -45,7 +45,7 @@ export default class MasqueradeFormController extends MasqueradeController {
       flash(ctx, { type: 'success', action: action === 'start' ? 'started' : 'stopped' })
       ctx.response.redirect().toPath(this.successPath(ctx, action))
     } catch (error) {
-      if (!(isMasqueradeRequestError(error))) throw error
+      if (!isMasqueradeRequestError(error)) throw error
       flash(ctx, { type: 'error', code: error.code })
       ctx.response.redirect().toPath(this.errorPath(ctx, action))
     }
@@ -61,12 +61,13 @@ export default class MasqueradeFormController extends MasqueradeController {
 }
 
 function acceptsHtmlForm(ctx: HttpContext): boolean {
-  const accept = ctx.request.header('accept')
-  const explicitlyAcceptsHtml = accept?.split(',').some((entry) => {
-    const mediaType = entry.split(';', 1)[0]?.trim().toLowerCase()
-    return mediaType === 'text/html' || mediaType === 'application/xhtml+xml'
-  })
-  return Boolean(explicitlyAcceptsHtml && ctx.request.accepts(['html', 'json']) === 'html')
+  const explicitTypes = ctx.request.types().map((type) => type.toLowerCase())
+  const htmlTypes = ['text/html', 'application/xhtml+xml'].filter((type) =>
+    explicitTypes.includes(type)
+  )
+  if (!htmlTypes.length) return false
+  const preferred = ctx.request.accepts([...htmlTypes, 'application/json'])
+  return preferred !== null && htmlTypes.includes(preferred)
 }
 
 function noStore(ctx: HttpContext): void {

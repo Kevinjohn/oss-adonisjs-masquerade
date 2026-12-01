@@ -1,9 +1,9 @@
 import type { HttpContext } from '@adonisjs/core/http'
 
-const BODY_LIMIT = 8 * 1024
+import { controlInput } from '../control_fields.ts'
+import type { ControlToken, ParsedControlInput } from '../control_fields.ts'
 
-/** A valid-shape token that can never match: idle tokens have 64 hex characters, rows have revision >= 1. */
-const rejectedContextToken = `0.${'0'.repeat(32)}`
+const BODY_LIMIT = 8 * 1024
 
 /** Options for the control input parsers. */
 type ControlInputOptions = {
@@ -11,17 +11,14 @@ type ControlInputOptions = {
   formOnly?: boolean
 }
 
-/**
- * Parse start control input, or return the malformed-input marker so the service records its
- * normal denied-outcome audit for an invalid shape.
- */
-export function parseStartControlOrInvalidMarker(
+/** Parse start fields for the service's validation and audit boundary. */
+export function parseStartControl(
   ctx: HttpContext,
   { formOnly = false }: ControlInputOptions = {}
-): Record<string, unknown> {
+): ParsedControlInput {
   const body = readControlBody(ctx)
   if (!body || (formOnly && !isForm(ctx)) || !isWithinBodyLimit(ctx))
-    return buildInvalidInputMarker()
+    return controlInput({ kind: 'invalid' })
   if (
     Object.keys(body).some(
       (key) =>
@@ -35,33 +32,34 @@ export function parseStartControlOrInvalidMarker(
         ].includes(key)
     )
   )
-    return buildInvalidInputMarker()
-  const expectedContext = resolveControlToken(ctx, body)
+    return controlInput({ kind: 'invalid' })
   const durationSeconds = coerceFormDuration(ctx, body.durationSeconds)
   // The body parser turns blank form fields into null; a blank optional field takes its default.
   // JSON null stays explicit input, which core validation rejects.
   const isAbsentControlValue = (value: unknown) =>
     value === undefined || (value === null && isForm(ctx))
-  return {
-    targetId: body.targetId,
-    reason: body.reason,
-    ...(isAbsentControlValue(body.access) ? {} : { access: body.access }),
-    ...(isAbsentControlValue(body.durationSeconds) ? {} : { durationSeconds }),
-    expectedContext: expectedContext ?? '',
-  }
+  return controlInput(
+    { kind: 'parsed', token: resolveControlToken(ctx, body) },
+    {
+      targetId: body.targetId,
+      reason: body.reason,
+      ...(isAbsentControlValue(body.access) ? {} : { access: body.access }),
+      ...(isAbsentControlValue(body.durationSeconds) ? {} : { durationSeconds }),
+    }
+  )
 }
 
-/** Parse stop control input, or return the malformed-input marker for an invalid shape. */
-export function parseStopControlOrInvalidMarker(
+/** Parse stop fields for the service's validation and audit boundary. */
+export function parseStopControl(
   ctx: HttpContext,
   { formOnly = false }: ControlInputOptions = {}
-): Record<string, unknown> {
+): ParsedControlInput {
   const body = readControlBody(ctx)
   if (!body || (formOnly && !isForm(ctx)) || !isWithinBodyLimit(ctx))
-    return buildInvalidInputMarker()
+    return controlInput({ kind: 'invalid' })
   if (Object.keys(body).some((key) => !['_masqueradeContext', '_csrf'].includes(key)))
-    return buildInvalidInputMarker()
-  return { expectedContext: resolveControlToken(ctx, body) ?? '' }
+    return controlInput({ kind: 'invalid' })
+  return controlInput({ kind: 'parsed', token: resolveControlToken(ctx, body) })
 }
 
 function isWithinBodyLimit(ctx: HttpContext): boolean {
@@ -100,15 +98,11 @@ function readControlBody(ctx: HttpContext): Record<string, unknown> | null {
   return body && typeof body === 'object' && !Array.isArray(body) ? body : null
 }
 
-function resolveControlToken(ctx: HttpContext, body: Record<string, unknown>): string | undefined {
+function resolveControlToken(ctx: HttpContext, body: Record<string, unknown>): ControlToken {
   const header = ctx.request.header('X-Masquerade-Context')
   const hidden = body._masqueradeContext
-  if (header !== undefined && hidden !== undefined && header !== hidden) return rejectedContextToken
+  if (header !== undefined && hidden !== undefined && header !== hidden)
+    return { kind: 'conflicting' }
   const token = header ?? hidden
-  return typeof token === 'string' ? token : undefined
-}
-
-/** Deliberately malformed core input makes the service write its normal denied-outcome audit. */
-function buildInvalidInputMarker(): Record<string, unknown> {
-  return { __invalidHttpInput: true }
+  return typeof token === 'string' ? { kind: 'provided', value: token } : { kind: 'missing' }
 }
