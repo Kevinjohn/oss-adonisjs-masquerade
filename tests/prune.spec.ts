@@ -1,9 +1,10 @@
 import { test } from '@japa/runner'
-import { pruneMasquerade } from '../src/prune.ts'
+import { MAX_PRUNE_BATCH_SIZE, pruneMasquerade } from '../src/prune.ts'
 import { createMasqueradeService } from '../src/service.ts'
 import { errors } from '../index.ts'
 import { fixture, errorCode } from './helpers/core.ts'
 import { sqlFixture, transition } from './helpers/sql_store.ts'
+import { buildModeRecord } from '../src/stores/lucid_row.ts'
 
 test("prune expiry event carries the row's access", async ({ assert }) => {
   const f = fixture()
@@ -442,6 +443,87 @@ test.group('pruneMasquerade', () => {
         .first()
       assert.equal(untouched?.state, 'active')
       assert.equal(untouched?.revision_nonce, 'malformed')
+    } finally {
+      await sql.cleanup()
+    }
+  })
+
+  test('Lucid filters unadvanceable rows before limiting the expiry batch', async ({ assert }) => {
+    const sql = await sqlFixture()
+    try {
+      const exhausted = transition(1, 'bruce-wayne')
+      const healthy = transition(1, 'diana-prince')
+      const ahead = transition(1, 'peter-parker')
+      for (const candidate of [exhausted, healthy, ahead]) await sql.store.compareAndSet(candidate)
+      await sql.client.from('masquerade_modes').where('actor_id', exhausted.owner.actorId).update({
+        revision: Number.MAX_SAFE_INTEGER,
+      })
+      await sql.client.from('masquerade_modes').where('actor_id', ahead.owner.actorId).update({
+        updated_at: '2028-01-01T00:00:00.000Z',
+      })
+
+      const now = '2027-01-01T00:00:00.000Z'
+      const candidates = await sql.store.expiredBatch({ now, limit: 3 })
+      assert.deepEqual(
+        candidates.map(({ actorId }) => actorId),
+        [healthy.owner.actorId]
+      )
+      const f = fixture()
+      const config = { ...f.config, store: async () => sql.store }
+      assert.deepEqual(
+        await pruneMasquerade(config, f.dependencies, { now: new Date(now), batchSize: 1 }),
+        {
+          expired: 1,
+          eventsDeleted: 0,
+        }
+      )
+      const cleared = await sql.store.read(healthy.owner)
+      const saturated = await sql.store.read(exhausted.owner)
+      const future = await sql.store.read(ahead.owner)
+      assert.equal(cleared?.state, 'idle')
+      assert.equal(saturated?.revision, Number.MAX_SAFE_INTEGER)
+      assert.equal(future?.state, 'active')
+    } finally {
+      await sql.cleanup()
+    }
+  })
+
+  test('Lucid bounds the raw lookahead for malformed expired rows', async ({ assert }) => {
+    const sql = await sqlFixture()
+    try {
+      const corrupt = buildModeRecord(transition(1, 'bruce-wayne').next, null)
+      const valid = transition(1, 'diana-prince')
+      await sql.store.compareAndSet(valid)
+      // Chunk the fixture to stay below both dialects' query parameter limits.
+      const chunk = 25
+      for (let start = 0; start < MAX_PRUNE_BATCH_SIZE; start += chunk) {
+        const batch = Array.from(
+          { length: Math.min(chunk, MAX_PRUNE_BATCH_SIZE - start) },
+          (_, offset) => ({
+            ...corrupt,
+            actor_id: `bruce-wayne-${String(start + offset).padStart(4, '0')}`,
+            revision_nonce: 'malformed',
+          })
+        )
+        await sql.client.knexQuery().table('masquerade_modes').insert(batch)
+      }
+
+      const knex = sql.client.getWriteClient()
+      let scanned = 0
+      const record = (rows: unknown[]) => {
+        scanned += rows.length
+      }
+      knex.on('query-response', record)
+      try {
+        const candidates = await sql.store.expiredBatch({
+          now: '2027-01-01T00:00:00.000Z',
+          limit: 1,
+        })
+        assert.equal(scanned, MAX_PRUNE_BATCH_SIZE)
+        assert.deepEqual(candidates, [])
+      } finally {
+        knex.removeListener('query-response', record)
+      }
     } finally {
       await sql.cleanup()
     }

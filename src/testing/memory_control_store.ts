@@ -12,7 +12,7 @@ import type {
 import { validateTransition } from '../transition_validation.ts'
 import { assertControlOutcome } from '../control_outcome_validation.ts'
 import { requireValidModeRow } from '../row_validation.ts'
-import { assertBatchLimit, assertDatedBatch } from '../store_batch_input.ts'
+import { assertBatchLimit, assertDatedBatch, MAX_PRUNE_BATCH_SIZE } from '../store_batch_input.ts'
 
 function key(owner: OwnerKey): string {
   return JSON.stringify([owner.namespace, owner.actorId, owner.actorIncarnation])
@@ -118,9 +118,15 @@ export class MemoryControlStore implements ControlStore {
     return structuredClone(
       [...this.#rows.values()]
         .map(({ row }) => row)
-        .filter((row) => row.state === 'active' && row.expiresAt <= input.now)
+        .filter(
+          (row) =>
+            row.state === 'active' &&
+            row.expiresAt <= input.now &&
+            row.updatedAt <= input.now &&
+            row.revision < Number.MAX_SAFE_INTEGER
+        )
         .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
-        .slice(0, input.limit)
+        .slice(0, Math.min(input.limit, MAX_PRUNE_BATCH_SIZE))
     )
   }
   /**

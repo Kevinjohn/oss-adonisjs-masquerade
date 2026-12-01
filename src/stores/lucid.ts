@@ -2,11 +2,15 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { debug } from '../debug.ts'
 import type { LucidControlClient, LucidControlStoreOptions } from './types.ts'
 export type { LucidControlClient, LucidControlStoreOptions } from './types.ts'
-import { E_MASQUERADE_INVALID_CONFIGURATION, E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import {
+  E_MASQUERADE_INVALID_CONFIGURATION,
+  E_MASQUERADE_INVALID_MODE_ROW,
+  E_MASQUERADE_UNAVAILABLE,
+} from '../errors.ts'
 import { setTimeout } from 'node:timers/promises'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
-import { InvalidModeRowError, requireValidModeRow } from '../row_validation.ts'
-import { assertBatchLimit, assertDatedBatch } from '../store_batch_input.ts'
+import { requireValidModeRow } from '../row_validation.ts'
+import { assertBatchLimit, assertDatedBatch, MAX_PRUNE_BATCH_SIZE } from '../store_batch_input.ts'
 import { validateTransition } from '../transition_validation.ts'
 import { assertControlOutcome } from '../control_outcome_validation.ts'
 import type {
@@ -343,23 +347,29 @@ export class LucidControlStore implements ControlStore {
       .from('masquerade_modes')
       .where('state', 'active')
       .where('expires_at', '<=', input.now)
+      .where('updated_at', '<=', input.now)
+      .where('revision', '<', Number.MAX_SAFE_INTEGER)
       .orderBy(columns)
     const expired: ModeRow[] = []
+    let budget = MAX_PRUNE_BATCH_SIZE
     let after: string[] | undefined
-    while (expired.length < input.limit) {
-      const remaining = input.limit - expired.length
-      const query = source.clone().limit(remaining)
+    while (budget > 0) {
+      // Start with the requested size. Only a full page with malformed rows needs lookahead.
+      const pageSize = after ? budget : Math.min(input.limit, budget)
+      const query = source.clone().limit(pageSize)
       if (after) query.whereRaw('(??, ??, ??, ??) > (?, ?, ?, ?)', [...columns, ...after])
       const rows: Record<string, string>[] = await query
       for (const raw of rows) {
         try {
           expired.push(decodeRow(raw))
+          if (expired.length === input.limit) return expired
         } catch (error) {
-          if (!(error instanceof InvalidModeRowError)) throw error
+          if (!(error instanceof E_MASQUERADE_INVALID_MODE_ROW)) throw error
           debug('Masquerade skipped a malformed expired mode row')
         }
       }
-      if (rows.length < remaining) break
+      if (rows.length < pageSize) break
+      budget -= rows.length
       const last = rows.at(-1)!
       after = columns.map((column) => last[column])
     }

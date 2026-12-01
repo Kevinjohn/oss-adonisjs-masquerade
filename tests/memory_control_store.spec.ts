@@ -3,7 +3,7 @@ import { test } from '@japa/runner'
 import { controlStoreConformance, MemoryControlStore } from '../src/testing/main.ts'
 import type { TransitionEvent } from '../src/types.ts'
 import { fixture } from './helpers/core.ts'
-import { endingTransition } from './helpers/sql_store.ts'
+import { endingTransition, transition } from './helpers/sql_store.ts'
 
 test('memory store satisfies exported isolated ControlStore conformance', async () => {
   await controlStoreConformance.assert(async () => new MemoryControlStore())
@@ -158,5 +158,22 @@ test('memory validates batch arguments and refuses unsupported host transactions
     () => store.readForUpdate(owner, {}),
     InvalidArgumentsException,
     'MemoryControlStore does not support host transactions'
+  )
+})
+
+test('memory excludes expired rows whose updated time is still ahead of the pruning clock', async ({
+  assert,
+}) => {
+  const { store } = fixture()
+  const ahead = transition(1, 'bruce-wayne')
+  const healthy = transition(1, 'diana-prince')
+  ahead.next.updatedAt = '2028-01-01T00:00:00.000Z'
+  ahead.event.at = ahead.next.updatedAt
+  await store.compareAndSet(ahead)
+  await store.compareAndSet(healthy)
+  const rows = await store.expiredBatch({ now: '2027-01-01T00:00:00.000Z', limit: 2 })
+  assert.deepEqual(
+    rows.map(({ actorId }) => actorId),
+    [healthy.owner.actorId]
   )
 })

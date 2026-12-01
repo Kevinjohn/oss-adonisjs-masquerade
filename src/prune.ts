@@ -1,4 +1,5 @@
 import {
+  E_MASQUERADE_INVALID_MODE_ROW,
   E_MASQUERADE_PRUNE_PROGRESS,
   E_MASQUERADE_UNAVAILABLE,
   E_MASQUERADE_UNKNOWN_COMMIT,
@@ -8,12 +9,13 @@ import { validateConfig } from './define_config.ts'
 import { openControlStore } from './control_store.ts'
 import { requireActiveCandidate } from './active_modes.ts'
 import { commitTransition, createIdleRowAfterTransition } from './mode_transition.ts'
-import { InvalidModeRowError, requireValidModeRow } from './row_validation.ts'
+import { requireValidModeRow } from './row_validation.ts'
+import { MAX_PRUNE_BATCH_SIZE } from './store_batch_input.ts'
 import type { ObserverDependencies } from './observers.ts'
 import type { MasqueradeConfig, ModeRow, RequestControlStore, TransitionEvent } from './types.ts'
 
 export const DEFAULT_PRUNE_BATCH_SIZE = 100
-export const MAX_PRUNE_BATCH_SIZE = 1000
+export { MAX_PRUNE_BATCH_SIZE } from './store_batch_input.ts'
 
 export interface PruneDependencies extends ObserverDependencies {
   environment: string
@@ -115,7 +117,7 @@ export async function pruneMasquerade<User, Request>(
     try {
       current = requireValidModeRow(await store.read(owner), owner)
     } catch (error) {
-      if (!(error instanceof InvalidModeRowError)) return throwPruneFailure('read')
+      if (!(error instanceof E_MASQUERADE_INVALID_MODE_ROW)) return throwPruneFailure('read')
       malformed ??= 'read'
       continue
     }

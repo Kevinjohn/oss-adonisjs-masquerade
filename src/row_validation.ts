@@ -1,10 +1,7 @@
-import { E_MASQUERADE_UNAVAILABLE } from './errors.ts'
+import { E_MASQUERADE_INVALID_MODE_ROW } from './errors.ts'
 import { isBoundedString } from './bounded_string.ts'
 import { normalizeReason } from './reason.ts'
 import type { ModeRow, OwnerKey } from './types.ts'
-
-/** Identifies corrupt persisted data independently of a failed store operation. */
-export class InvalidModeRowError extends E_MASQUERADE_UNAVAILABLE {}
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const hash = /^[0-9a-f]{64}$/
@@ -31,9 +28,9 @@ export function requireValidModeRow(row: ModeRow | null, owner: OwnerKey): ModeR
     !uuid.test(row.lastTransitionId) ||
     !isValidInstant(row.updatedAt)
   )
-    throw new InvalidModeRowError()
+    throw new E_MASQUERADE_INVALID_MODE_ROW()
   if (row.state === 'idle') {
-    if (row.modeId !== null || row.access !== null) throw new InvalidModeRowError()
+    if (row.modeId !== null || row.access !== null) throw new E_MASQUERADE_INVALID_MODE_ROW()
     for (const value of [
       row.targetId,
       row.targetIncarnation,
@@ -43,7 +40,7 @@ export function requireValidModeRow(row: ModeRow | null, owner: OwnerKey): ModeR
       row.startedAt,
       row.expiresAt,
     ])
-      if (value !== null) throw new InvalidModeRowError()
+      if (value !== null) throw new E_MASQUERADE_INVALID_MODE_ROW()
   } else if (row.state === 'active') {
     if (
       typeof row.modeId !== 'string' ||
@@ -60,13 +57,13 @@ export function requireValidModeRow(row: ModeRow | null, owner: OwnerKey): ModeR
       row.expiresAt <= row.startedAt ||
       Date.parse(row.expiresAt) - Date.parse(row.startedAt) > 3600000
     )
-      throw new InvalidModeRowError()
+      throw new E_MASQUERADE_INVALID_MODE_ROW()
     try {
       if (row.reason !== null && normalizeReason(row.reason) !== row.reason)
-        throw new InvalidModeRowError()
+        throw new E_MASQUERADE_INVALID_MODE_ROW()
     } catch {
-      throw new InvalidModeRowError()
+      throw new E_MASQUERADE_INVALID_MODE_ROW()
     }
-  } else throw new InvalidModeRowError()
+  } else throw new E_MASQUERADE_INVALID_MODE_ROW()
   return row
 }

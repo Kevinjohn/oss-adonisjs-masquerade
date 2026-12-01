@@ -69,9 +69,10 @@ Configure one of these retention modes:
 One retention setting applies to all validated namespaces visible through the supplied store. The
 prune command is global to that store; it does not restrict cleanup to the authority namespace in
 the current Masquerade configuration. Give identity domains that need different event-retention
-policies separately scoped stores. The Lucid expiry scan skips malformed stored rows and logs
-a diagnostic so they cannot block healthy rows. If a custom store returns a malformed candidate
-or row, prune processes the remaining batch and reports incomplete progress.
+policies separately scoped stores. The Lucid expiry scan excludes rows it cannot advance and
+looks past malformed rows within a limit of 1,000 scanned rows. It logs a diagnostic for malformed
+rows. If a custom store returns a malformed candidate or row, prune processes the remaining batch
+and reports incomplete progress.
 
 Idle owner rows are retained, including rows for owners with no active mode. They preserve the
 revision and nonce needed to keep earlier context tokens stale; pruning never deletes them.
