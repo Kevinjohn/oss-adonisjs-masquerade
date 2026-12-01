@@ -1,10 +1,9 @@
 import { NativeAdapter } from '../src/integration/native_adapter.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import type { HttpContext, Router } from '@adonisjs/core/http'
-import type { NextFn } from '@adonisjs/core/types/http'
-import { E_MASQUERADE_UNAVAILABLE } from '../src/errors.ts'
+import type { Router } from '@adonisjs/core/http'
 import type { ApplicationService } from '@adonisjs/core/types'
 import AccountKitBlocker from '../src/account_kit/managed_blocker_middleware.ts'
+import VerifyAccountKitRoutesMiddleware from '../src/account_kit/verify_routes_middleware.ts'
 import type { AccountKitAdapter } from '../src/types.ts'
 import { assertManagedRouteRegistration } from '../src/account_kit/route_validation.ts'
 import { accountKitBlockerStatus } from '../src/integration/account_kit_status.ts'
@@ -74,24 +73,11 @@ export default class AccountKitProvider {
     const server = await this.app.container.make('server')
     let verification: Promise<void> | undefined
     const verify = () => (verification ??= this.#verifyManagedRoutes(router))
-    server.use([
-      async () => ({
-        default: class VerifyAccountKitRoutesMiddleware {
-          async handle(ctx: HttpContext, next: NextFn) {
-            try {
-              await verify()
-            } catch {
-              ctx.logger.error(
-                { code: 'E_MASQUERADE_UNAVAILABLE', component: 'account_kit' },
-                'Account Kit managed routes could not be verified'
-              )
-              throw new E_MASQUERADE_UNAVAILABLE()
-            }
-            return next()
-          }
-        },
-      }),
-    ])
+    this.app.container.bindValue(
+      VerifyAccountKitRoutesMiddleware,
+      new VerifyAccountKitRoutesMiddleware(verify)
+    )
+    server.use([() => import('../src/account_kit/verify_routes_middleware.js')])
   }
 
   async #verifyManagedRoutes(router: Router): Promise<void> {

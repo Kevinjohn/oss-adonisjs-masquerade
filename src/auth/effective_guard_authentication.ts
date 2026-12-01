@@ -20,12 +20,17 @@ type AuthenticationState<User> =
 export class EffectiveGuardAuthentication<User> {
   #state: AuthenticationState<User> = { kind: 'unattempted' }
 
-  constructor(
-    private ctx: HttpContext,
-    private rawName: string,
-    private driverName: string,
-    private unauthorizedMessage: string
-  ) {}
+  #ctx: HttpContext
+  #rawName: string
+  #driverName: string
+  #unauthorizedMessage: string
+
+  constructor(ctx: HttpContext, rawName: string, driverName: string, unauthorizedMessage: string) {
+    this.#ctx = ctx
+    this.#rawName = rawName
+    this.#driverName = driverName
+    this.#unauthorizedMessage = unauthorizedMessage
+  }
 
   get attempted(): boolean {
     return this.#state.kind !== 'unattempted'
@@ -36,7 +41,9 @@ export class EffectiveGuardAuthentication<User> {
   }
 
   #unauthorized() {
-    return new E_UNAUTHORIZED_ACCESS(this.unauthorizedMessage, { guardDriverName: this.driverName })
+    return new E_UNAUTHORIZED_ACCESS(this.#unauthorizedMessage, {
+      guardDriverName: this.#driverName,
+    })
   }
 
   getUserOrFail(): User {
@@ -63,18 +70,18 @@ export class EffectiveGuardAuthentication<User> {
   }
 
   async #authenticate(): Promise<Authenticated<User>> {
-    const runtime = await resolveRuntime(this.ctx)
-    const selected = runtime.selectGuard(this.ctx)
+    const runtime = await resolveRuntime(this.#ctx)
+    const selected = runtime.selectGuard(this.#ctx)
     if (selected.kind !== 'effective') {
       // Without a single named credential, each facade keeps its native transport.
-      const rawName = selected.kind === 'raw' ? selected.raw : this.rawName
-      const raw = this.ctx.auth.use(rawName as never) as GuardContract<User>
+      const rawName = selected.kind === 'raw' ? selected.raw : this.#rawName
+      const raw = this.#ctx.auth.use(rawName as never) as GuardContract<User>
       return { kind: 'authenticated', user: await raw.authenticate() }
     }
 
-    const admitted = await runtime.admit(this.ctx)
-    contextEnforcement.assertContextEnforced(this.ctx, admitted.context)
-    const raw = this.ctx.auth.use(selected.raw as never) as GuardContract<User>
+    const admitted = await runtime.admit(this.#ctx)
+    contextEnforcement.assertContextEnforced(this.#ctx, admitted.context)
+    const raw = this.#ctx.auth.use(selected.raw as never) as GuardContract<User>
     // Admission describes the effective user for this request. A raw logout still ends authentication.
     if (!raw.isAuthenticated) throw this.#unauthorized()
     return {
