@@ -122,6 +122,7 @@ test.group('Inertia Vue browser journey', (group) => {
     assert.equal(await page.locator('.support-banner').count(), 0)
     assert.equal(await page.getByRole('link', { name: 'Open customer details' }).count(), 0)
     assert.equal(await page.getByRole('button', { name: 'Stop support mode' }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: 'Save preference' }).count(), 0)
   }
 
   group.setup(async () => {
