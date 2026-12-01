@@ -12,7 +12,8 @@ import { isBoundedString } from '../bounded_string.ts'
  */
 export function mountControlRoutes<Guard extends string>(
   router: Router,
-  options: MasqueradeRoutesOptions<Guard>
+  options: MasqueradeRoutesOptions<Guard>,
+  validateGuard?: (guard: Guard) => void
 ) {
   const {
     auth,
@@ -24,6 +25,7 @@ export function mountControlRoutes<Guard extends string>(
   } = options ?? ({} as MasqueradeRoutesOptions<Guard>)
   if (!isBoundedString(guard, 128))
     throw new InvalidArgumentsException('registerRoutes requires the raw guard name')
+  validateGuard?.(guard)
   if (typeof auth !== 'function')
     throw new InvalidArgumentsException('registerRoutes requires the host auth middleware')
   if (!isMiddleware(startLimiter) || !isMiddleware(stopLimiter))

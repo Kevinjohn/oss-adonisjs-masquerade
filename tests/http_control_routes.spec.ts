@@ -101,7 +101,15 @@ test.group('mountControlRoutes', () => {
           ['/api/masquerade/stop', 'token.masquerade.stop'],
         ]
       )
-      const [report] = await inspectRouteCoverage(router.toJSON(), 'web', 'web_effective')
+      const [report] = await inspectRouteCoverage(
+        router.toJSON(),
+        'web',
+        'web_effective',
+        ['web_effective'],
+        {},
+        false,
+        ['web', 'api']
+      )
       assert.include(report, 'api\n  GET,HEAD           /api/masquerade [CONTROL READ]')
     })
   })

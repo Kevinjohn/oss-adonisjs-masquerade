@@ -18,7 +18,7 @@ import { authenticateActorIdentity } from '../actor_identity.ts'
 import type { RequestAdmission } from '../types.ts'
 import type { MasqueradePermissions, NativeAuthority, OwnerKey } from '../types.ts'
 import type { MasqueradeRoutesOptions, NativeRuntimeAdapter } from '../types.ts'
-import { MasqueradeRuntime, controlRouteGuards } from './runtime.ts'
+import { MasqueradeRuntime } from './runtime.ts'
 import { guardRegistration } from './guard_registration.ts'
 import type { NativeGuardDriver } from './guard_registration.ts'
 import { routeGuards } from './route_guards.ts'
@@ -123,16 +123,17 @@ export async function resolveRuntimeConfiguration(
         `Effective masquerade guard ${name} has no registered raw adapter`
       )
     effectiveRawGuards[name] = raw
-    // Compare only registration metadata during boot. Factories require a live HttpContext.
     const effectiveDriver = guardRegistration.getEffectiveGuardDriver(factory)
-    const rawDriver = rawAdapters[raw].driverName
-    if (effectiveDriver && rawDriver && effectiveDriver !== rawDriver)
-      throw new InvalidArgumentsException(
-        `Effective masquerade guard ${name} wraps the ${effectiveDriver} driver, but the adapter registered for raw guard ${raw} declares the ${rawDriver} driver`
-      )
     if (!effectiveDriver)
       throw new InvalidArgumentsException(
         `Effective masquerade guard ${name} has no native transport metadata`
+      )
+    // Boot checks declared metadata. Every effective request checks both concrete driver names,
+    // including adapters without declarations and those whose declaration agrees at boot.
+    const rawDriver = rawAdapters[raw].driverName
+    if (rawDriver !== undefined && rawDriver !== effectiveDriver)
+      throw new InvalidArgumentsException(
+        `Effective masquerade guard ${name} wraps the ${effectiveDriver} driver, but the adapter registered for raw guard ${raw} declares the ${rawDriver} driver`
       )
     effectiveDrivers[name] = effectiveDriver
   }
@@ -239,7 +240,7 @@ type InternalService = MasqueradeRuntime['service'] & {
 class BootedMasqueradeRuntime extends MasqueradeRuntime {
   #internal: InternalService
   #selectGuard: MasqueradeRuntime['selectGuard']
-  #controlRouteGuards = new Set<string>()
+  #rawAdapters: RuntimeConfiguration['rawAdapters']
 
   declare readonly service: MasqueradeRuntime['service']
   declare readonly config: RuntimeConfiguration['config']
@@ -256,6 +257,7 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
     this.config = wiring.config
     this.effectiveGuardName = wiring.effectiveGuardName
     this.effectiveGuardNames = wiring.effectiveGuardNames
+    this.#rawAdapters = wiring.rawAdapters
     this.#internal = service
     this.#selectGuard = selectGuard
   }
@@ -277,13 +279,13 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
   }
 
   registerRoutes<Guard extends string>(router: Router, options: MasqueradeRoutesOptions<Guard>) {
-    const group = mountControlRoutes(router, options)
-    // Effective guards are known only once auth resolves; the provider checks this guard at ready.
-    this.#controlRouteGuards.add(options.guard)
-    return group
-  }
-
-  [controlRouteGuards](): readonly string[] {
-    return [...this.#controlRouteGuards]
+    return mountControlRoutes(router, options, (guard) => {
+      if (this.effectiveGuardNames.includes(guard))
+        throw new InvalidArgumentsException(
+          `registerRoutes guard ${guard} is an effective guard; use the raw guard it wraps`
+        )
+      if (!Object.hasOwn(this.#rawAdapters, guard))
+        throw new InvalidArgumentsException(`registerRoutes guard ${guard} has no native adapter`)
+    })
   }
 }

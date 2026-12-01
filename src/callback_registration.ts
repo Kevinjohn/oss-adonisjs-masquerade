@@ -1,8 +1,14 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { MasqueradeCallbacks } from './types.ts'
 
-type Factory = () =>
-  MasqueradeCallbacks<unknown, unknown> | Promise<MasqueradeCallbacks<unknown, unknown>>
+type Callbacks = MasqueradeCallbacks<unknown, unknown>
+type Factory = () => Callbacks | Promise<Callbacks>
+
+type Registration =
+  | { kind: 'unregistered' }
+  | { kind: 'registered' | 'failed'; factory: Factory }
+  | { kind: 'resolving'; pending: Promise<Callbacks> }
+  | { kind: 'resolved'; result: { kind: 'absent' } | { kind: 'registered'; callbacks: Callbacks } }
 
 /** Package-internal reader; not part of the public registry API. */
 export const resolveCallbacks = Symbol('masquerade.callbacks.resolve')
@@ -31,10 +37,9 @@ export const resolveCallbacks = Symbol('masquerade.callbacks.resolve')
  * ```
  */
 export class MasqueradeCallbackRegistration {
-  #factory?: Factory
-  #resolved?: Promise<MasqueradeCallbacks<unknown, unknown> | undefined>
+  #registration: Registration = { kind: 'unregistered' }
   /**
-   * Store the factory; it runs once, when the package first needs the callbacks.
+   * Store the factory; the package invokes it lazily and memoises a successful resolution.
    *
    * @example
    * ```ts
@@ -49,18 +54,48 @@ export class MasqueradeCallbackRegistration {
   register<User, Request>(
     factory: () => MasqueradeCallbacks<User, Request> | Promise<MasqueradeCallbacks<User, Request>>
   ): void {
-    if (this.#factory)
-      throw new InvalidArgumentsException('Masquerade callbacks are already registered')
-    if (this.#resolved)
+    if (this.#registration.kind === 'resolved' && this.#registration.result.kind === 'absent')
       throw new InvalidArgumentsException(
         'Masquerade callbacks must be registered before masquerade.runtime is first resolved'
       )
-    this.#factory = factory as Factory
+    if (this.#registration.kind !== 'unregistered')
+      throw new InvalidArgumentsException('Masquerade callbacks are already registered')
+    if (typeof factory !== 'function')
+      throw new InvalidArgumentsException('Masquerade callback factory must be a function')
+    this.#registration = { kind: 'registered', factory: factory as Factory }
   }
-  /** Await the factory once and memoise the result; undefined when nothing was registered. */
-  [resolveCallbacks](): Promise<MasqueradeCallbacks<unknown, unknown> | undefined> {
-    const factory = this.#factory
-    this.#resolved ??= (async () => factory?.())()
-    return this.#resolved
+
+  /** Share an in-flight resolution and allow a later call to retry a failed factory. */
+  [resolveCallbacks](): Promise<Callbacks | undefined> {
+    const registration = this.#registration
+    switch (registration.kind) {
+      case 'unregistered':
+        this.#registration = { kind: 'resolved', result: { kind: 'absent' } }
+        return Promise.resolve(undefined)
+      case 'resolved':
+        return Promise.resolve(
+          registration.result.kind === 'registered' ? registration.result.callbacks : undefined
+        )
+      case 'resolving':
+        return registration.pending
+      case 'registered':
+      case 'failed': {
+        const { factory } = registration
+        const pending = Promise.resolve()
+          .then(() => factory())
+          .then(
+            (callbacks) => {
+              this.#registration = { kind: 'resolved', result: { kind: 'registered', callbacks } }
+              return callbacks
+            },
+            (error: unknown) => {
+              this.#registration = { kind: 'failed', factory }
+              throw error
+            }
+          )
+        this.#registration = { kind: 'resolving', pending }
+        return pending
+      }
+    }
   }
 }

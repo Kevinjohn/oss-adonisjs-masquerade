@@ -104,51 +104,59 @@ test('boot rejects an effective guard whose transport differs from its raw adapt
   assert.equal(wiring.effectiveRawGuards.web_effective, 'web')
 })
 
-test('a raw guard whose driver differs from agreeing metadata boots and refuses the effective route', async ({
+test('the effective route rejects an actual driver mismatch with or without raw metadata', async ({
   assert,
 }) => {
-  let authentication = 0
-  const f = configuration(
-    {},
-    {
-      web_effective: guardRegistration.markEffectiveFactory(
-        () => ({ driverName: 'session' }),
-        'web',
-        'session'
-      ),
-      web: () => ({ driverName: 'access_tokens' }),
-    }
-  )
-  f.native.adapters.web = {
-    authority: f.authority,
-    driverName: 'session',
-    authenticateActor: async () => {
-      authentication++
-      return { id: 'a', incarnation: 'a', user: f.fixture.users.get('a')! }
-    },
-  }
-  const wiring = await resolveRuntimeConfiguration(f.app as never)
-  const runtime = await createRuntime(
-    {
-      nodeEnvironment: 'test',
-      container: {
-        make: async (name: unknown) =>
-          name === 'emitter' ? { emit: async () => {} } : { info: () => {}, error: () => {} },
+  for (const driverName of ['session', undefined] as const) {
+    let authentication = 0
+    const f = configuration(
+      {},
+      {
+        web_effective: guardRegistration.markEffectiveFactory(
+          () => ({ driverName: 'session' }),
+          'web',
+          'session'
+        ),
+        web: () => ({ driverName: 'access_tokens' }),
+      }
+    )
+    f.native.adapters.web = {
+      authority: f.authority,
+      ...(driverName === undefined ? {} : { driverName }),
+      authenticateActor: async () => {
+        authentication++
+        return { id: 'a', incarnation: 'a', user: f.fixture.users.get('a')! }
       },
-    } as never,
-    wiring
-  )
-  const ctx = {
-    route: {
-      middleware: { all: () => [{ name: 'auth', args: [{ guards: ['web_effective'] }] }] },
-    },
-    auth: { use: (name: string) => (f.auth.config.guards[name] as () => unknown)() },
+    }
+    let reads = 0
+    f.fixture.store.read = async () => {
+      reads++
+      return null
+    }
+    const wiring = await resolveRuntimeConfiguration(f.app as never)
+    const runtime = await createRuntime(
+      {
+        nodeEnvironment: 'test',
+        container: {
+          make: async (name: unknown) =>
+            name === 'emitter' ? { emit: async () => {} } : { info: () => {}, error: () => {} },
+        },
+      } as never,
+      wiring
+    )
+    const ctx = {
+      route: {
+        middleware: { all: () => [{ name: 'auth', args: [{ guards: ['web_effective'] }] }] },
+      },
+      auth: { use: (name: string) => (f.auth.config.guards[name] as () => unknown)() },
+    }
+    assert.equal(
+      await errorCode(() => runtime.service.status(ctx as never)),
+      'E_MASQUERADE_UNAVAILABLE'
+    )
+    assert.equal(authentication, 0)
+    assert.equal(reads, 0)
   }
-  assert.equal(
-    await errorCode(() => runtime.service.status(ctx as never)),
-    'E_MASQUERADE_UNAVAILABLE'
-  )
-  assert.equal(authentication, 0)
 })
 
 test('guard factories only run on a live request; cross-wired guards fail before actor authentication and store reads', async ({

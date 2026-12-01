@@ -226,7 +226,7 @@ test.group('control route guard check', (group) => {
   })
   const limiter = async (_ctx: unknown, next: () => Promise<unknown>) => next()
   const otherLimiter = async (_ctx: unknown, next: () => Promise<unknown>) => next()
-  const mount = async (guard: string, unadaptedGuard?: string) => {
+  const setupRoutes = async (unadaptedGuard?: string) => {
     const f = await nativeRuntimeFixture({ unadaptedGuard })
     await f.app.boot()
     const router = await f.app.container.make('router')
@@ -240,29 +240,44 @@ test.group('control route guard check', (group) => {
       }),
     }).auth
     const runtime = await f.app.container.make('masquerade.runtime')
-    runtime.registerRoutes(router, {
-      auth,
-      guard,
-      startLimiter: limiter,
-      stopLimiter: otherLimiter,
-    })
-    return f.app
+    const mount = (guard: string) =>
+      runtime.registerRoutes(router, {
+        auth,
+        guard,
+        startLimiter: limiter,
+        stopLimiter: otherLimiter,
+      })
+    return { app: f.app, router, mount }
   }
 
-  test('the provider refuses control routes on an effective guard at ready', async ({ assert }) => {
-    const app = await mount('web_effective')
+  test('refuses effective and unadapted guards before mounting routes both before and after ready', async ({
+    assert,
+  }) => {
+    const { app, mount, router } = await setupRoutes('legacy')
     try {
-      await assert.rejects(
-        () => app.start(() => {}),
-        'registerRoutes guard web_effective is an effective guard; use the raw guard it wraps'
-      )
+      const verify = () => {
+        assert.throws(
+          () => mount('web_effective'),
+          'registerRoutes guard web_effective is an effective guard; use the raw guard it wraps'
+        )
+        assert.throws(() => mount('legacy'), 'registerRoutes guard legacy has no native adapter')
+        assert.isEmpty(router.toJSON().root ?? [])
+      }
+      verify()
+      await app.start(() => {})
+      assert.isTrue(app.isReady)
+      verify()
+      mount('web')
+      router.commit()
+      assert.lengthOf(router.toJSON().root, 3)
     } finally {
       await app.terminate()
     }
   })
 
   test('the provider accepts control routes on the raw guard', async ({ assert }) => {
-    const app = await mount('web')
+    const { app, mount } = await setupRoutes()
+    mount('web')
     try {
       await app.start(() => {})
       assert.isTrue(app.isReady)
@@ -280,44 +295,13 @@ test.group('control route guard check', (group) => {
   test('an unrelated registered raw guard without an adapter does not block readiness', async ({
     assert,
   }) => {
-    const app = await mount('web', 'legacy')
+    const { app, mount } = await setupRoutes('legacy')
+    mount('web')
     try {
       await app.start(() => {})
       assert.isTrue(app.isReady)
     } finally {
       await app.terminate()
-    }
-  })
-
-  test('the provider rejects control routes on a registered raw guard without an adapter', async ({
-    assert,
-  }) => {
-    const f = await nativeRuntimeFixture({ unadaptedGuard: 'legacy' })
-    try {
-      await f.app.boot()
-      const router = await f.app.container.make('router')
-      const auth = router.named({
-        auth: async () => ({
-          default: class {
-            async handle(_ctx: unknown, next: () => Promise<unknown>) {
-              await next()
-            }
-          },
-        }),
-      }).auth
-      const runtime = await f.app.container.make('masquerade.runtime')
-      runtime.registerRoutes(router, {
-        auth,
-        guard: 'legacy',
-        startLimiter: limiter,
-        stopLimiter: otherLimiter,
-      })
-      await assert.rejects(
-        () => f.app.start(() => {}),
-        'registerRoutes guard legacy has no native adapter'
-      )
-    } finally {
-      await f.app.terminate()
     }
   })
 })

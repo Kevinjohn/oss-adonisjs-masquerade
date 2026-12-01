@@ -1,3 +1,4 @@
+import { resolveCallbacks } from '../src/callback_registration.ts'
 import { NativeAdapter } from '../src/integration/native_adapter.ts'
 import { test } from '@japa/runner'
 import { MasqueradeCallbackRegistration, errors } from '../index.ts'
@@ -52,6 +53,38 @@ test.group('Masquerade callback registry', () => {
     }
   })
 
+  test('rejects a non-function without consuming registration', async ({ assert }) => {
+    const registry = new MasqueradeCallbackRegistration()
+    assert.throws(
+      () => registry.register('Peter Parker' as never),
+      'Masquerade callback factory must be a function'
+    )
+    const callbacks = {}
+    registry.register(() => callbacks)
+    assert.strictEqual(await registry[resolveCallbacks](), callbacks)
+  })
+
+  test('shares one pending failure and retries the registered factory', async ({ assert }) => {
+    const registry = new MasqueradeCallbackRegistration()
+    const callbacks = {}
+    const first = Promise.withResolvers<never>()
+    let calls = 0
+    registry.register(() => (++calls === 1 ? first.promise : callbacks))
+    const pending = registry[resolveCallbacks]()
+    const concurrent = registry[resolveCallbacks]()
+    assert.strictEqual(concurrent, pending)
+    const outcomes = Promise.allSettled([pending, concurrent])
+    first.reject(new Error('Peter Parker callback unavailable'))
+    assert.deepEqual(
+      (await outcomes).map(({ status }) => status),
+      ['rejected', 'rejected']
+    )
+    assert.equal(calls, 1)
+    assert.strictEqual(await registry[resolveCallbacks](), callbacks)
+    assert.strictEqual(await registry[resolveCallbacks](), callbacks)
+    assert.equal(calls, 2)
+  })
+
   test('a second registration throws', async ({ assert }) => {
     const registry = new MasqueradeCallbackRegistration()
     registry.register(() => ({}))
@@ -75,6 +108,38 @@ test.group('Masquerade callback registry', () => {
         () => registry.register(() => ({})),
         'Masquerade callbacks must be registered before masquerade.runtime is first resolved'
       )
+    } finally {
+      await f.app.terminate()
+    }
+  })
+
+  test('retries transient callback failures through the native and runtime bindings', async ({
+    assert,
+  }) => {
+    let calls = 0
+    const f = await nativeRuntimeFixture({
+      callbacks: true,
+      store: hostStore(),
+      register: (registry, native) =>
+        registry.register(() => {
+          if (++calls < 4) throw new Error('Diana Prince callback unavailable')
+          return { native, permissions: permissions() }
+        }),
+    })
+    try {
+      await assert.rejects(() => f.app.boot(), 'Diana Prince callback unavailable')
+      await assert.rejects(
+        () => f.app.container.make(NativeAdapter),
+        'Diana Prince callback unavailable'
+      )
+      await assert.rejects(
+        () => f.app.container.make('masquerade.runtime'),
+        'Diana Prince callback unavailable'
+      )
+      const runtime = await f.app.container.make('masquerade.runtime')
+      assert.strictEqual(await f.app.container.make('masquerade.runtime'), runtime)
+      assert.strictEqual(await f.app.container.make(NativeAdapter), f.native)
+      assert.equal(calls, 4)
     } finally {
       await f.app.terminate()
     }
