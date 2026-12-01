@@ -9,7 +9,8 @@ Install and configure the provider, raw and effective guards, host callbacks, se
 described in [Install and configure](setup.md). Keep login, logout, and support controls on the raw
 actor guard. Keep customer business routes on the effective guard. See the
 [API entry-point map](https://kevinjohn.github.io/oss-adonisjs-masquerade/reference/index#supported-package-imports) for the HTTP entry point,
-`MasqueradeController`, `masqueradeContext`, and the route markers used below.
+`MasqueradeController`, `MasqueradeContextMiddleware` (also available as a default export from
+`/masquerade_context_middleware`), and the route markers used below.
 
 ## Mount the JSON controls
 
@@ -87,18 +88,19 @@ label.
 
 The [same-origin JSON client](./clients/json.md) runs this workflow in the native-session example.
 
-Read `GET /masquerade` before rendering a control. An idle response is:
+Read `GET /masquerade` before rendering a control. With no stored row for this owner, the idle response is:
 
 ```json
 {
   "isMasquerading": false,
-  "contextToken": "0.<owner-specific-nonce>"
+  "contextToken": "0.<owner-digest>"
 }
 ```
 
-Render that context token with the form and Shield's CSRF field. The token is bound to the raw actor
-and changes after committed transitions. It prevents stale/replayed context; it is not an
-authentication credential and does not replace CSRF.
+Render that context token with the form and Shield's CSRF field. The initial idle token uses a
+digest of the authority namespace, actor ID and actor incarnation. Committed transitions change
+the token. Controls reject stale mode context. Keep raw actor authentication and Shield CSRF
+checks in place.
 
 Submit `POST /masquerade/start` with `targetId`, an optional `reason`, optional numeric
 `durationSeconds`, optional `access` (`'view'` or `'edit'`), and the token captured with this form. Send the token as
@@ -201,20 +203,30 @@ router
 Configure also registers the markers as the named middleware `masquerade` in `start/kernel.ts`,
 so a route can use `.use(middleware.masquerade({ marker: 'sensitive' }))` or
 `.use(middleware.masquerade({ marker: 'allowMutation' }))` instead of the functions. Both forms
-behave the same and `masquerade:routes` reports both. Keep the name `masquerade`: under another
-name the context middleware cannot see the marker, so the marker middleware fails the request.
+are recognised by `masquerade:routes`. Register the named middleware as `masquerade` so the
+context middleware can read its marker. The named middleware checks that its specific marker
+is visible on the matched route and fails the request if it is missing.
 
-The handler authorises the effective customer, never the raw actor. The complete controller recipe
-below includes the `Bouncer<User>` helper and a customer-owned reversible preference mutation. The
+The handler authorises the effective customer, never the raw actor. The [complete controller recipe](https://github.com/Kevinjohn/oss-adonisjs-masquerade/blob/main/examples/recipe-host/recipe-assets/demo_controller.ts.txt) includes the `Bouncer<User>` helper and a customer-owned reversible preference mutation. The
 customer's normal business ability still applies; edit access and `allowMutation()` are both
 required for a non-sensitive mutation. The sensitive route is rejected before its handler runs. Do not
 offer a bypass for it during support mode.
 
 ### Guard an irreversible edit
 
-On an edit-mode route, call `runtime.service.assertActiveInTransaction(ctx, trx)` after the route
-and Bouncer checks and immediately before the write. Use the same transaction for the check and
-the business write, on the connection configured for the Lucid control store.
+The transaction-time edit guard is unreleased and requires a [build from the current checkout](setup.md#generate-the-starter-files).
+The `v0.10.0` tarball lacks the guard, locking read and transaction-bound account inspection APIs.
+
+Ordinary edit routes use the request's admitted identity and mode snapshot. To recheck the mode
+at write time, call `runtime.service.assertActiveInTransaction(ctx, trx)` after the route
+and Bouncer checks and immediately before the write. Pass the same `ctx` that was admitted
+in edit mode. Use the same transaction for the check and the business write, on the connection
+configured for the Lucid control store. A [custom store](custom-stores.md#contract) must
+implement the transaction-bound locking read.
+
+The illustrative host helper below assumes the store uses the default connection. For a
+store constructed with `db.connection('support')`, start the transaction with
+`db.connection('support').transaction(...)` and use that transaction for the business write.
 
 ```ts
 import db from '@adonisjs/lucid/services/db'
@@ -231,7 +243,9 @@ async function resolveTicket(ctx: HttpContext, authorisedTicketId: string) {
 
 In the existing `sessionAuthority` or standalone `accessTokensAuthority` options, provide
 `findByIdInTransaction` to load the same user model as the configured provider on that transaction.
-For a Lucid model, add this option after importing your user model and
+For an access-token adapter sharing an authority through `authority`, supply transaction-bound
+inspection on the shared authority. The shared-authority adapter rejects a direct
+`findByIdInTransaction` option. For a Lucid model, add the direct option after importing your user model and
 `TransactionClientContract` from `@adonisjs/lucid/types/database`.
 
 ```ts
@@ -244,12 +258,14 @@ For a custom authority, implement `inspectAccountInTransaction(id, transaction)`
 the guard. The `canMasquerade`, `canEdit` and `canUseRequest` callbacks receive it as
 `input.transaction`. Use the supplied client for reads in these callbacks against the same
 database, including on SQLite pools with one connection. The built-in Account Kit authority
-currently lacks transaction-bound inspection and returns `E_MASQUERADE_UNAVAILABLE` from the guard.
+lacks transaction-bound inspection. After finding a valid matching active row with revision
+capacity, the guard returns `E_MASQUERADE_UNAVAILABLE` when the hook is missing.
 
 A stopped, replaced, expired or no longer eligible mode causes `E_MASQUERADE_CONTEXT_CHANGED`.
-Allow a check failure to leave the transaction callback so Lucid rolls it back. Refresh after a
-context change and ask the operator to submit a fresh action. See the
-[transaction boundary](security.md#transaction-time-edit-checks) for ordering and database scope.
+A request-local policy refusal returns `E_MASQUERADE_NOT_ALLOWED`. Allow a check failure to
+leave the transaction callback so Lucid rolls it back. Refresh after a context change and ask
+the operator to submit a fresh action. See the [transaction boundary](security.md#transaction-time-edit-checks)
+for ordering and database scope.
 
 ## Stop with the refreshed token
 

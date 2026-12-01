@@ -6,9 +6,11 @@ Source-reviewed integration and operator journeys for Masquerade's HTTP controls
 
 Source baseline: `fde68f0c931198bcc4dbff679eefa68a44b52fe5` (0.9.0).
 
-This refresh reconciles package implementation, exported runtime APIs, the new scoped service fake, configure templates and Ace commands. Tests, examples and previously catalogued test-support journeys remain outside scope. The catalogue contains 25 stories: 21 reconciled package stories and four retained outside scope (US-TESTING-01/02, US-AUDIT-03 and US-CONTEXT-03). The four retained stories keep their historical availability labels.
+This refresh reconciles package implementation, exported runtime APIs, the new scoped service fake, configure templates and Ace commands. Tests, examples and previously catalogued test-support journeys remain outside scope. The baseline contained 25 stories: 21 reconciled package stories and four retained outside scope (US-TESTING-01/02, US-AUDIT-03 and US-CONTEXT-03). The four retained stories keep their historical availability labels.
 
 Targeted audit reconciliation at `bc612708` covers the scaffold’s context enforcement in US-SETUP-01 and route verification in US-OPS-02. Both stories retain their operator status.
+
+The targeted update at `3faa87d` reconciles ordinary edit admission and account invalidation in US-ACTOR-03 and US-ACCOUNT-03, and adds US-EDIT-01 for the unreleased transaction-time edit guard. The catalogue now contains 26 stories.
 
 ## Index
 
@@ -18,6 +20,7 @@ Targeted audit reconciliation at `bc612708` covers the scaffold’s context enfo
 | [US-ACTOR-01 — Start a support mode for an eligible target](start-stop-mode/us-actor-01-start-stop-mode.md)                                  | Start a support mode                                  | Signed-in actor                                        | Current  |
 | [US-ACTOR-02 — Read customer routes as the effective account](view-effective-account/us-actor-02-view-effective-account.md)                  | Read customer routes as the effective account         | Authorised support actor                               | Current  |
 | [US-ACTOR-03 — Make an allowed mutation during support](edit-effective-account/us-actor-03-edit-effective-account.md)                        | Make an allowed mutation during support               | Support actor with editable mode and target permission | Current  |
+| [US-EDIT-01 — Guard a support edit in its database transaction](edit-effective-account/us-edit-01-guard-edit-in-transaction.md)              | Guard a support edit in its database transaction      | Application developer with compatible integrations     | Current  |
 | [US-ACTOR-04 — Stop the current support mode](start-stop-mode/us-actor-04-stop-mode.md)                                                      | Stop the current support mode                         | Signed-in actor                                        | Current  |
 | [US-ACTOR-05 — Change the access level of a support mode](start-stop-mode/us-actor-05-change-mode-access.md)                                 | Stop and restart with a selected access level         | Signed-in actor                                        | Current  |
 | [US-ACTOR-06 — Read support mode status and context](start-stop-mode/us-actor-06-read-mode-status.md)                                        | Read support mode status and context                  | Signed-in actor; token ability for bearer access       | Current  |

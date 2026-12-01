@@ -11,10 +11,11 @@ As a support actor, I want to make a customer-owned mutation only when I start a
 
 ## Acceptance criteria
 
-- View is selected explicitly or is the omitted `access` default; an edit request without approval is refused, never silently downgraded. An edit start requires `canEdit({ actor, target, reason, request })` to return exactly `true`; active edit admission rechecks `canEdit({ actor, target })`.
-- For an active mode, `masqueradeContext` rejects sensitive routes for every HTTP method. On other unsafe requests it rejects access other than `edit` or a missing `allowMutation()` marker.
+- View is selected explicitly or is the omitted `access` default; an edit request without approval is refused. An edit start requires `canEdit({ actor, target, request })` to return exactly `true` and also passes `reason` if supplied. Ordinary admission rechecks `canEdit({ actor, target })` for active edit mode.
+- For an active mode, `MasqueradeContextMiddleware` rejects sensitive routes for every HTTP method. On other unsafe requests it rejects access other than `edit` or a missing `allowMutation()` marker.
 - `allowMutation()` only marks a route; it does not grant target-side permission. The handler's ordinary Bouncer or authorisation check must still allow the effective target.
-- Sensitive routes remain blocked even when a route also has `allowMutation()`. `GET`, `HEAD` and `OPTIONS` are safe; all other methods are unsafe. Function markers and inherited group markers are recognised. The named alternative requires registration as `masquerade` and `{ marker: 'sensitive' }` or `{ marker: 'allowMutation' }`; an unrecognised placement fails at request time. Marker middleware itself grants no permission and persists nothing.
+- The middleware and effective guard share a request snapshot. A host that needs to recheck the mode just before a database write can [guard the edit in the write transaction](us-edit-01-guard-edit-in-transaction.md).
+- Sensitive routes remain blocked even when a route also has `allowMutation()`. `GET`, `HEAD` and `OPTIONS` are safe; all other methods are unsafe. Function markers and inherited group markers are recognised. The named alternative requires registration as `masquerade` and `{ marker: 'sensitive' }` or `{ marker: 'allowMutation' }`; the named middleware fails at request time if its specific marker is absent from the matched route metadata. Marker middleware itself grants no permission and persists nothing.
 
 ## User flow
 
@@ -23,22 +24,31 @@ flowchart TD
     A["Actor requests an edit mode"] --> B{"Does host policy allow edit?"}
     B -->|No| C["Requested edit is refused; no downgrade occurs"]
     B -->|Yes| D["Actor submits an unsafe customer action with current context"]
-    D --> E{"Route allows mutation and is not sensitive?"}
-    E -->|No| F["Action is refused"]
+    D --> I{"Fresh admission and the configured context check allow this submission?"}
+    I -->|No| F["Action is refused"]
+    I -->|Yes| E{"Route allows mutation and is not sensitive?"}
+    E -->|No| F
     E -->|Yes| G{"Target's normal permission allows it?"}
     G -->|No| F
-    G -->|Yes| H["Customer-owned mutation completes"]
+    G -->|Yes| J{"Host opted in to rechecking the mode in the write transaction?"}
+    J -->|No| H["Customer-owned mutation completes"]
+    J -->|Yes| K{"Write-time check passes?"}
+    K -->|No| F
+    K -->|Yes| H
 ```
 
 ## Code flow
 
-Scope: route policy middleware; the host handler performs its normal target authorisation and persistence after `next()`.
+Scope: route policy middleware through the handoff to effective authentication and the host handler. [US-EDIT-01](us-edit-01-guard-edit-in-transaction.md#code-flow) covers the optional check inside the host write transaction.
 
 ```mermaid
 flowchart TD
-    A["new MasqueradeContextMiddleware().handle(ctx, next)"] --> A2{"Effective route?"}
-    A2 -->|No| H
-    A2 -->|Yes| B["Mark context enforced; runtime.admit(ctx)"]
+    A["MasqueradeContextMiddleware.handle(ctx, next)"] --> A1{"Route has guards or named Auth?"}
+    A1 -->|No| V["next() to the route's configured middleware"]
+    A1 -->|Yes| A2["Set no-store headers; resolve runtime and call runtime.selectGuard(ctx)"]
+    A2 -->|Selection refuses incompatible or invalid wiring| Z0["Propagate guard-selection refusal before admission"]
+    A2 -->|Non-effective selection| V
+    A2 -->|Effective selection| B["Mark context enforced; runtime.admit(ctx)"]
     B --> C{"Admission succeeds, including canEdit recheck for active edit?"}
     C -->|Native unauthorised| K["next() hands off to named Auth"]
     C -->|Other failure| Z["Propagate admission refusal"]
@@ -48,10 +58,10 @@ flowchart TD
     X -->|Yes| E{"Active mode and routeMarkers(ctx).sensitive?"}
     E -->|Yes, any method| F["Throw E_MASQUERADE_ACTION_BLOCKED"]
     E -->|No| G{"Active mode and unsafe method?"}
-    G -->|No| H["next() to host authorisation and handler"]
+    G -->|No| H["next() to effective authentication and host handler"]
     G -->|Yes| I{"Edit access and allowMutation marker?"}
     I -->|No| F
     I -->|Yes| H
 ```
 
-**Code references:** [allowMutation and routeMarkers](../../src/integration/route_markers.ts), [masqueradeContext](../../src/http/context_middleware.ts), [MasqueradeService[admitOnce]](../../src/service.ts), [security rules](../../docs/guide/security.md#actor-target-and-scope), [shared context flow](../submit-context-token/us-context-01-submit-context-token.md#code-flow).
+**Code references:** [allowMutation and routeMarkers](../../src/integration/route_markers.ts), [MasqueradeContextMiddleware](../../src/http/context_middleware.ts), [route guard selection](../../src/integration/route_guard_selection.ts), [MasqueradeService[admitOnce]](../../src/service.ts#L684), [effective authentication flow](../view-effective-account/us-actor-02-view-effective-account.md#code-flow), [shared context flow](../submit-context-token/us-context-01-submit-context-token.md#code-flow).
