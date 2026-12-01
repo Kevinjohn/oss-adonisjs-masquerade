@@ -51,7 +51,7 @@ The [Vue client guide](../../docs/guide/clients/vue.md) explains each piece.
 Run app checks from this directory with `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test functional`, and `pnpm test:browser`. From the repository root, `pnpm test:inertia-vue -- --no-browser` runs the local package build/pack, installs this fixture dependency, and runs the non-browser checks. The full root command also runs the Chromium suite. Browser coverage exercises Chromium and a 320px viewport; it does not certify screen-reader behaviour, other browser engines, or every assistive-technology combination.
 
 While workspace identity is being revalidated, the previous customer name, email and banner stay
-hidden. A failed or mismatched response keeps those details hidden and leaves explicit Stop/status
-recovery available. After the fixed deadline the workspace says customer pages are blocked and
-keeps Stop available. A stale Stop cannot end a newer selection, and recovery never replays that
-old action with a new context token.
+hidden. A failed or mismatched response keeps those details hidden and leaves Stop available while
+raw status still reports an active mode. After the fixed deadline a fresh workspace shows Start and
+omits Stop. The first Start may report that the context changed while recording expiry. Check
+current status before choosing a new action. A stale Stop cannot end a newer selection.
