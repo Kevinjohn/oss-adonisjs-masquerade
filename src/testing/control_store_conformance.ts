@@ -1,12 +1,142 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { createIdleRowAfterTransition } from '../mode_transition.ts'
 import type {
   ActiveModeRow,
+  CompareAndSetInput,
   ControlStore,
   IdleModeRow,
+  ModeRow,
   OwnerKey,
   TransitionEvent,
 } from '../types.ts'
+
+async function assertLifecycle(store: ControlStore, fixture: ActiveModeRow) {
+  const owner: OwnerKey = {
+    namespace: fixture.namespace,
+    actorId: randomUUID(),
+    actorIncarnation: fixture.actorIncarnation,
+  }
+  // These events precede the other fixtures, so this check can prune only its own events.
+  const at = '2025-01-01T00:00:00.000Z'
+  function start(revision: number, nonce: string): CompareAndSetInput & { next: ActiveModeRow } {
+    const next: ActiveModeRow = {
+      ...fixture,
+      ...owner,
+      revision,
+      revisionNonce: nonce.repeat(32),
+      modeId: randomUUID(),
+      lastTransitionId: randomUUID(),
+      updatedAt: at,
+      startedAt: at,
+      expiresAt: '2025-01-01T00:15:00.000Z',
+    }
+    const event: TransitionEvent = {
+      ...owner,
+      id: next.lastTransitionId,
+      at,
+      kind: 'started',
+      outcomeCode: 'started',
+      revision,
+      modeId: next.modeId,
+      targetId: next.targetId,
+      targetIncarnation: next.targetIncarnation,
+      access: next.access,
+      reason: next.reason ?? undefined,
+    }
+    return { owner, expected: revision === 1 ? null : revision - 1, next, event }
+  }
+
+  async function reject(input: CompareAndSetInput, current: ModeRow | null, message: string) {
+    await assert.rejects(() => store.compareAndSet(input), message)
+    assert.deepEqual(await store.read(owner), current)
+  }
+
+  const initial = start(1, 'a')
+  const event: TransitionEvent = {
+    ...initial.event,
+    id: randomUUID(),
+    revision: 2,
+    kind: 'stopped',
+    outcomeCode: 'stopped',
+    reason: undefined,
+  }
+  const end = {
+    owner,
+    expected: 1,
+    next: createIdleRowAfterTransition(initial.next, event),
+    event,
+  }
+  await reject(
+    {
+      ...end,
+      expected: null,
+      next: { ...end.next, revision: 1 },
+      event: { ...end.event, revision: 1 },
+    },
+    null,
+    'CAS rejects an absent-to-idle transition'
+  )
+  assert.deepEqual(await store.compareAndSet(initial), {
+    status: 'applied',
+    transitionId: initial.event.id,
+  })
+  await reject(start(2, 'b'), initial.next, 'CAS rejects an active-to-active transition')
+  assert.deepEqual(await store.compareAndSet(end), {
+    status: 'applied',
+    transitionId: end.event.id,
+  })
+  const restart = start(3, 'b')
+  const idleUpdateId = randomUUID()
+  await reject(
+    {
+      ...end,
+      expected: 2,
+      next: {
+        ...end.next,
+        revision: 3,
+        revisionNonce: 'c'.repeat(32),
+        lastTransitionId: idleUpdateId,
+      },
+      event: { ...end.event, revision: 3, id: idleUpdateId },
+    },
+    end.next,
+    'CAS rejects an idle-to-idle transition'
+  )
+
+  const earlier = '2024-12-31T23:59:59.999Z'
+  await reject(
+    {
+      ...restart,
+      next: { ...restart.next, updatedAt: earlier },
+      event: { ...restart.event, at: earlier },
+    },
+    end.next,
+    'CAS rejects a backward update time'
+  )
+  await reject(
+    {
+      ...restart,
+      next: { ...restart.next, revisionNonce: end.next.revisionNonce },
+    },
+    end.next,
+    'CAS rejects a reused revision nonce'
+  )
+  const reuse = {
+    ...restart,
+    next: { ...restart.next, modeId: initial.next.modeId },
+    event: { ...restart.event, modeId: initial.next.modeId },
+  }
+  await reject(reuse, end.next, 'CAS rejects a reused mode ID while audit records remain')
+  assert.equal(await store.pruneEvents({ before: '2025-01-02T00:00:00.000Z', limit: 2 }), 2)
+  await reject(reuse, end.next, 'CAS rejects a reused mode ID after pruning audit records')
+  // An unchanged millisecond is valid when the start rotates the nonce and the mode ID.
+  assert.deepEqual(await store.compareAndSet(restart), {
+    status: 'applied',
+    transitionId: restart.event.id,
+  })
+  assert.deepEqual(await store.read(owner), restart.next)
+}
 
 /** Exercises the portable control store contract. */
 class ControlStoreConformance {
@@ -349,6 +479,7 @@ class ControlStoreConformance {
     })
     assert.deepEqual(unreasonedResult, { status: 'applied', transitionId: unreasonedId })
     assert.deepEqual(await store.read(unreasonedOwner), unreasoned)
+    await assertLifecycle(store, unreasoned)
   }
 }
 

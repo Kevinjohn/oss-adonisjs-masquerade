@@ -124,6 +124,51 @@ class ReachableTransitionsOnly extends DelegatingStore {
   }
 }
 
+class AcceptsAbsentStop extends DelegatingStore {
+  override async compareAndSet(input: CompareAndSetInput) {
+    if (input.expected === null && input.next.state === 'idle')
+      return { status: 'applied' as const, transitionId: input.event.id }
+    return super.compareAndSet(input)
+  }
+}
+
+class ForgetsModeIdAfterPruning extends DelegatingStore {
+  #ended = new Map<string, { eventId: string; modeId?: string }>()
+
+  override async compareAndSet(input: CompareAndSetInput) {
+    const ownerKey = key(input.owner)
+    const previous = this.#ended.get(ownerKey)
+    if (
+      input.event.kind === 'started' &&
+      previous &&
+      previous.modeId === input.event.modeId &&
+      !this.inner.events.some((event) => event.id === previous.eventId)
+    ) {
+      return { status: 'applied' as const, transitionId: input.event.id }
+    }
+    const result = await super.compareAndSet(input)
+    if (result.status === 'applied' && input.next.state === 'idle')
+      this.#ended.set(ownerKey, { eventId: input.event.id, modeId: input.event.modeId })
+    return result
+  }
+}
+
+for (const [name, Store, reason] of [
+  [
+    'accepts an absent-to-idle transition',
+    AcceptsAbsentStop,
+    /CAS rejects an absent-to-idle transition/,
+  ],
+  [
+    'forgets the prior mode ID after pruning',
+    ForgetsModeIdAfterPruning,
+    /CAS rejects a reused mode ID after pruning audit records/,
+  ],
+] as const)
+  test(`conformance detects a store that ${name}`, async ({ assert }) => {
+    await assert.rejects(() => controlStoreConformance.assert(async () => new Store()), reason)
+  })
+
 class IgnoresStoppedTargetProjection extends DelegatingStore {
   override async compareAndSet(input: CompareAndSetInput) {
     const current = await this.read(input.owner)
