@@ -1,4 +1,5 @@
 import type Configure from '@adonisjs/core/commands/configure'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { access, lstat, readFile, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -363,7 +364,7 @@ async function loadDatabaseConfig(command: Configure): Promise<DatabaseConfig | 
     reportDiagnostics: true,
   }).diagnostics
   if (diagnostics?.some((item) => item.category === ts.DiagnosticCategory.Error))
-    throw new Error('Could not parse config/database.ts')
+    throw new InvalidArgumentsException('Could not parse config/database.ts')
   const file = ts.createSourceFile('database.ts', source, ts.ScriptTarget.Latest, true)
   const fields = extractDatabaseConfigFields(ts, file)
   if (!fields) return undefined
