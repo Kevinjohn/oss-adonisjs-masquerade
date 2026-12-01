@@ -69,7 +69,9 @@ Configure one of these retention modes:
 One retention setting applies to all validated namespaces visible through the supplied store. The
 prune command is global to that store; it does not restrict cleanup to the authority namespace in
 the current Masquerade configuration. Give identity domains that need different event-retention
-policies separately scoped stores.
+policies separately scoped stores. The Lucid expiry scan skips malformed stored rows and logs
+a diagnostic so they cannot block healthy rows. If a custom store returns a malformed candidate
+or row, prune processes the remaining batch and reports incomplete progress.
 
 Idle owner rows are retained, including rows for owners with no active mode. They preserve the
 revision and nonce needed to keep earlier context tokens stale; pruning never deletes them.
@@ -114,15 +116,15 @@ node ace masquerade:stop --all
   authority (`incarnation: 'id'` uses the ID). For a deleted or reused account, pass
   `--incarnation` with the value `masquerade:status` prints.
 - `--all` asks for confirmation; pass `--force` in scripts. It processes active modes in batches
-  until it reads an empty batch or a batch makes no progress. If contention prevents progress,
+  until it reads an empty batch, a batch makes no progress, or it processes 100 batches. If the scan remains incomplete,
   the command reports the stopped count and asks you to run it again; it does not claim that all
   modes were stopped. If the store fails during the scan, the command exits unsuccessfully and
   reports the failure phase and the number of confirmed stops. A transition that may have
-  committed is reported separately and excluded from that count.
+  committed is reported separately for both single-actor and bulk stops and excluded from that count.
 - Each stop re-reads the row and uses a conditional transition, and writes one `invalidated`
   event with the outcome code `operator_stopped`. If the operator stops the mode at the same time,
   one transition wins and one event is written. A mode already past its deadline is recorded as
-  `expired`, as prune records it, and is not counted as stopped. Policy is not called. With
+  `expired`, as prune records it, and is counted separately from stopped modes. Policy is not called. With
   `--actor` and no `--incarnation`, the authority loads the operator's account to find the
   incarnation, which runs the host's `securityStamp` and `isActive` callbacks; a callback that
   throws fails the command, and an account the authority does not return is reported as unknown.

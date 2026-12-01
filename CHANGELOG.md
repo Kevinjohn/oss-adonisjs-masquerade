@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Apply test fakes to runtime admission, actor and active-mode checks in test environments.
+  The API client helper refuses a pre-existing mode and reports lost credentials during cleanup.
+- Bound operator stop-all scans, report expired clears separately and warn when a single stop's
+  commit is uncertain. Prune continues past malformed expiry rows.
+- Retire the Lucid adapter on release failures without shutting down the host pool or changing
+  confirmed commit results. Memory-store batches validate input and prune audit events in the
+  same order as Lucid.
+
 - Preserve request admission failures in transactional edit checks and report invalid Lucid
   transaction arguments separately from unavailable storage.
 - Coalesce concurrent effective guard authentication and require context middleware on unsafe

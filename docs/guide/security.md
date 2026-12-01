@@ -316,8 +316,8 @@ reuse the retired connection. The adapter rejects externally managed pools becau
 safely retire them. Treat this rare path as an application database outage and use the host's
 normal recovery and alerting procedures.
 
-If releasing a connection throws after a Lucid transition, the store keeps the transaction result,
-reports the release fault through the Knex error logger when available, and starts shutting down the
-shared write pool. Correct the host pool hook and reconnect or restart the application, then create
-a fresh adapter. A hook that keeps the checkout from returning to the pool can prevent a graceful
-drain.
+If a post-transaction connection release throws, Masquerade keeps the known transaction result
+and retires the affected adapter while leaving the host's pool running. Enable
+`NODE_DEBUG=adonisjs:masquerade` to see the diagnostic. Correct the host pool hook and create a
+fresh adapter once the pool is healthy. A hook that prevents the checkout from returning can
+leave that connection occupied.

@@ -3,6 +3,7 @@ import {
   E_MASQUERADE_STOP_PROGRESS,
   E_MASQUERADE_UNAVAILABLE,
   E_MASQUERADE_UNKNOWN_ACTOR_ACCOUNT,
+  E_MASQUERADE_UNKNOWN_COMMIT,
 } from './errors.ts'
 import { randomUUID } from 'node:crypto'
 import { isBoundedString } from './bounded_string.ts'
@@ -24,6 +25,7 @@ import type {
 export const OPERATOR_STOP_OUTCOME = 'operator_stopped'
 export const DEFAULT_STOP_BATCH_SIZE = 100
 const CONFLICT_RETRIES = 3
+export const MAX_STOP_BATCHES = 100
 
 export interface StopModesDependencies extends ObserverDependencies {
   environment: string
@@ -33,11 +35,9 @@ export interface StopModesDependencies extends ObserverDependencies {
 export type StopModesSelection =
   { actorId: string; actorIncarnation?: string } | { all: true; batchSize?: number }
 
-export interface StopModesResult {
-  stopped: number
-  /** Whether an `all` scan reached an empty batch. Omitted for a single-actor stop. */
-  drained?: boolean
-}
+type StopCounts = { stopped: number; expired: number }
+export type StopModesResult = StopCounts &
+  ({ drained?: never } | { drained: true } | { drained: false; reason: 'stalled' | 'batch_limit' })
 
 export type StopPhase = 'active_batch' | 'candidate' | 'read' | 'stop_commit'
 
@@ -152,14 +152,17 @@ export async function stopActiveModes<User, Request>(
     }
     for (let attempt = 0; attempt < CONFLICT_RETRIES; attempt++) {
       const current = await read(store, owner)
-      if (current?.state !== 'active') return { stopped: 0 }
-      const outcome = await invalidate(
-        store,
-        dependencies,
-        current,
-        readCurrentTimestamp(dependencies)
-      )
-      if (outcome !== 'conflict') return { stopped: outcome === 'applied' ? 1 : 0 }
+      if (current?.state !== 'active') return { stopped: 0, expired: 0 }
+      let outcome
+      try {
+        outcome = await invalidate(store, dependencies, current, readCurrentTimestamp(dependencies))
+      } catch (error) {
+        if (error instanceof E_MASQUERADE_UNKNOWN_COMMIT)
+          throw new E_MASQUERADE_STOP_PROGRESS('stop_commit', 0, error)
+        throw error
+      }
+      if (outcome !== 'conflict')
+        return { stopped: Number(outcome === 'applied'), expired: Number(outcome === 'expired') }
     }
     throw new E_MASQUERADE_UNAVAILABLE()
   }
@@ -167,42 +170,59 @@ export async function stopActiveModes<User, Request>(
   const batchSize = selection.batchSize ?? DEFAULT_STOP_BATCH_SIZE
   if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 1000)
     throw new E_MASQUERADE_UNAVAILABLE()
-  let stoppedCount = 0
-  for (;;) {
+  let stopped = 0
+  let expired = 0
+  for (let batch = 0; batch < MAX_STOP_BATCHES; batch++) {
     let candidates: ModeRow[]
     try {
       candidates = await store.activeBatch({ limit: batchSize })
       if (!Array.isArray(candidates) || candidates.length > batchSize)
         throw new E_MASQUERADE_UNAVAILABLE()
     } catch (error) {
-      throw new E_MASQUERADE_STOP_PROGRESS('active_batch', stoppedCount, error)
+      throw new E_MASQUERADE_STOP_PROGRESS('active_batch', stopped, error)
     }
-    if (candidates.length === 0) return { stopped: stoppedCount, drained: true }
+    if (candidates.length === 0) return { stopped, expired, drained: true }
     let progressed = false
     for (const candidate of candidates) {
       let row: ActiveModeRow
       try {
         row = requireActiveCandidate(candidate)
       } catch (error) {
-        throw new E_MASQUERADE_STOP_PROGRESS('candidate', stoppedCount, error)
+        throw new E_MASQUERADE_STOP_PROGRESS('candidate', stopped, error)
       }
       let current: ModeRow | null
       try {
         current = requireValidModeRow(await store.read(row), row)
       } catch (error) {
-        throw new E_MASQUERADE_STOP_PROGRESS('read', stoppedCount, error)
+        throw new E_MASQUERADE_STOP_PROGRESS('read', stopped, error)
       }
-      if (current?.state !== 'active' || current.revision !== row.revision) continue
+      if (current?.state !== 'active' || current.revision !== row.revision) {
+        progressed ||= candidateMoved(row, current)
+        continue
+      }
       let outcome
       try {
         outcome = await invalidate(store, dependencies, current, readCurrentTimestamp(dependencies))
       } catch (error) {
-        throw new E_MASQUERADE_STOP_PROGRESS('stop_commit', stoppedCount, error)
+        throw new E_MASQUERADE_STOP_PROGRESS('stop_commit', stopped, error)
       }
-      if (outcome === 'applied') stoppedCount++
-      if (outcome !== 'conflict') progressed = true
+      if (outcome === 'applied') stopped++
+      if (outcome === 'expired') expired++
+      if (outcome !== 'conflict') {
+        progressed = true
+      } else if (!progressed) {
+        try {
+          progressed = candidateMoved(row, await read(store, row))
+        } catch (error) {
+          throw new E_MASQUERADE_STOP_PROGRESS('read', stopped, error)
+        }
+      }
     }
-    // An empty batch is done; a batch that only conflicted is left for the next run.
-    if (!progressed) return { stopped: stoppedCount, drained: false }
+    if (!progressed) return { stopped, expired, drained: false, reason: 'stalled' }
   }
+  return { stopped, expired, drained: false, reason: 'batch_limit' }
+}
+
+function candidateMoved(snapshot: ActiveModeRow, current: ModeRow | null): boolean {
+  return current?.state !== 'active' || current.revision > snapshot.revision
 }

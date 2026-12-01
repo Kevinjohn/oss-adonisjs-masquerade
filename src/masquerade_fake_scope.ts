@@ -13,16 +13,16 @@ export interface MasqueradeFake extends Disposable {
  * @internal
  */
 export class MasqueradeFakeScope implements MasqueradeFake {
-  #release?: () => void
+  #state: { kind: 'active'; release: () => void } | { kind: 'restored' }
 
   constructor(release: () => void) {
-    this.#release = release
+    this.#state = { kind: 'active', release }
   }
 
   restore(): void {
-    const release = this.#release
-    if (!release) return
-    this.#release = undefined
+    if (this.#state.kind === 'restored') return
+    const { release } = this.#state
+    this.#state = { kind: 'restored' }
     release()
   }
 

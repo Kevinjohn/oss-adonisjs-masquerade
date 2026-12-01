@@ -8,7 +8,7 @@ import { validateConfig } from './define_config.ts'
 import { openControlStore } from './control_store.ts'
 import { requireActiveCandidate } from './active_modes.ts'
 import { commitTransition, createIdleRowAfterTransition } from './mode_transition.ts'
-import { requireValidModeRow } from './row_validation.ts'
+import { InvalidModeRowError, requireValidModeRow } from './row_validation.ts'
 import type { ObserverDependencies } from './observers.ts'
 import type { MasqueradeConfig, ModeRow, RequestControlStore, TransitionEvent } from './types.ts'
 
@@ -97,12 +97,14 @@ export async function pruneMasquerade<User, Request>(
     return throwPruneFailure('expired_batch')
   }
 
+  let malformed: PrunePhase | undefined
   for (const candidate of candidates) {
     let candidateRow
     try {
       candidateRow = requireActiveCandidate(candidate)
     } catch {
-      return throwPruneFailure('candidate')
+      malformed ??= 'candidate'
+      continue
     }
     const owner = {
       namespace: candidateRow.namespace,
@@ -112,8 +114,10 @@ export async function pruneMasquerade<User, Request>(
     let current: ModeRow | null
     try {
       current = requireValidModeRow(await store.read(owner), owner)
-    } catch {
-      return throwPruneFailure('read')
+    } catch (error) {
+      if (!(error instanceof InvalidModeRowError)) return throwPruneFailure('read')
+      malformed ??= 'read'
+      continue
     }
     if (
       current?.state !== 'active' ||
@@ -122,6 +126,11 @@ export async function pruneMasquerade<User, Request>(
       current.expiresAt > now
     )
       continue
+
+    if (current.revision === Number.MAX_SAFE_INTEGER || current.updatedAt > now) {
+      malformed ??= 'expiry_commit'
+      continue
+    }
 
     const id = randomUUID()
     const event: TransitionEvent = {
@@ -156,5 +165,6 @@ export async function pruneMasquerade<User, Request>(
     expired++
   }
 
+  if (malformed) return throwPruneFailure(malformed)
   return { expired, eventsDeleted }
 }

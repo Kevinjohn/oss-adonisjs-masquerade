@@ -7,12 +7,12 @@ import type { MasqueradeFake } from '../masquerade_fake_scope.ts'
 /**
  * Install scoped method overrides on the application's masquerade service for a test.
  *
- * Overrides apply across the booted `services/main` export, container resolutions, controllers and
+ * Available only in the test environment. Overrides apply across the booted `services/main` export, container resolutions, controllers and
  * middleware without mutating methods on the service instance. Restore the real service by calling
  * `fake.restore()` or binding the returned handle with `using`.
  *
- * @throws {RuntimeException} When `MasqueradeProvider` is not registered on `app` or another fake
- *   is already active for the same application.
+ * @throws {RuntimeException} Outside the test environment, without `MasqueradeProvider`, or
+ *   when a fake is already active for the same application.
  *
  * @example
  * ```ts

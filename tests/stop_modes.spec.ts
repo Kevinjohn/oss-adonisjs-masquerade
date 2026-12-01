@@ -1,7 +1,7 @@
 import { validateConfig } from '../src/define_config.ts'
 import { test } from '@japa/runner'
 import { createMasqueradeService } from '../index.ts'
-import { OPERATOR_STOP_OUTCOME, stopActiveModes } from '../src/stop_modes.ts'
+import { MAX_STOP_BATCHES, OPERATOR_STOP_OUTCOME, stopActiveModes } from '../src/stop_modes.ts'
 import { errorCode, fixture } from './helpers/core.ts'
 import { sqlFixture } from './helpers/sql_store.ts'
 
@@ -26,6 +26,7 @@ test.group('operator mode stop', () => {
     }
     assert.deepEqual(await stopActiveModes(f.config, f.dependencies, { actorId: 'a' }), {
       stopped: 1,
+      expired: 0,
     })
     const row = await f.store.read(f.owner)
     assert.equal(row?.state, 'idle')
@@ -51,11 +52,12 @@ test.group('operator mode stop', () => {
     await f.create()
     assert.deepEqual(await stopActiveModes(f.config, f.dependencies, { actorId: 'b' }), {
       stopped: 0,
+      expired: 0,
     })
     assert.lengthOf(f.store.events, 0)
   })
 
-  test('records a mode past its deadline as expired and does not count it', async ({ assert }) => {
+  test('counts expired clears separately from operator stops', async ({ assert }) => {
     const f = fixture()
     const service = await f.create()
     await f.start(service)
@@ -63,9 +65,11 @@ test.group('operator mode stop', () => {
     f.state.now += 24 * 60 * 60 * 1000
     assert.deepEqual(await stopActiveModes(f.config, f.dependencies, { actorId: 'a' }), {
       stopped: 0,
+      expired: 1,
     })
     assert.deepEqual(await stopActiveModes(f.config, f.dependencies, { all: true }), {
       stopped: 0,
+      expired: 1,
       drained: true,
     })
     const ended = f.store.events.slice(-2)
@@ -82,7 +86,9 @@ test.group('operator mode stop', () => {
     f.store.activeBatch = async () => [{ ...row, revision: row.revision + 1 }]
     assert.deepEqual(await stopActiveModes(f.config, f.dependencies, { all: true }), {
       stopped: 0,
+      expired: 0,
       drained: false,
+      reason: 'stalled',
     })
     assert.equal((await f.store.read(f.owner))!.state, 'active')
   })
@@ -107,6 +113,7 @@ test.group('operator mode stop', () => {
     f.state.now = Date.parse(active.expiresAt)
     assert.deepEqual(await stopActiveModes(f.config, f.dependencies, { actorId: 'a' }), {
       stopped: 0,
+      expired: 1,
     })
     assert.include(f.store.events.at(-1), { kind: 'expired', outcomeCode: 'expired' })
   })
@@ -156,11 +163,11 @@ test.group('operator mode stop', () => {
     )
     assert.deepEqual(
       await stopActiveModes(f.config, f.dependencies, { actorId: 'a', actorIncarnation: 'other' }),
-      { stopped: 0 }
+      { stopped: 0, expired: 0 }
     )
     assert.deepEqual(
       await stopActiveModes(f.config, f.dependencies, { actorId: 'a', actorIncarnation: 'a' }),
-      { stopped: 1 }
+      { stopped: 1, expired: 0 }
     )
     const ids = fixture()
     const idConfig = {
@@ -172,6 +179,7 @@ test.group('operator mode stop', () => {
     const inspected = ids.state.inspectCount
     assert.deepEqual(await stopActiveModes(idConfig, ids.dependencies, { actorId: 'a' }), {
       stopped: 1,
+      expired: 0,
     })
     assert.equal(ids.state.inspectCount, inspected)
   })
@@ -193,6 +201,7 @@ test.group('operator mode stop', () => {
     }
     assert.deepEqual(await stopActiveModes(f.config, f.dependencies, { actorId: 'a' }), {
       stopped: 1,
+      expired: 0,
     })
     const row = await f.store.read(f.owner)
     assert.equal(row?.state, 'idle')
@@ -208,11 +217,13 @@ test.group('operator mode stop', () => {
     await f.start(service, { actorId: 'c' })
     assert.deepEqual(await stopActiveModes(f.config, f.dependencies, { all: true, batchSize: 1 }), {
       stopped: 2,
+      expired: 0,
       drained: true,
     })
     assert.deepEqual(await f.store.activeBatch({ limit: 10 }), [])
     assert.deepEqual(await stopActiveModes(f.config, f.dependencies, { all: true }), {
       stopped: 0,
+      expired: 0,
       drained: true,
     })
     for (const batchSize of [0, 1001])
@@ -229,8 +240,61 @@ test.group('operator mode stop', () => {
     f.store.compareAndSet = async () => ({ status: 'conflict' })
     assert.deepEqual(await stopActiveModes(f.config, f.dependencies, { all: true }), {
       stopped: 0,
+      expired: 0,
       drained: false,
+      reason: 'stalled',
     })
+  })
+
+  for (const stage of ['candidate read', 'compare-and-set'] as const) {
+    test(`--all confirms drain when another request clears the only mode during ${stage}`, async ({
+      assert,
+    }) => {
+      const f = fixture()
+      const service = await f.create()
+      const active = await f.start(service)
+      const stopFromRequest = () => service.stop({}, { expectedContext: active.contextToken })
+      if (stage === 'candidate read') {
+        const batch = f.store.activeBatch.bind(f.store)
+        f.store.activeBatch = async (input) => {
+          const candidates = await batch(input)
+          if (candidates.length) await stopFromRequest()
+          return candidates
+        }
+      } else {
+        const compareAndSet = f.store.compareAndSet.bind(f.store)
+        f.store.compareAndSet = async (input) => {
+          if (input.event.outcomeCode === OPERATOR_STOP_OUTCOME) await stopFromRequest()
+          return compareAndSet(input)
+        }
+      }
+      const result = await stopActiveModes(f.config, f.dependencies, { all: true })
+      assert.isTrue(result.drained)
+      assert.equal(result.stopped, 0)
+      assert.deepEqual(
+        f.store.events.map((event) => event.kind),
+        ['started', 'stopped']
+      )
+    })
+  }
+
+  test('--all reports its batch cap under continuous replacement', async ({ assert }) => {
+    const f = fixture()
+    const service = await f.create()
+    let active = await f.start(service)
+    const batch = f.store.activeBatch.bind(f.store)
+    let scans = 0
+    f.store.activeBatch = async (input) => {
+      scans++
+      const candidates = await batch(input)
+      const idle = await service.stop({}, { expectedContext: active.contextToken })
+      active = await service.start({}, { targetId: 'b', expectedContext: idle.contextToken })
+      return candidates
+    }
+    const result = await stopActiveModes(f.config, f.dependencies, { all: true, batchSize: 1 })
+    assert.deepEqual(result, { stopped: 0, expired: 0, drained: false, reason: 'batch_limit' })
+    assert.equal(scans, MAX_STOP_BATCHES)
+    assert.lengthOf(await batch({ limit: 1 }), 1)
   })
 
   test('concurrent stops on two SQL connections yield one winner and one event', async ({

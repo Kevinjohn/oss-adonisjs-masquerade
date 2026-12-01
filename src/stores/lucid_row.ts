@@ -1,6 +1,5 @@
-import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
 import { isBoundedString } from '../bounded_string.ts'
-import { requireValidModeRow } from '../row_validation.ts'
+import { InvalidModeRowError, requireValidModeRow } from '../row_validation.ts'
 import type { AuditEvent, ModeRow, OwnerKey } from '../types.ts'
 
 export const ownerColumns = ['authority_namespace', 'actor_id', 'actor_incarnation']
@@ -49,7 +48,7 @@ export function buildAuditRecord(event: AuditEvent) {
 export function requireRevision(value: unknown): number {
   if (typeof value === 'string' && /^[1-9][0-9]*$/.test(value)) value = Number(value)
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new InvalidModeRowError()
   return value
 }
 export function decodeRow(raw: Record<string, unknown>, owner?: OwnerKey): ModeRow {
@@ -60,10 +59,11 @@ export function decodeRow(raw: Record<string, unknown>, owner?: OwnerKey): ModeR
   }
   if (
     !isBoundedString(key.namespace, 128) ||
+    !/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(key.namespace) ||
     !isBoundedString(key.actorId, 255) ||
     !isBoundedString(key.actorIncarnation, 128)
   )
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new InvalidModeRowError()
   const row = {
     ...key,
     revision: requireRevision(raw.revision),

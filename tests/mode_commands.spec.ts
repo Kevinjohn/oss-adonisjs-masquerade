@@ -323,6 +323,33 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     )
   })
 
+  test('stop --actor warns when its one transition may have committed', async ({ assert }) => {
+    const f = fixture()
+    f.state.now = Date.now()
+    const service = await f.create()
+    await f.start(service)
+    const compareAndSet = f.store.compareAndSet.bind(f.store)
+    f.store.compareAndSet = async (input) => {
+      await compareAndSet(input)
+      return { status: 'indeterminate', transitionId: input.event.id }
+    }
+    const output: string[] = []
+    const result = await ace(
+      f.config,
+      ['masquerade:stop', '--actor=a'],
+      undefined,
+      undefined,
+      output
+    )
+    assert.equal(result, 1)
+    assert.include(
+      output.join('\n'),
+      'Stop failed during stop_commit: confirmed stopped 0 mode(s). The failed transition may also have committed.'
+    )
+    assert.deepEqual(await f.store.activeBatch({ limit: 1 }), [])
+    assert.lengthOf(f.store.events, 2)
+  })
+
   test('stop --all --force ends every mode; bad flag combinations stop nothing', async ({
     assert,
   }) => {

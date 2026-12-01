@@ -3,6 +3,9 @@ import { isBoundedString } from './bounded_string.ts'
 import { normalizeReason } from './reason.ts'
 import type { ModeRow, OwnerKey } from './types.ts'
 
+/** Identifies corrupt persisted data independently of a failed store operation. */
+export class InvalidModeRowError extends E_MASQUERADE_UNAVAILABLE {}
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const hash = /^[0-9a-f]{64}$/
 export function isValidInstant(value: unknown): value is string {
@@ -28,9 +31,9 @@ export function requireValidModeRow(row: ModeRow | null, owner: OwnerKey): ModeR
     !uuid.test(row.lastTransitionId) ||
     !isValidInstant(row.updatedAt)
   )
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new InvalidModeRowError()
   if (row.state === 'idle') {
-    if (row.modeId !== null || row.access !== null) throw new E_MASQUERADE_UNAVAILABLE()
+    if (row.modeId !== null || row.access !== null) throw new InvalidModeRowError()
     for (const value of [
       row.targetId,
       row.targetIncarnation,
@@ -40,7 +43,7 @@ export function requireValidModeRow(row: ModeRow | null, owner: OwnerKey): ModeR
       row.startedAt,
       row.expiresAt,
     ])
-      if (value !== null) throw new E_MASQUERADE_UNAVAILABLE()
+      if (value !== null) throw new InvalidModeRowError()
   } else if (row.state === 'active') {
     if (
       typeof row.modeId !== 'string' ||
@@ -57,13 +60,13 @@ export function requireValidModeRow(row: ModeRow | null, owner: OwnerKey): ModeR
       row.expiresAt <= row.startedAt ||
       Date.parse(row.expiresAt) - Date.parse(row.startedAt) > 3600000
     )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new InvalidModeRowError()
     try {
       if (row.reason !== null && normalizeReason(row.reason) !== row.reason)
-        throw new E_MASQUERADE_UNAVAILABLE()
+        throw new InvalidModeRowError()
     } catch {
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new InvalidModeRowError()
     }
-  } else throw new E_MASQUERADE_UNAVAILABLE()
+  } else throw new InvalidModeRowError()
   return row
 }

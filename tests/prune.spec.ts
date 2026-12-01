@@ -3,6 +3,7 @@ import { pruneMasquerade } from '../src/prune.ts'
 import { createMasqueradeService } from '../src/service.ts'
 import { errors } from '../index.ts'
 import { fixture, errorCode } from './helpers/core.ts'
+import { sqlFixture, transition } from './helpers/sql_store.ts'
 
 test("prune expiry event carries the row's access", async ({ assert }) => {
   const f = fixture()
@@ -382,6 +383,68 @@ test.group('pruneMasquerade', () => {
         transitionId: f.store.events[1].id,
       },
     ])
+  })
+
+  for (const corruption of ['candidate', 'read'] as const) {
+    test(`an invalid ${corruption} row does not block the rest of the expiry batch`, async ({
+      assert,
+    }) => {
+      const f = fixture()
+      const service = await f.create()
+      await f.start(service)
+      await f.start(service, { actorId: 'c' })
+      f.state.now += 901_000
+      const candidates = await f.store.expiredBatch({
+        now: new Date(f.state.now).toISOString(),
+        limit: 2,
+      })
+      const corrupt = { ...candidates[0], revisionNonce: 'broken' }
+      const read = f.store.read.bind(f.store)
+      if (corruption === 'candidate') f.store.expiredBatch = async () => [corrupt, candidates[1]]
+      else
+        f.store.read = async (owner) => (owner.actorId === corrupt.actorId ? corrupt : read(owner))
+      const failure = await pruneMasquerade(f.config, f.dependencies).catch(
+        (cause: unknown) => cause
+      )
+      assert.instanceOf(failure, errors.E_MASQUERADE_PRUNE_PROGRESS)
+      const progress = failure as InstanceType<typeof errors.E_MASQUERADE_PRUNE_PROGRESS>
+      assert.equal(progress.phase, corruption)
+      assert.deepEqual(progress.completed, { expired: 1, eventsDeleted: 0 })
+      const persisted = await read(candidates[1])
+      assert.equal(persisted?.state, 'idle')
+    })
+  }
+
+  test('Lucid expiry with a one-row batch reaches the healthy row after a corrupt first row', async ({
+    assert,
+  }) => {
+    const sql = await sqlFixture()
+    try {
+      const f = fixture()
+      const older = transition(1, 'bruce-wayne')
+      const newer = transition(1, 'diana-prince')
+      await sql.store.compareAndSet(older)
+      await sql.store.compareAndSet(newer)
+      await sql.client.from('masquerade_modes').where('actor_id', older.owner.actorId).update({
+        revision_nonce: 'malformed',
+      })
+      const config = { ...f.config, store: async () => sql.store }
+      const result = await pruneMasquerade(config, f.dependencies, {
+        now: new Date('2027-01-01T00:00:00.000Z'),
+        batchSize: 1,
+      })
+      assert.deepEqual(result, { expired: 1, eventsDeleted: 0 })
+      const healthy = await sql.store.read(newer.owner)
+      assert.equal(healthy?.state, 'idle')
+      const untouched = await sql.client
+        .from('masquerade_modes')
+        .where('actor_id', older.owner.actorId)
+        .first()
+      assert.equal(untouched?.state, 'active')
+      assert.equal(untouched?.revision_nonce, 'malformed')
+    } finally {
+      await sql.cleanup()
+    }
   })
 
   test('a row that blocks expiry does not block event retention', async ({ assert }) => {

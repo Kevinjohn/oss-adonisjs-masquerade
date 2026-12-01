@@ -41,7 +41,16 @@ const fakeResolvedContext: ResolvedContext = Object.freeze({
   access: 'view',
 })
 
-test.group('fakeMasquerade', () => {
+test.group('fakeMasquerade', (group) => {
+  group.each.setup(() => {
+    const previous = process.env.NODE_ENV
+    process.env.NODE_ENV = 'test'
+    return () => {
+      if (previous === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = previous
+    }
+  })
+
   test('scopes overrides with using and restores the real service on block exit', async ({
     assert,
   }) => {
@@ -268,6 +277,85 @@ test.group('fakeMasquerade', () => {
     } finally {
       await f.app.terminate()
       await sql.cleanup()
+    }
+  })
+
+  test('runtime symbol methods and admission projections use scoped fake overrides before restoring', async ({
+    assert,
+  }) => {
+    const f = await nativeRuntimeFixture()
+    try {
+      await f.app.boot()
+      const runtime = await f.app.container.make('masquerade.runtime')
+      const ctx = await createContext(f.app)
+      const operator = { id: 'diana-prince', incarnation: 'amazon', user: { name: 'Diana Prince' } }
+      const effective = { id: 'bruce-wayne', incarnation: 'gotham', user: { name: 'Bruce Wayne' } }
+      const admission = {
+        actor: operator,
+        context: {
+          ...fakeResolvedContext,
+          actorId: operator.id,
+          actorIncarnation: operator.incarnation,
+          effectiveId: effective.id,
+          effectiveIncarnation: effective.incarnation,
+        },
+        view: { ...fakeActiveView, targetId: effective.id },
+        effective,
+      }
+      let reads = 0
+      const read = f.store.read.bind(f.store)
+      f.store.read = async (owner) => {
+        reads++
+        return read(owner)
+      }
+      {
+        using fake = await fakeMasquerade(f.app, {
+          admit: async () => admission,
+          actor: async () => ({ id: operator.id, incarnation: operator.incarnation }),
+          activeMode: async () => true,
+        })
+        void fake
+        assert.strictEqual(await runtime.admit(ctx), admission)
+        assert.strictEqual(await runtime.service.resolve(ctx), admission.context)
+        assert.strictEqual(await runtime.service.resolveView(ctx), admission.view)
+        assert.deepEqual(await runtime.actor(ctx), {
+          id: operator.id,
+          incarnation: operator.incarnation,
+        })
+        assert.isTrue(await runtime.activeMode(f.owner))
+        assert.equal(reads, 0)
+      }
+      const admitted = await runtime.admit(ctx)
+      assert.isFalse(admitted.context.isMasquerading)
+      assert.equal(admitted.actor.id, 'a')
+      assert.isFalse(await runtime.activeMode(f.owner))
+      const actor = await runtime.actor(ctx)
+      assert.equal(actor.id, 'a')
+      assert.equal(reads, 2)
+    } finally {
+      await f.app.terminate()
+    }
+  })
+
+  test('refuses to install test fakes for a production application', async ({ assert }) => {
+    const previous = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      const f = await nativeRuntimeFixture()
+      try {
+        await f.app.boot()
+        assert.equal(f.app.nodeEnvironment, 'production')
+        await assert.rejects(
+          () => fakeMasquerade(f.app, { status: async () => fakeActiveView }),
+          RuntimeException,
+          'Masquerade test fakes require the test environment'
+        )
+      } finally {
+        await f.app.terminate()
+      }
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = previous
     }
   })
 
