@@ -171,6 +171,7 @@ test.group('deferred store initialisation', () => {
       {
         cwd: new URL('../', import.meta.url),
         encoding: 'utf8',
+        env: { ...process.env, NODE_ENV: 'test' },
       }
     )
 
