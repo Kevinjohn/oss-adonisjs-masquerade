@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { createMasqueradeService } from '../index.ts'
 import { fixture } from './helpers/core.ts'
 import { LucidControlStore } from '../src/stores/lucid.ts'
-import { sqlFixture, transition } from './helpers/sql_store.ts'
+import { endingTransition, sqlFixture, transition } from './helpers/sql_store.ts'
 
 test('a post-commit pool hook fault preserves the start and retires the store', async ({
   assert,
@@ -142,14 +142,7 @@ if (process.env.DB_CLIENT === 'pg') {
         .from('masquerade_modes')
         .where('actor_id', a.owner.actorId)
         .update({ revision_nonce: 'b'.repeat(32) })
-      const b = transition(2)
-      const next = { ...b.next, ...a.owner }
-      const pending = f.other.compareAndSet({
-        owner: a.owner,
-        expected: 1,
-        next,
-        event: { ...b.event, ...a.owner, modeId: next.modeId },
-      })
+      const pending = f.other.compareAndSet(endingTransition(a.next))
       pending.catch(() => {})
       for (let attempt = 0; attempt < 100; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, 50))

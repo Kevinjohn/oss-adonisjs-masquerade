@@ -24,15 +24,13 @@ export function requireValidModeRow(row: ModeRow | null, owner: OwnerKey): ModeR
     row.revision < 1 ||
     typeof row.revisionNonce !== 'string' ||
     !/^[0-9a-f]{32}$/.test(row.revisionNonce) ||
-    typeof row.modeId !== 'string' ||
-    !uuid.test(row.modeId) ||
     typeof row.lastTransitionId !== 'string' ||
     !uuid.test(row.lastTransitionId) ||
     !isValidInstant(row.updatedAt)
   )
     throw new E_MASQUERADE_UNAVAILABLE()
   if (row.state === 'idle') {
-    if (row.access !== null) throw new E_MASQUERADE_UNAVAILABLE()
+    if (row.modeId !== null || row.access !== null) throw new E_MASQUERADE_UNAVAILABLE()
     for (const value of [
       row.targetId,
       row.targetIncarnation,
@@ -45,6 +43,8 @@ export function requireValidModeRow(row: ModeRow | null, owner: OwnerKey): ModeR
       if (value !== null) throw new E_MASQUERADE_UNAVAILABLE()
   } else if (row.state === 'active') {
     if (
+      typeof row.modeId !== 'string' ||
+      !uuid.test(row.modeId) ||
       (row.access !== 'view' && row.access !== 'edit') ||
       !isBoundedString(row.targetId, 255) ||
       !isBoundedString(row.targetIncarnation, 128) ||

@@ -125,6 +125,7 @@ class ControlStoreConformance {
       revision: 2,
       revisionNonce: 'c'.repeat(32),
       lastTransitionId: transitionId,
+      modeId: null,
       state: 'idle',
       access: null,
       targetId: null,
@@ -153,7 +154,6 @@ class ControlStoreConformance {
     await store.recordControlOutcome({
       ...owner,
       id: randomUUID(),
-      modeId: winner.modeId,
       at: event.at,
       kind: 'control_noop',
       outcomeCode: 'idle',
@@ -244,6 +244,7 @@ class ControlStoreConformance {
       revision: activeRow.revision + 1,
       revisionNonce: 'f'.repeat(32),
       lastTransitionId: endingId,
+      modeId: null,
       state: 'idle',
       access: null,
       targetId: null,

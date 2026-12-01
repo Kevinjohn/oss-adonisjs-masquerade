@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { controlStoreConformance, MemoryControlStore } from '../src/testing/main.ts'
 import type { TransitionEvent } from '../src/types.ts'
 import { fixture } from './helpers/core.ts'
+import { endingTransition } from './helpers/sql_store.ts'
 
 test('memory store satisfies exported isolated ControlStore conformance', async () => {
   await controlStoreConformance.assert(async () => new MemoryControlStore())
@@ -14,14 +15,13 @@ test('memory CAS clones inputs/outputs, commits one event and preserves row on e
   const service = await f.create()
   await f.start(service)
   const row = (await f.store.read(f.owner))!
+  if (row.state !== 'active') throw new Error('Expected an active row')
   const event = f.store.events[0] as TransitionEvent
-  const next = { ...row, revision: 2 }
+  const end = endingTransition(row)
   await assert.rejects(() =>
     f.store.compareAndSet({
-      owner: f.owner,
-      expected: 1,
-      next,
-      event: { ...event, revision: 2, invalid: () => {} } as never,
+      ...end,
+      event: { ...end.event, invalid: () => {} } as never,
     })
   )
   assert.deepEqual(await f.store.read(f.owner), row)
@@ -39,45 +39,17 @@ test('memory CAS rejects transition identity and projection mismatches without m
   const service = await f.create()
   await f.start(service)
   const row = (await f.store.read(f.owner))!
-  const event = f.store.events[0] as TransitionEvent
+  if (row.state !== 'active') throw new Error('Expected an active row')
+  const end = endingTransition(row)
   const attempts = [
-    {
-      owner: f.owner,
-      next: { ...row, actorId: 'other', revision: 2 },
-      event: { ...event, revision: 2 },
-    },
-    {
-      owner: f.owner,
-      next: { ...row, revision: 2, lastTransitionId: '00000000-0000-4000-8000-000000000001' },
-      event: { ...event, revision: 2 },
-    },
-    {
-      owner: f.owner,
-      next: { ...row, revision: 2 },
-      event: { ...event, revision: 2, id: '00000000-0000-4000-8000-000000000002' },
-    },
-    {
-      owner: f.owner,
-      next: { ...row, revision: 2, modeId: '00000000-0000-4000-8000-000000000003' },
-      event: { ...event, revision: 2 },
-    },
-    {
-      owner: f.owner,
-      next: { ...row, revision: 2 },
-      event: { ...event, revision: 2, targetId: 'different' },
-    },
+    { ...end, next: { ...end.next, actorId: 'other' } },
+    { ...end, next: { ...end.next, lastTransitionId: '00000000-0000-4000-8000-000000000001' } },
+    { ...end, event: { ...end.event, id: '00000000-0000-4000-8000-000000000002' } },
+    { ...end, event: { ...end.event, modeId: '00000000-0000-4000-8000-000000000003' } },
+    { ...end, event: { ...end.event, targetId: 'different' } },
   ]
   for (const attempt of attempts) {
-    await assert.rejects(
-      () =>
-        f.store.compareAndSet({
-          owner: attempt.owner,
-          expected: 1,
-          next: attempt.next,
-          event: attempt.event,
-        }),
-      'Masquerade is unavailable'
-    )
+    await assert.rejects(() => f.store.compareAndSet(attempt), 'Masquerade is unavailable')
     assert.deepEqual(await f.store.read(f.owner), row)
     assert.lengthOf(f.store.events, 1)
   }
@@ -122,14 +94,15 @@ test('memory store rejects duplicate retained event IDs without changing row or 
   const f = fixture()
   await f.start(await f.create())
   const row = (await f.store.read(f.owner))!
+  if (row.state !== 'active') throw new Error('Expected an active row')
   const event = f.store.events[0] as TransitionEvent
   await assert.rejects(() => f.store.recordControlOutcome({ ...event, kind: 'control_noop' }))
   assert.lengthOf(f.store.events, 1)
+  const end = endingTransition(row)
   const duplicate = {
-    owner: f.owner,
-    expected: row.revision,
-    next: { ...row, revision: row.revision + 1, lastTransitionId: event.id },
-    event: { ...event, revision: row.revision + 1 },
+    ...end,
+    next: { ...end.next, lastTransitionId: event.id },
+    event: { ...end.event, id: event.id },
   }
   await assert.rejects(() => f.store.compareAndSet(duplicate))
   assert.deepEqual(await f.store.read(f.owner), row)

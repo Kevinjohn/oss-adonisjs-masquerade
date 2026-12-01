@@ -145,6 +145,53 @@ test('stale start and stop cannot overwrite or clear the current winner', async 
   )
 })
 
+test('idle controls never attach a previous mode ID and denied starts retain bounded intent', async ({
+  assert,
+}) => {
+  const f = fixture()
+  const service = await f.create()
+  const absent = await service.status({})
+  const old = await f.start(service)
+  const idle = await service.stop({}, { expectedContext: old.contextToken })
+  const row = await f.store.read(f.owner)
+  assert.isNull(row?.modeId)
+  assert.equal(f.store.events[1].modeId, f.store.events[0].modeId)
+
+  const targetId = 'matt-murdock'
+  for (const [operation, code] of [
+    [
+      () =>
+        service.start(
+          {},
+          {
+            targetId,
+            access: 'edit',
+            reason: 'Support request',
+            expectedContext: absent.contextToken,
+          }
+        ),
+      'E_MASQUERADE_CONTEXT_CHANGED',
+    ],
+    [
+      () => service.stop({}, { expectedContext: absent.contextToken }),
+      'E_MASQUERADE_CONTEXT_CHANGED',
+    ],
+    [() => service.stop({}, { expectedContext: idle.contextToken }), 'NO_ERROR'],
+  ] as const)
+    assert.equal(await errorCode(operation), code)
+  assert.deepEqual(
+    f.store.events.slice(2).map((event) => event.kind),
+    ['start_denied', 'stop_denied', 'control_noop']
+  )
+  for (const event of f.store.events.slice(2)) assert.notProperty(event, 'modeId')
+  const denied = f.store.events[2]
+  assert.equal(denied.targetId, targetId)
+  assert.equal(denied.access, 'edit')
+  assert.notProperty(denied, 'targetIncarnation')
+  assert.notProperty(denied, 'reason')
+  assert.deepEqual(await f.store.read(f.owner), row)
+})
+
 test('two devices starting at the same context produce one winner and no fallback', async ({
   assert,
 }) => {

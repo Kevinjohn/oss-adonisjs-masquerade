@@ -37,7 +37,8 @@ test.group('operator mode stop', () => {
       access: 'view',
       revision: row!.revision,
     })
-    assert.equal(event.modeId, row!.modeId)
+    assert.isNull(row!.modeId)
+    assert.equal(event.modeId, f.store.events[0].modeId)
     assert.include(f.observed.at(-1) as object, { kind: 'invalidated' })
     // The operator's next request is idle and must use the new context.
     const status = await service.status({})

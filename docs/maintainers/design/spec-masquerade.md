@@ -191,7 +191,7 @@ interface ResolvedContext {
 
 - `ResolvedContext` is the safe projection for business audit, including idle requests. No service accepts an actor ID, revision or mode ID from the client as authority.
 - Mode resolution is memoised per request after admission; idle mode loads no target. Request budget: native credential validation, one mode read, stamp and policy reads, and no write unless a transition or invalidation occurs.
-- Status returns the target ID only to the authenticated owner. It excludes reason, stamps, raw revision and user objects.
+- Status returns the target ID only to the authenticated owner and only before the persisted deadline. After expiry it reports idle with the persisted recovery token and leaves the row unchanged. It excludes reason, stamps, raw revision and user objects.
 
 ### 5.3 Context token
 
@@ -219,17 +219,17 @@ interface ResolvedContext {
 | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `authority_namespace`, `actor_id`, `actor_incarnation`                               | Unique owner key, bounded strings                                                                                                                     |
 | `revision`, `revision_nonce`                                                         | Integer `1..2^53-1` (BIGINT on PostgreSQL, INTEGER on SQLite, parsed and validated on read); random 128-bit hex rotated on every committed transition |
-| `state`, `mode_id`, `last_transition_id`                                             | `idle` or `active`; random UUID for the current or most recent mode; UUID generated before the CAS                                                    |
+| `state`, `mode_id`, `last_transition_id`                                             | `idle` or `active`; active rows have a new mode UUID. Idle rows set the mode ID to null.                                                              |
 | `target_id`, `target_incarnation`, `actor_stamp_hash`, `target_stamp_hash`, `reason` | Set while active, null while idle; stamps are `sha256` hex                                                                                            |
 | `started_at`, `expires_at`, `updated_at`                                             | UTC; active rows require `expires_at > started_at`                                                                                                    |
 
-Malformed rows fail closed. A reused ID with a different incarnation is a different owner key. Idle rows keep only owner key, revision, nonce, `mode_id` and timestamps.
+Malformed rows fail closed. A reused ID with a different incarnation is a different owner key. Idle rows retain the owner key, revision, nonce, last transition ID and update time. The ending audit event retains the previous active mode ID. Later idle control outcomes omit it.
 
 ### 6.2 Audit table `masquerade_events`
 
 - Columns: event ID, mode ID when known, namespace, actor ID and incarnation, target ID and incarnation when known, UTC time, kind, outcome code, owner revision, bounded reason for start.
 - Kinds: `started`, `stopped`, `expired`, `invalidated`, `start_denied`, `stop_denied`, `control_noop`. Invalidation codes distinguish actor stamp, target stamp, actor ineligible, target ineligible, policy denied and `operator_stopped`; public responses stay generic.
-- Operator commands (accepted 23 October 2026): `masquerade:status` lists active modes through `activeBatch` without reasons; `masquerade:stop --actor <id> [--incarnation <value>]` or `--all` (confirmed, or `--force`) re-reads each row and CASes it to idle with one `invalidated` event, outcome `operator_stopped`. Policy is never called. With `--actor` and no `--incarnation`, the authority loads the account to find the incarnation, which runs the host's stamp and active callbacks; the stored stamps are never compared. A conflict re-reads; `--all` stops when a batch makes no progress.
+- Operator commands (accepted 23 October 2026): `masquerade:status` lists unexpired candidates from a bounded `activeBatch` without reasons; `masquerade:stop --actor <id> [--incarnation <value>]` or `--all` (confirmed, or `--force`) re-reads each row and CASes it to idle with one `invalidated` event, outcome `operator_stopped`. Policy is never called. With `--actor` and no `--incarnation`, the authority loads the account to find the incarnation, which runs the host's stamp and active callbacks; the stored stamps are never compared. A conflict re-reads; `--all` stops when a batch makes no progress.
 - Never persist credentials, cookies, stamps, user objects, request bodies, IP addresses or user agents.
 - Committed transitions write the row update and the event in one transaction. After native authentication, CSRF and the host limiter, each start or stop is inside the control-audit boundary: its denial, input failure, context conflict or idle-stop no-op is written through `recordControlOutcome` without changing revision. A failed outcome write is 503 with no state change.
 - Native authentication failures, limiter rejections, status denials and business or local denials use host diagnostics, not package events.
@@ -661,9 +661,11 @@ without a store read.
 Other managed requests whose raw guard does not authenticate pass without a store read, preserving
 unauthenticated public proof flows. An authenticated actor's request reads the existing owner row through a new
 symbol-keyed internal service method re-exported through the runtime, using the service's
-validation, canonical owner key and clock. It opens no second store, does not call Account Kit
-`current`, and does not clear or extend mode. Active and unexpired mode is blocked; absent, idle or
-expired mode passes; store failure returns 503. A token lacking the Masquerade ability is still
+validation, canonical owner key and clock. The check uses the native authority to compare account
+eligibility, incarnation and security stamps for unexpired modes. It opens no second store and
+invokes neither Account Kit `current` nor application masquerade policy. It leaves the row unchanged.
+Verified active modes are blocked. Absent, idle, expired or invalidated modes pass. Store or account
+inspection failure returns 503. A token lacking the Masquerade ability is still
 subject to this blocker when the raw guard authenticates it.
 
 The provider's `ready` hook checks `kit.authentication.assertGuard(managedGuard)`, verifies that every

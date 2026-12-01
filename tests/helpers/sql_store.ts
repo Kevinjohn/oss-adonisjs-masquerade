@@ -11,43 +11,75 @@ import {
   createMasqueradeModesTableV1,
   createMasqueradeEventsTableV1,
 } from '../../src/stores/lucid.ts'
-import type { CompareAndSetInput, IdleModeRow } from '../../src/types.ts'
+import { createIdleRowAfterTransition } from '../../src/mode_transition.ts'
+import type {
+  ActiveModeRow,
+  CompareAndSetInput,
+  IdleModeRow,
+  TransitionEvent,
+} from '../../src/types.ts'
 
-export function transition(revision = 1): CompareAndSetInput {
+export function transition(revision = 1): CompareAndSetInput & { next: ActiveModeRow } {
   const owner = { namespace: 'sql', actorId: randomUUID(), actorIncarnation: 'original' }
   const id = randomUUID()
-  const next: IdleModeRow = {
+  const next: ActiveModeRow = {
     ...owner,
     revision,
     revisionNonce: 'a'.repeat(32),
     modeId: randomUUID(),
     lastTransitionId: id,
     updatedAt: '2026-01-01T00:00:00.000Z',
-    state: 'idle',
-    access: null,
-    targetId: null,
-    targetIncarnation: null,
-    actorStampHash: null,
-    targetStampHash: null,
+    state: 'active',
+    access: 'view',
+    targetId: 'diana-prince',
+    targetIncarnation: 'original',
+    actorStampHash: 'a'.repeat(64),
+    targetStampHash: 'b'.repeat(64),
     reason: null,
-    startedAt: null,
-    expiresAt: null,
+    startedAt: '2026-01-01T00:00:00.000Z',
+    expiresAt: '2026-01-01T00:15:00.000Z',
   }
   return {
     owner,
-    expected: null,
+    expected: revision === 1 ? null : revision - 1,
     next,
     event: {
       ...owner,
       id,
       modeId: next.modeId,
       at: next.updatedAt,
-      kind: 'stopped',
-      outcomeCode: 'stopped',
+      kind: 'started',
+      outcomeCode: 'started',
       revision,
+      targetId: next.targetId,
+      targetIncarnation: next.targetIncarnation,
+      access: next.access,
     },
   }
 }
+
+export function endingTransition(
+  row: ActiveModeRow,
+  kind: Exclude<TransitionEvent['kind'], 'started'> = 'stopped',
+  at = row.updatedAt
+): CompareAndSetInput & { next: IdleModeRow } {
+  const { namespace, actorId, actorIncarnation, modeId, targetId, targetIncarnation, access } = row
+  const owner = { namespace, actorId, actorIncarnation }
+  const event: TransitionEvent = {
+    ...owner,
+    id: randomUUID(),
+    at,
+    kind,
+    outcomeCode: kind,
+    modeId,
+    targetId,
+    targetIncarnation,
+    access,
+    revision: row.revision + 1,
+  }
+  return { owner, expected: row.revision, next: createIdleRowAfterTransition(row, event), event }
+}
+
 export async function sqlFixture(options: { poolMax?: number; createTables?: boolean } = {}) {
   const createTables = options.createTables ?? true
   const selectedClient = process.env.DB_CLIENT

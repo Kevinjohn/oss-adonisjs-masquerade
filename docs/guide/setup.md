@@ -383,6 +383,9 @@ for report labels and release checks. The host still owns CSRF, the limiter budg
 routes are mounted.
 
 Configure generates one migration for `masquerade_modes` and one for `masquerade_events`.
+Fresh installs use database checks on the mode and audit lifecycle. Idle mode rows require a
+nullable `mode_id`. Existing databases created with the earlier schema need that schema updated
+before running this version.
 Each migration declares its own `protected tableName` and uses the corresponding fixed v1 helper,
 `createMasqueradeModesTableV1` or `createMasqueradeEventsTableV1`, from
 `@kevinjohn/adonisjs-masquerade/stores/lucid`:

@@ -25,6 +25,26 @@ test.group('active mode listing', () => {
     assert.notProperty(modes[0], 'reason')
   })
 
+  test('omits expired candidates at the deadline without clearing or rotating them', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const service = await f.create()
+    const active = await f.start(service)
+    if (!active.isMasquerading) throw new Error('Expected an active mode')
+    const before = await f.store.read(f.owner)
+    f.state.now += 1
+    await f.start(service, { actorId: 'c' })
+    f.state.now = Date.parse(active.expiresAt)
+    const result = await listActiveModes(f.config, f.dependencies)
+    assert.deepEqual(
+      result.map((row) => row.actorId),
+      ['c']
+    )
+    assert.deepEqual(await f.store.read(f.owner), before)
+    assert.lengthOf(f.store.events, 2)
+  })
+
   test('bounds the listing and passes the limit to the store', async ({ assert }) => {
     const f = fixture()
     const service = await f.create()

@@ -25,7 +25,7 @@ export function createIdleRowAfterTransition(row: ActiveModeRow, event: AuditEve
     access: null,
     revision: advanceRevision(row),
     revisionNonce: randomBytes(16).toString('hex'),
-    modeId: row.modeId,
+    modeId: null,
     lastTransitionId: event.id,
     updatedAt: event.at,
     targetId: null,

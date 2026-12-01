@@ -71,9 +71,8 @@ test.group('Account Kit host account blocker', () => {
       await h.start(h.service, {}, access)
       const before = await h.store.read(h.owner)
       const events = [...h.store.events]
-      // A failing permissions or account inspection must not let the actor change their account.
+      // A native account route does not evaluate application masquerade policy.
       h.state.permissionsThrows = true
-      h.state.inspectThrows = true
       // Host routes need neither a name nor an effective guard to opt in.
       h.ctx.route = undefined
       await rejects(h.request, (error: unknown) => {
@@ -134,10 +133,12 @@ test.group('Account Kit host account blocker', () => {
     assert.equal(h.calls.next, 6)
   })
 
-  test('fails closed on raw guard and store failures', async ({ assert }) => {
-    const h = await host()
-    for (const failure of ['guard', 'store'] as const) {
+  test('fails closed on raw guard, account inspection and store failures', async ({ assert }) => {
+    for (const failure of ['guard', 'inspection', 'store'] as const) {
+      const h = await host()
+      await h.start(h.service)
       h.calls.guardFailure = failure === 'guard'
+      h.state.inspectThrows = failure === 'inspection'
       if (failure === 'store')
         h.store.read = async () => {
           throw new Error('store down')
@@ -149,8 +150,8 @@ test.group('Account Kit host account blocker', () => {
         assert.equal(unavailable.status, 503)
         return true
       })
+      assert.equal(h.calls.next, 0)
     }
-    assert.equal(h.calls.next, 0)
   })
 
   test('memoizes managed route validation per router and registration and re-checks on changes or failures', async ({

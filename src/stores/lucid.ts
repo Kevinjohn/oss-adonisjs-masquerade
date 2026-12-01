@@ -196,8 +196,16 @@ export class LucidControlStore implements ControlStore {
           .forUpdate()
           .first()
         const current = currentRaw ? decodeRow(currentRaw, transitionInput.owner) : null
-        if ((current?.revision ?? null) === transitionInput.expected)
-          assertValidTransition(transitionInput, current)
+        if ((current?.revision ?? null) === transitionInput.expected) {
+          const ended =
+            current?.state === 'idle' && transitionInput.event.kind === 'started'
+              ? await transaction
+                  .from('masquerade_events')
+                  .where('id', current.lastTransitionId)
+                  .first('mode_id')
+              : undefined
+          assertValidTransition(transitionInput, current, ended?.mode_id)
+        }
         const changed =
           transitionInput.expected === null
             ? await query

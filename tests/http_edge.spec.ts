@@ -87,6 +87,7 @@ test.group('masquerade HTTP boundary', () => {
     const f = fixture()
     const service = await f.create()
     const active = await f.start(service)
+    const before = await f.store.read(f.owner)
     const { ctx, responseState } = requestContext(f, {
       method: 'GET',
       routeMiddleware: [{ name: 'auth', args: [{ guards: ['web'] }] }],
@@ -94,7 +95,7 @@ test.group('masquerade HTTP boundary', () => {
 
     const shared = await masqueradeEdge.share(ctx)
     assert.deepEqual(shared, { isMasquerading: false, contextToken: active.contextToken })
-    assert.deepEqual(await service.status({}), active)
+    assert.deepEqual(await f.store.read(f.owner), before)
     assert.lengthOf(f.store.events, 1)
     assert.equal(responseState.headers.get('cache-control'), 'private, no-store')
   })

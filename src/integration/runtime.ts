@@ -40,7 +40,7 @@ export abstract class MasqueradeRuntime<User = unknown> {
    */
   abstract admit(ctx: HttpContext): Promise<RequestAdmission<User>>
   /**
-   * Whether the owner has an unexpired active mode, read from the store.
+   * Whether the owner has an unexpired mode with eligible accounts and unchanged security stamps.
    *
    * @example
    * ```ts

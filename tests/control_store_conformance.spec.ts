@@ -1,3 +1,4 @@
+import { transition } from './helpers/sql_store.ts'
 // The exported conformance suite must reject stores that break the documented contract.
 // Each broken store wraps the memory store and changes one behaviour.
 import { test } from '@japa/runner'
@@ -61,29 +62,14 @@ class OutcomeCreatesRow extends DelegatingStore {
   override async recordControlOutcome(event: ControlOutcomeEvent) {
     await super.recordControlOutcome(event)
     if ((await this.read(event)) !== null) return
+    const start = transition()
+    const { namespace, actorId, actorIncarnation } = event
+    const owner = { namespace, actorId, actorIncarnation }
     await super.compareAndSet({
-      owner: event,
-      expected: null,
-      next: {
-        namespace: event.namespace,
-        actorId: event.actorId,
-        actorIncarnation: event.actorIncarnation,
-        revision: 1,
-        revisionNonce: 'a'.repeat(32),
-        modeId: event.id,
-        lastTransitionId: event.id,
-        updatedAt: event.at,
-        state: 'idle',
-        access: null,
-        targetId: null,
-        targetIncarnation: null,
-        actorStampHash: null,
-        targetStampHash: null,
-        reason: null,
-        startedAt: null,
-        expiresAt: null,
-      },
-      event: { ...event, modeId: event.id, kind: 'stopped', revision: 1 },
+      ...start,
+      owner,
+      next: { ...start.next, ...owner },
+      event: { ...start.event, ...owner },
     })
   }
 }

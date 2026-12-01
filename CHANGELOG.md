@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Close the mode transition matrix and validate lifecycle columns in fresh SQLite and PostgreSQL
+  schemas. Idle rows no longer retain the previous mode ID.
+- Hide expired modes from raw status and the operator listing while retaining the context token
+  for recovery. Account Kit blockers verify account eligibility and security stamps before
+  reporting an unexpired mode as active.
+
 - Validate control routes when they are mounted and use the same guard selection in
   `masquerade:routes` and request handling. Retry transient callback factory failures.
 - Validate absent and persisted context-token formats separately. Generated HTML controls

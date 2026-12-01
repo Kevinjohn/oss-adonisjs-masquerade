@@ -68,7 +68,11 @@ export class MemoryControlStore implements ControlStore {
     requireValidModeRow(input.next, input.owner)
     const current = this.#rows.get(key(input.owner))
     if ((current?.revision ?? null) !== input.expected) return { status: 'conflict' }
-    assertValidTransition(input, current ?? null)
+    const ended =
+      current?.state === 'idle' && input.event.kind === 'started'
+        ? this.#events.find((event) => event.id === current.lastTransitionId)
+        : undefined
+    assertValidTransition(input, current ?? null, ended?.modeId)
     if (this.#events.some((event) => event.id === input.event.id))
       throw new RuntimeException('Duplicate audit event ID')
     const next = structuredClone(input.next)
