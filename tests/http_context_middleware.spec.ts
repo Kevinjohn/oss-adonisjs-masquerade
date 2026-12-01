@@ -7,6 +7,7 @@ import { handleWithDefaultExceptionHandler } from './helpers/exception_handler.t
 import { fixture } from './helpers/core.ts'
 import { requestContext } from './helpers/http_context.ts'
 import { errors } from '@adonisjs/auth'
+import type { HttpContext } from '@adonisjs/core/http'
 import MasqueradeContextMiddleware from '../src/http/context_middleware.ts'
 import MasqueradeRouteMarkerMiddleware from '../src/http/route_marker_middleware.ts'
 import { EffectiveSessionGuard } from '../src/auth/effective_session_guard.ts'
@@ -430,7 +431,7 @@ test.group('masquerade HTTP boundary', () => {
       ['marker', true],
     ] as const) {
       const { ctx } = requestContext(f, {
-        routeMiddleware: [{ name, args: [{ marker: 'sensitive' }] }],
+        routeMiddleware: [sensitive(), { name, args: [{ marker: 'sensitive' }] }],
       })
       const run = new MasqueradeRouteMarkerMiddleware().handle(ctx, async () => 'next', {
         marker: 'sensitive',
@@ -442,6 +443,18 @@ test.group('masquerade HTTP boundary', () => {
         )
       else assert.equal(await run, 'next')
     }
+  })
+
+  test('a correctly named mutation marker runs when a sensitive marker takes precedence', async ({
+    assert,
+  }) => {
+    const { ctx } = requestContext(fixture(), {
+      routeMiddleware: [sensitive(), { name: 'masquerade', args: [{ marker: 'allowMutation' }] }],
+    })
+    const response = await new MasqueradeRouteMarkerMiddleware().handle(ctx, async () => 'next', {
+      marker: 'allowMutation',
+    })
+    assert.equal(response, 'next')
   })
 
   test('context token errors take precedence over the access rule', async ({ assert }) => {
@@ -594,4 +607,27 @@ test('the effective guard admits the target only after masqueradeContext ran for
     () => new EffectiveSessionGuard('web', bypassed, raw as never).authenticate(),
     'Masquerade is unavailable'
   )
+})
+
+test('idle effective authentication requires context middleware on unsafe routes', async ({
+  assert,
+}) => {
+  const f = fixture()
+  const raw = { driverName: 'session' }
+  const service = await f.create()
+  const current = await service.status({})
+  const { ctx } = requestContext(f, { method: 'POST', header: current.contextToken })
+  const guard = new EffectiveSessionGuard('web', ctx, raw as never)
+  await assert.rejects(() => guard.authenticate(), masqueradeErrors.E_MASQUERADE_UNAVAILABLE)
+  assert.isFalse(guard.isAuthenticated)
+
+  await new MasqueradeContextMiddleware().handle(ctx, async () => {
+    assert.strictEqual(await guard.authenticate(), f.users.get('a'))
+    const matched = ctx as HttpContext
+    if (matched.route) matched.route = { ...matched.route }
+    await assert.rejects(() => guard.authenticate(), masqueradeErrors.E_MASQUERADE_UNAVAILABLE)
+  })
+  const { ctx: safeContext } = requestContext(f, { method: 'GET' })
+  const safe = new EffectiveSessionGuard('web', safeContext, raw as never)
+  assert.strictEqual(await safe.authenticate(), f.users.get('a'))
 })

@@ -2,18 +2,17 @@
 /** Native Auth transport an effective guard wraps, compared with the raw adapter's `driverName`. */
 export type NativeGuardDriver = 'session' | 'access_tokens'
 
+type EffectiveFactoryMetadata = { rawGuard?: string; driver?: NativeGuardDriver }
+
 class GuardRegistration {
-  #effectiveFactories = new WeakSet<object>()
-  #rawGuardsByFactory = new WeakMap<object, string>()
-  #driversByFactory = new WeakMap<object, NativeGuardDriver>()
+  #metadata = new WeakMap<object, EffectiveFactoryMetadata>()
+
   markEffectiveFactory<Factory extends (...args: never[]) => unknown>(
     factory: Factory,
     rawGuard?: string,
     driver?: NativeGuardDriver
   ): Factory {
-    this.#effectiveFactories.add(factory)
-    if (rawGuard) this.#rawGuardsByFactory.set(factory, rawGuard)
-    if (driver) this.#driversByFactory.set(factory, driver)
+    this.#metadata.set(factory, { rawGuard, driver })
     return factory
   }
   /**
@@ -21,13 +20,13 @@ class GuardRegistration {
    * without that metadata, which boot rejects.
    */
   getEffectiveGuardDriver(factory: unknown): NativeGuardDriver | undefined {
-    return typeof factory === 'function' ? this.#driversByFactory.get(factory) : undefined
+    return typeof factory === 'function' ? this.#metadata.get(factory)?.driver : undefined
   }
   isEffectiveFactory(factory: unknown): boolean {
-    return typeof factory === 'function' && this.#effectiveFactories.has(factory)
+    return typeof factory === 'function' && this.#metadata.has(factory)
   }
   getEffectiveFactoryRawGuard(factory: unknown): string | undefined {
-    return typeof factory === 'function' ? this.#rawGuardsByFactory.get(factory) : undefined
+    return typeof factory === 'function' ? this.#metadata.get(factory)?.rawGuard : undefined
   }
 }
 

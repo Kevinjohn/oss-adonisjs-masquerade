@@ -1,5 +1,8 @@
 import { NativeAdapter } from '../src/integration/native_adapter.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import type { HttpContext, Router } from '@adonisjs/core/http'
+import type { NextFn } from '@adonisjs/core/types/http'
+import { E_MASQUERADE_UNAVAILABLE } from '../src/errors.ts'
 import type { ApplicationService } from '@adonisjs/core/types'
 import AccountKitBlocker from '../src/account_kit/managed_blocker_middleware.ts'
 import type { AccountKitAdapter } from '../src/types.ts'
@@ -60,13 +63,38 @@ export default class AccountKitProvider {
       throw new InvalidArgumentsException('Account Kit authentication service required')
     kit.authentication.assertGuard(adapter.managedGuard)
     const router = await this.app.container.make('router')
-    // Only the console lifecycle reaches ready before the router has committed. HTTP and test
-    // lifecycles commit later themselves; committing early there would drop routes a test
-    // registers after boot.
     if (this.app.getEnvironment() === 'console' && !router.commited) router.commit()
-    // An uncommitted router has nothing to check yet; the blocker validates registration on each
-    // managed request until the HTTP lifecycle reaches ready with a committed router.
-    if (!router.commited) return
+    if (router.commited) {
+      await this.#verifyManagedRoutes(router)
+      return
+    }
+
+    // Server boot commits routes after ready. Server middleware runs before route dispatch,
+    // including for a matched route that omitted the blocker.
+    const server = await this.app.container.make('server')
+    let verification: Promise<void> | undefined
+    const verify = () => (verification ??= this.#verifyManagedRoutes(router))
+    server.use([
+      async () => ({
+        default: class VerifyAccountKitRoutesMiddleware {
+          async handle(ctx: HttpContext, next: NextFn) {
+            try {
+              await verify()
+            } catch {
+              ctx.logger.error(
+                { code: 'E_MASQUERADE_UNAVAILABLE', component: 'account_kit' },
+                'Account Kit managed routes could not be verified'
+              )
+              throw new E_MASQUERADE_UNAVAILABLE()
+            }
+            return next()
+          }
+        },
+      }),
+    ])
+  }
+
+  async #verifyManagedRoutes(router: Router): Promise<void> {
     const domains = router.toJSON()
     const managedRoutes = await this.app.container.make('account_kit.managed_routes')
     assertManagedRouteRegistration(domains, managedRoutes.registration(router))

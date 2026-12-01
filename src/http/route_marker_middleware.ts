@@ -1,6 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { RuntimeException } from '@adonisjs/core/exceptions'
-import { routeMarkerMiddlewareName, routeMarkers } from '../integration/route_markers.ts'
+import { hasNamedRouteMarker, routeMarkerMiddlewareName } from '../integration/route_markers.ts'
 import type { RouteMarkerOptions } from '../types.ts'
 
 /**
@@ -31,7 +31,7 @@ export default class MasqueradeRouteMarkerMiddleware {
   async handle(ctx: HttpContext, next: () => Promise<unknown>, options: RouteMarkerOptions) {
     // A marker under another name is invisible to the context middleware: fail instead of
     // letting a sensitive route through.
-    if (!routeMarkers(ctx)[options?.marker])
+    if (!hasNamedRouteMarker(ctx, options?.marker))
       throw new RuntimeException(
         `Register MasqueradeRouteMarkerMiddleware as the named middleware "${routeMarkerMiddlewareName}"`
       )

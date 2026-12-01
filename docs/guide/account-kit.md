@@ -304,9 +304,10 @@ middleware stack so it covers every mounted route named `accountKit.*`. Account 
 option removes an endpoint from its route registration, so that omitted endpoint is not mounted by
 Account Kit. The remaining registered routes are still covered by the global blocker. A host-added
 `accountKit.*` route that is absent from Account Kit's registration fails provider validation rather
-than becoming an unprotected replacement. During its `ready` hook, the provider validates route
-registration and blocker installation once the router is committed; when the host is starting an
-Ace command it commits the router itself first, and it never commits in other environments. Import `managedRoutes` from
+than becoming an unprotected replacement. The provider verifies registration and blocker coverage
+in its `ready` hook when the router has committed. Ace commands commit the router during that hook
+if needed. If HTTP server boot commits later, verification runs before the first request can reach
+a route. Failed deferred verification returns `503 E_MASQUERADE_UNAVAILABLE`. Import `managedRoutes` from
 `@kevinjohn/adonisjs-account-kit/services/managed_routes` and call `managedRoutes.register(router, options)` outside any route group that has its own name: a group name prefix would
 commit the routes as `<group>.accountKit.*`, which the blocker does not match, so startup fails with
 `is not mounted`.
@@ -326,7 +327,7 @@ ability. The blocker reads the existing Masquerade row and checks both accounts 
 
 `accountKit.account.credential.revoke` and `accountKit.auth.csrf` are exempt. Credential revocation remains available so
 the operator can end their native session or revoke the current access token. The CSRF endpoint remains available so a session client can
-fetch a token and stop the mode. These two exemptions and unauthenticated managed requests pass
+fetch a token and stop the mode. The blocker checks current route registration for both exemptions. These exemptions and unauthenticated managed requests pass
 without a Masquerade store read. An authenticated request to another managed route reads the
 actor's mode row. An unexpired mode blocks the request when both accounts remain eligible and
 their security stamps match. Absent, idle, expired and invalidated modes pass. This check leaves

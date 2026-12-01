@@ -362,7 +362,12 @@ router.use([
 ])
 ```
 
-Keep the supported named `auth` middleware on route groups. Package control routes authenticate
+An unsafe request on an effective route fails closed if authentication runs before context
+middleware, including while masquerade is idle.
+
+Keep the supported named `auth` middleware on route groups. Masquerade uses the default guard
+when its options omit guard names or supply an empty list. Use `middleware.auth()` for native
+default authentication, or explicitly name the guards your route requires. Package control routes authenticate
 with the raw guard so an active effective identity cannot replace the actor used to stop a mode:
 
 ```ts

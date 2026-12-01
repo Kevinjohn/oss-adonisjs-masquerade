@@ -8,10 +8,15 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ApplicationService } from '@adonisjs/core/types'
 import { IgnitorFactory } from '@adonisjs/core/factories'
+import { ExceptionHandler } from '@adonisjs/core/http'
 import type { HttpContext, Router } from '@adonisjs/core/http'
 import type { ManagedRoutes, ManagedRoutesOptions } from '@kevinjohn/adonisjs-account-kit/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { test } from '@japa/runner'
+import AccountKitProvider from '../providers/account_kit_provider.ts'
+import AccountKitBlocker from '../src/account_kit/managed_blocker_middleware.ts'
+import { NativeAdapter } from '../src/integration/native_adapter.ts'
+import { accountKitBlockerStatus } from '../src/integration/account_kit_status.ts'
 
 type ReadyObservation = {
   environment: string
@@ -267,6 +272,68 @@ test.group('Account Kit integration lifecycle', () => {
     !canResolveAccountKitProvider() && !process.env.CI,
     'requires installed Account Kit or ACCOUNT_KIT_SOURCE'
   )
+
+  for (const covered of [true, false]) {
+    test(`deferred coverage checks routes added before server boot with the exempt blocker ${covered ? 'installed' : 'missing'}`, async ({
+      assert,
+    }) => {
+      const root = await temporaryRoot()
+      const app = new IgnitorFactory()
+        .withCoreProviders()
+        .withCoreConfig()
+        .create(pathToFileURL(root + '/'))
+        .createApp('web')
+
+      try {
+        await app.init()
+        await app.boot()
+        const registration = {
+          routes: [
+            { name: 'account.password.change', method: 'GET', path: '/account' },
+            { name: 'auth.csrf', method: 'GET', path: '/csrf' },
+          ],
+        }
+        app.container.bindValue('account_kit.managed_routes', {
+          registration: () => registration,
+        } as never)
+        app.container.bindValue(NativeAdapter, {
+          managedGuard: { name: 'web', strategy: 'session' },
+          kit: async () => ({ authentication: { assertGuard: () => {} } }),
+        } as never)
+        const router = await app.container.make('router')
+        await new AccountKitProvider(app).ready()
+        assert.isFalse(router.commited)
+        assert.isFalse(accountKitBlockerStatus.hasVerifiedAccountKitBlocker(app))
+
+        const named = router.named({ blocker: async () => ({ default: AccountKitBlocker }) })
+        let handled = 0
+        router
+          .get('/account', () => ++handled)
+          .as('accountKit.account.password.change')
+          .use(named.blocker())
+        const csrf = router
+          .get('/csrf', () => {
+            handled++
+            return 'csrf ready'
+          })
+          .as('accountKit.auth.csrf')
+        if (covered) csrf.use(named.blocker())
+        const server = await app.container.make('server')
+        server.errorHandler(async () => ({ default: ExceptionHandler }))
+        await server.boot()
+        assert.isTrue(router.commited)
+
+        const response = await dispatch(server, '/csrf')
+        assert.equal(response.status, covered ? 200 : 503)
+        assert.include(response.body, covered ? 'csrf ready' : 'E_MASQUERADE_UNAVAILABLE')
+        assert.equal(accountKitBlockerStatus.hasVerifiedAccountKitBlocker(app), covered)
+        assert.equal(handled, covered ? 1 : 0)
+      } finally {
+        await app.terminate()
+        await rm(root, { recursive: true, force: true })
+      }
+    })
+  }
 
   test('ready sees HTTP routes and can commit console routes before the Ace report command', async ({
     assert,

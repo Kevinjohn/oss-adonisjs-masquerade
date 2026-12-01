@@ -122,6 +122,7 @@ async function fixture(
     container: {
       make: async (key: unknown) => {
         if (key === 'router') return router
+        if (key === 'server') return app.container.make('server')
         if (key === 'account_kit.managed_routes') return managedRoutes
         if (key === NativeAdapter)
           return options.registered ? app.container.make(NativeAdapter) : adapter

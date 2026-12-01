@@ -52,24 +52,29 @@ function createMarker(name: MarkerName): MarkedMiddleware {
   return middleware
 }
 
-/** Read marker state from the actual matched route, including inherited group middleware. */
-export function routeMarkers(ctx: { route?: RouteMetadata }): {
-  sensitive: boolean
-  allowMutation: boolean
-} {
-  let isSensitive = false
-  let permitsMutation = false
+type RoutePolicy = 'default' | 'allow_mutation' | 'sensitive'
+
+/** Read the policy of the matched route, including inherited group middleware. */
+export function routeMarkers(ctx: { route?: RouteMetadata }): RoutePolicy {
+  let policy: RoutePolicy = 'default'
   for (const middleware of ctx.route?.middleware.all() ?? []) {
-    const name = markerName(middleware)
-    if (name === 'sensitive') isSensitive = true
-    if (name === 'allowMutation') permitsMutation = true
+    const name =
+      typeof middleware === 'function'
+        ? (middleware as MarkedMiddleware)[marker]
+        : namedMarker(middleware)
+    if (name === 'sensitive') return 'sensitive'
+    if (name === 'allowMutation') policy = 'allow_mutation'
   }
-  return { sensitive: isSensitive, allowMutation: permitsMutation }
+  return policy
 }
 
-/** The marker a function marker or the named `masquerade` middleware carries, if any. */
-function markerName(middleware: unknown): MarkerName | undefined {
-  if (typeof middleware === 'function') return (middleware as MarkedMiddleware)[marker]
+/** Named middleware checks its own registration, independent of the route's resolved policy. */
+export function hasNamedRouteMarker(ctx: { route?: RouteMetadata }, name: MarkerName): boolean {
+  if (name !== 'sensitive' && name !== 'allowMutation') return false
+  return [...(ctx.route?.middleware.all() ?? [])].some((entry) => namedMarker(entry) === name)
+}
+
+function namedMarker(middleware: unknown): MarkerName | undefined {
   if (typeof middleware !== 'object' || middleware === null) return undefined
   const named = middleware as { name?: unknown; args?: unknown }
   if (named.name !== routeMarkerMiddlewareName) return undefined

@@ -168,7 +168,7 @@ async function analyzeRouteCoverage(
       )
       const guardProblem =
         selection.kind === 'invalid' ? guardSelectionProblems[selection.reason] : undefined
-      const markers = routeMarkers({ route })
+      const policy = routeMarkers({ route })
       const packageControl = await classifyPackageControl(
         route.handler,
         controllerImports,
@@ -179,7 +179,7 @@ async function analyzeRouteCoverage(
       const effectiveGuardedControl = control && hasEffectiveGuard
       const compatibleEffectiveGuards = selection.kind === 'effective'
       const markedBusinessOutsideEffectiveGuard =
-        !control && (markers.sensitive || markers.allowMutation) && !compatibleEffectiveGuards
+        !control && policy !== 'default' && !compatibleEffectiveGuards
       if (verification) {
         if (control) {
           if (selection.kind !== 'raw' || !verification.rawAdapterGuards.includes(selection.raw))
@@ -212,9 +212,9 @@ async function analyzeRouteCoverage(
           ? 'MUTATION'
           : 'READ'
         const notes = [
-          markers.sensitive ? 'sensitive' : '',
+          policy === 'sensitive' ? 'sensitive' : '',
           blockerRegistered ? 'Account Kit blocker registered' : '',
-          markers.allowMutation ? 'allowMutation' : '',
+          policy === 'allow_mutation' ? 'allowMutation' : '',
           markedBusinessOutsideEffectiveGuard
             ? 'business marker needs compatible effective auth'
             : '',

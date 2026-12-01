@@ -14,20 +14,17 @@ export function routeGuards(route: RouteMetadata | undefined, defaultGuardName: 
       guards.add(defaultGuardName)
       continue
     }
-    if (typeof configured === 'object' && !Array.isArray(configured)) {
-      const options = configured as { guards?: unknown }
-      if (options.guards === undefined) {
-        guards.add(defaultGuardName)
-        continue
-      }
-      if (Array.isArray(options.guards)) {
-        for (const guard of options.guards) if (typeof guard === 'string') guards.add(guard)
-      }
+    const names = Array.isArray(configured)
+      ? configured
+      : typeof configured === 'object'
+        ? (configured as { guards?: unknown }).guards
+        : null
+    if (names === undefined || (Array.isArray(names) && names.length === 0)) {
+      guards.add(defaultGuardName)
       continue
     }
-    if (Array.isArray(configured)) {
-      if (configured.length === 0) guards.add(defaultGuardName)
-      for (const guard of configured) if (typeof guard === 'string') guards.add(guard)
+    if (Array.isArray(names)) {
+      for (const guard of names) if (typeof guard === 'string') guards.add(guard)
     }
   }
   return [...guards]

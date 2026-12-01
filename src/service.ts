@@ -28,6 +28,7 @@ import {
   advanceRevision,
 } from './mode_transition.ts'
 import { admitOnce } from './request_admission.ts'
+import type { AdmissionOutcome, AdmissionState } from './request_admission.ts'
 import { checkActiveMode } from './active_mode.ts'
 import { authenticateActorIdentity } from './actor_identity.ts'
 import { reportDiagnostic } from './observers.ts'
@@ -155,11 +156,7 @@ type ControlOutcomeInput = {
  * the edit checks. Each comment below names the invariant or transition row its check enforces.
  */
 class CoreService<User, Request extends object> implements MasqueradeService<Request> {
-  #viewsAfterInvalidation = new WeakMap<MasqueradeRequestException, ModeView>()
-  #admissionsByRequest = new WeakMap<
-    Request,
-    RequestAdmission<User> | Promise<RequestAdmission<User>>
-  >()
+  #admissionsByRequest = new WeakMap<Request, AdmissionState<User>>()
   #config: CompleteMasqueradeConfig<User, Request, RequestControlStore>
   #dependencies: ServiceDependencies<User, Request>
   #store: RequestControlStore
@@ -618,21 +615,17 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     return admitted.context
   }
   async resolveView(request: Request): Promise<ModeView> {
-    try {
-      const admitted = await this[admitOnce](request)
-      return admitted.view
-    } catch (error) {
-      if (error instanceof MasqueradeRequestException) {
-        const view = this.#viewsAfterInvalidation.get(error)
-        if (view) return view
-      }
-      throw error
-    }
+    const outcome = await this.#observeAdmission(request)
+    if (outcome.kind === 'admitted') return outcome.admission.view
+    if (outcome.idleView) return outcome.idleView
+    throw outcome.cause
   }
   async assertActiveInTransaction(request: Request, transaction: unknown): Promise<void> {
-    const admitted = this.#admissionsByRequest.get(request)
-    if (!admitted || admitted instanceof Promise) throw new E_MASQUERADE_CONTEXT_CHANGED()
-    const { actor, context } = admitted
+    const outcome = this.#admissionsByRequest.get(request)
+    // The host may already hold a write lock needed by pending admission.
+    if (!outcome || outcome.kind === 'pending') throw new E_MASQUERADE_CONTEXT_CHANGED()
+    if (outcome.kind === 'rejected') throw outcome.cause
+    const { actor, context } = outcome.admission
     if (!context.isMasquerading) throw new E_MASQUERADE_CONTEXT_CHANGED()
     if (context.access !== 'edit') throw new E_MASQUERADE_ACTION_BLOCKED('view_only')
 
@@ -659,88 +652,98 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       )
       throw new E_MASQUERADE_UNAVAILABLE()
     }
-    await this.#checkActiveAdmission(
-      actor,
-      row,
-      request,
-      () => {
-        // The host rolls back this transaction on denial. Ordinary admission owns invalidation.
-        throw new E_MASQUERADE_CONTEXT_CHANGED()
-      },
-      { transaction, inspectAccount: (id) => inspect(id, transaction) }
-    )
+    const result = await this.#checkActiveAdmission(actor, row, request, {
+      transaction,
+      inspectAccount: (id) => inspect(id, transaction),
+    })
+    // The host rolls back this transaction on denial. Ordinary admission owns invalidation.
+    if (result.kind === 'invalidated') throw new E_MASQUERADE_CONTEXT_CHANGED()
   }
   async #readForUpdate(owner: OwnerKey, transaction: unknown): Promise<ModeRow | null> {
     try {
       if (!this.#store.readForUpdate) throw new E_MASQUERADE_UNAVAILABLE()
       return requireValidModeRow(await this.#store.readForUpdate(owner, transaction), owner)
-    } catch {
+    } catch (error) {
+      if (error instanceof InvalidArgumentsException) throw error
       reportDiagnostic(this.#dependencies, 'store', 'read_for_update', 'E_MASQUERADE_UNAVAILABLE')
       throw new E_MASQUERADE_UNAVAILABLE()
     }
   }
-  async #invalidateAdmission(
-    owner: OwnerKey,
-    row: ActiveModeRow,
-    code: AdmissionInvalidation
-  ): Promise<never> {
-    const idle = await this.#clear(owner, row, code === 'expired' ? 'expired' : 'invalidated', code)
-    const error = new E_MASQUERADE_CONTEXT_CHANGED()
-    this.#viewsAfterInvalidation.set(error, buildModeView(owner, idle))
-    throw error
-  }
   async [admitOnce](request: Request): Promise<RequestAdmission<User>> {
-    const memo = this.#admissionsByRequest.get(request)
-    if (memo) return memo
-    const pending = this.#admit(request)
-    this.#admissionsByRequest.set(request, pending)
-    // A rejected request must never retry under the identity created by its own invalidation.
-    return pending
+    const outcome = await this.#observeAdmission(request)
+    if (outcome.kind === 'rejected') throw outcome.cause
+    return outcome.admission
   }
-  async #admit(request: Request): Promise<RequestAdmission<User>> {
+  #observeAdmission(request: Request): Promise<AdmissionOutcome<User>> {
+    const memo = this.#admissionsByRequest.get(request)
+    if (memo) return memo.kind === 'pending' ? memo.promise : Promise.resolve(memo)
+    // A rejected request must never retry under the identity created by its own invalidation.
+    const promise = this.#admit(request)
+      .catch((cause: unknown): AdmissionOutcome<User> => ({ kind: 'rejected', cause }))
+      .then((outcome) => {
+        this.#admissionsByRequest.set(request, outcome)
+        return outcome
+      })
+    this.#admissionsByRequest.set(request, { kind: 'pending', promise })
+    return promise
+  }
+  async #admit(request: Request): Promise<AdmissionOutcome<User>> {
     const actor = await this.#authenticateActor(request)
     const owner = this.#buildOwnerKey(actor)
     // §7.2 step 1: read the owner row on every request; no cross-request allow cache.
     const row = await this.#read(owner)
     // §6.4 Any: a revision at Number.MAX_SAFE_INTEGER fails closed.
     advanceRevision(row)
-    // §7.2 step 2: an idle request runs as the actor.
-    const effective =
-      row?.state === 'active'
-        ? await this.#checkActiveAdmission(actor, row, request, (code) =>
-            this.#invalidateAdmission(owner, row, code)
-          )
-        : actor
-    const admitted = buildAdmittedProjection(owner, row, actor, effective)
-    this.#admissionsByRequest.set(request, admitted)
-    return admitted
+    if (row?.state !== 'active') {
+      return { kind: 'admitted', admission: buildAdmittedProjection(owner, row, actor, actor) }
+    }
+    const result = await this.#checkActiveAdmission(actor, row, request)
+    if (result.kind === 'verified') {
+      return {
+        kind: 'admitted',
+        admission: buildAdmittedProjection(owner, row, actor, result.effective),
+      }
+    }
+    const { code } = result
+    const idle = await this.#clear(owner, row, code === 'expired' ? 'expired' : 'invalidated', code)
+    return {
+      kind: 'rejected',
+      cause: new E_MASQUERADE_CONTEXT_CHANGED(),
+      idleView: buildModeView(owner, idle),
+    }
   }
   async #checkActiveAdmission(
     actor: Subject<User>,
     row: ActiveModeRow,
     request: Request,
-    invalidate: (code: AdmissionInvalidation) => Promise<never>,
     scope?: TransactionScope<User>
-  ): Promise<Subject<User>> {
+  ): Promise<
+    | { kind: 'verified'; effective: Subject<User> }
+    | { kind: 'invalidated'; code: AdmissionInvalidation }
+  > {
     const assessment = await this.#assessActiveMode(row, actor, scope)
-    if (assessment.kind === 'expired') return invalidate('expired')
-    if (assessment.kind === 'invalidated_pending') return invalidate(assessment.code)
+    if (assessment.kind === 'expired') return { kind: 'invalidated', code: 'expired' }
+    if (assessment.kind === 'invalidated_pending') {
+      return { kind: 'invalidated', code: assessment.code }
+    }
     const { actor: currentActor, target } = assessment
     const details = scope && { transaction: scope.transaction }
     if (!(await this.#checkMasqueradePermission(currentActor, target, details))) {
-      return invalidate('policy_denied')
+      return { kind: 'invalidated', code: 'policy_denied' }
     }
     // §14.1: an edit mode also needs canEdit true; it is never downgraded to view.
     if (
       row.access === 'edit' &&
       !(await this.#checkEditPermission(currentActor, target, details))
     ) {
-      return invalidate('edit_denied')
+      return { kind: 'invalidated', code: 'edit_denied' }
     }
     // §6.4 Active: canUseRequest false rejects this request only; the mode is unchanged.
     await this.#assertRequestPermission(currentActor, target, request, details)
-    if (isModeExpired(row, this.#readCurrentTimestamp())) return invalidate('expired')
-    return target
+    if (isModeExpired(row, this.#readCurrentTimestamp())) {
+      return { kind: 'invalidated', code: 'expired' }
+    }
+    return { kind: 'verified', effective: target }
   }
 
   async #assessActiveMode(

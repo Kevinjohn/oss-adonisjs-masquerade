@@ -1,3 +1,4 @@
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { debug } from '../debug.ts'
 import type { LucidControlClient, LucidControlStoreOptions } from './types.ts'
 export type { LucidControlClient, LucidControlStoreOptions } from './types.ts'
@@ -143,9 +144,11 @@ export class LucidControlStore implements ControlStore {
       trx.isCompleted !== false ||
       trx.knexClient?.isTransaction !== true ||
       // The transaction's Knex client inherits its parent write client's config object.
-      trx.knexClient.client.config !== write.client.config
+      trx.knexClient.client?.config !== write.client.config
     )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new InvalidArgumentsException(
+        'Masquerade requires a live transaction from the configured Lucid write client'
+      )
 
     const modes = trx.knexClient.table('masquerade_modes')
     const query = modes.clone().where(buildOwnerRecord(owner))

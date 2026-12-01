@@ -39,33 +39,29 @@ test.group('masquerade route metadata', () => {
   }) => {
     const sensitiveMarker = sensitive()
     const mutationMarker = allowMutation()
-    assert.deepEqual(routeMarkers(ctx([sensitiveMarker, mutationMarker]) as never), {
-      sensitive: true,
-      allowMutation: true,
-    })
-    assert.deepEqual(routeMarkers(ctx([]) as never), { sensitive: false, allowMutation: false })
+    assert.equal(routeMarkers(ctx([sensitiveMarker, mutationMarker])), 'sensitive')
+    assert.equal(routeMarkers(ctx([mutationMarker, sensitiveMarker])), 'sensitive')
+    assert.equal(routeMarkers(ctx([mutationMarker])), 'allow_mutation')
+    assert.equal(routeMarkers(ctx([])), 'default')
   })
 
   test('reads the named masquerade marker middleware and ignores other names and options', ({
     assert,
   }) => {
-    assert.deepEqual(
-      routeMarkers(ctx([middleware('masquerade', [{ marker: 'sensitive' }])]) as never),
-      { sensitive: true, allowMutation: false }
+    assert.equal(
+      routeMarkers(ctx([middleware('masquerade', [{ marker: 'sensitive' }])])),
+      'sensitive'
     )
-    assert.deepEqual(
-      routeMarkers(ctx([middleware('masquerade', [{ marker: 'allowMutation' }])]) as never),
-      { sensitive: false, allowMutation: true }
+    assert.equal(
+      routeMarkers(ctx([middleware('masquerade', [{ marker: 'allowMutation' }])])),
+      'allow_mutation'
     )
     for (const entry of [
       middleware('marker', [{ marker: 'sensitive' }]),
       middleware('masquerade', [{ marker: 'other' }]),
       middleware('masquerade'),
     ])
-      assert.deepEqual(routeMarkers(ctx([entry]) as never), {
-        sensitive: false,
-        allowMutation: false,
-      })
+      assert.equal(routeMarkers(ctx([entry])), 'default')
   })
 
   test('reads marker and guard options from a real AdonisJS router route', async ({ assert }) => {
@@ -94,15 +90,12 @@ test.group('masquerade route metadata', () => {
 
       const context = { route } as never
       assert.deepEqual(select(route), { kind: 'effective', raw: 'web' })
-      assert.deepEqual(routeMarkers(context), { sensitive: true, allowMutation: true })
+      assert.equal(routeMarkers(context), 'sensitive')
       const namedRoute = router
         .get('/named-marker-route', async () => {})
         .use(named.masquerade({ marker: 'sensitive' }))
         .toJSON()
-      assert.deepEqual(routeMarkers({ route: namedRoute } as never), {
-        sensitive: true,
-        allowMutation: false,
-      })
+      assert.equal(routeMarkers({ route: namedRoute }), 'sensitive')
     } finally {
       await app.terminate()
     }

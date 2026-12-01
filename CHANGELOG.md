@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Preserve request admission failures in transactional edit checks and report invalid Lucid
+  transaction arguments separately from unavailable storage.
+- Coalesce concurrent effective guard authentication and require context middleware on unsafe
+  effective routes even while idle. Empty named Auth guard options select the configured default
+  for Masquerade route classification.
+- Verify Account Kit blocker coverage after deferred router commit. Managed routes also check
+  the current registration before serving exempt actions.
+
 - Close the mode transition matrix and validate lifecycle columns in fresh SQLite and PostgreSQL
   schemas. Idle rows no longer retain the previous mode ID.
 - Hide expired modes from raw status and the operator listing while retaining the context token

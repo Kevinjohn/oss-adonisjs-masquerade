@@ -1,3 +1,4 @@
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { symbols } from '@adonisjs/auth'
 import type { SessionUserProviderContract } from '@adonisjs/auth/types/session'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -143,21 +144,20 @@ test('account inspection sees the host transaction and rejection rolls back its 
   assert.deepEqual(await service.status({}), active)
 })
 
-test('the guard fails closed for an unrelated connection and an unsupported authority', async ({
+test('the guard distinguishes invalid transactions from an unsupported authority', async ({
   assert,
   cleanup,
 }) => {
   const { sql, core, create, service, request } = await transactionFixture(cleanup)
-  assert.equal(
-    await errorCode(() =>
-      sql.second.transaction((trx) => service.assertActiveInTransaction(request, trx))
-    ),
-    'E_MASQUERADE_UNAVAILABLE'
-  )
-  assert.equal(
-    await errorCode(() => service.assertActiveInTransaction(request, sql.client)),
-    'E_MASQUERADE_UNAVAILABLE'
-  )
+  const completed = await sql.client.transaction()
+  await completed.rollback()
+  const message = 'Masquerade requires a live transaction from the configured Lucid write client'
+  for (const attempt of [
+    () => sql.second.transaction((trx) => service.assertActiveInTransaction(request, trx)),
+    () => service.assertActiveInTransaction(request, sql.client),
+    () => service.assertActiveInTransaction(request, completed),
+  ])
+    await assert.rejects(attempt, InvalidArgumentsException, message)
   const unsupported = await create(sql.store, core.config.authority)
   await unsupported.resolve(request)
   assert.equal(

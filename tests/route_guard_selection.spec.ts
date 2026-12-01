@@ -75,11 +75,28 @@ test('route selection rejects mixed, ambiguous and unknown explicit guards', ({ 
   )
 })
 
-test('an auth middleware that names no usable guard fails closed', ({ assert }) => {
+test('empty auth options select the configured default in both forms', ({ assert }) => {
+  for (const configured of [
+    route([]),
+    { middleware: { all: () => [{ name: 'auth', args: [[]] }] } },
+  ]) {
+    assert.deepEqual(
+      selectRouteGuard({
+        route: configured,
+        defaultGuard: 'web_effective',
+        effectiveRawGuards: effective,
+        registeredRawGuards: ['web', 'api'],
+      }),
+      { kind: 'effective', raw: 'web' }
+    )
+  }
+})
+
+test('an auth middleware with malformed guard names fails closed', ({ assert }) => {
   assert.throws(
     () =>
       selectRouteGuard({
-        route: route([]),
+        route: { middleware: { all: () => [{ name: 'auth', args: [{ guards: [3] }] }] } },
         defaultGuard: 'web_effective',
         effectiveRawGuards: effective,
         registeredRawGuards: ['web', 'api'],

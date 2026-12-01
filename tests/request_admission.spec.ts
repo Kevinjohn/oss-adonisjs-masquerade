@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { admitOnce } from '../src/request_admission.ts'
 import type { RequestAdmission } from '../src/types.ts'
+import { rejects } from 'node:assert/strict'
 import { fixture } from './helpers/core.ts'
 import type { User } from './helpers/core.ts'
 
@@ -112,3 +113,47 @@ test('the admitted mode view retains its token and deadline after another reques
   assert.deepEqual(fresh.view, status)
   assert.notDeepEqual(fresh.view, active)
 })
+
+for (const failure of ['blocked', 'unavailable'] as const) {
+  test(`transaction guard returns a pending conflict, then preserves the ${failure} admission cause`, async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const service = await f.create()
+    await f.start(service, {}, 'edit')
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const read = f.store.read.bind(f.store)
+    f.store.read = async (owner) => {
+      entered.resolve()
+      await release.promise
+      if (failure === 'unavailable') throw new Error('store offline')
+      return read(owner)
+    }
+    const request = { denied: true }
+    const resolution = service.resolve(request).catch((cause: unknown) => cause)
+    await entered.promise
+    try {
+      await rejects(() => service.assertActiveInTransaction(request, {}), {
+        code: 'E_MASQUERADE_CONTEXT_CHANGED',
+      })
+    } finally {
+      release.resolve()
+    }
+    const cause = await resolution
+    assert.propertyVal(
+      cause as object,
+      'code',
+      failure === 'blocked' ? 'E_MASQUERADE_NOT_ALLOWED' : 'E_MASQUERADE_UNAVAILABLE'
+    )
+    for (const attempt of [
+      () => service.assertActiveInTransaction(request, {}),
+      () => service.resolveView(request),
+      () => service.resolve(request),
+    ])
+      await rejects(attempt, (error: unknown) => error === cause)
+    assert.equal(f.state.authenticateCount, 3)
+    const stored = await read(f.owner)
+    assert.equal(stored?.state, 'active')
+  })
+}
