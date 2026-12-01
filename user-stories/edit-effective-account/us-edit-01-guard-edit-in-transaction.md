@@ -2,7 +2,7 @@
 
 As an application developer, I want to recheck an admitted support edit in the transaction that writes it so that a mode that ended or lost eligibility before the check cannot authorise the write.
 
-**Status:** Current in source for handlers that opt in and supply a compatible store and authority. The guard APIs are unreleased and require a [build from the current checkout](../../docs/guide/setup.md#generate-the-starter-files) beyond `v0.10.0`.
+**Status:** Current from v0.11.0 for handlers that opt in and supply a compatible store and authority.
 **Access:** Application developer wiring an authorised edit-mode handler, with transaction-aware account inspection and a store that supports locking reads.
 **Entry:** Inside the host's write transaction, after [effective-route admission and target authorisation](us-actor-03-edit-effective-account.md), call `runtime.service.assertActiveInTransaction(ctx, trx)` immediately before the write.
 **Documentation:** [Guard an irreversible edit](../../docs/guide/usage.md#guard-an-irreversible-edit), [transaction-time edit checks](../../docs/guide/security.md#transaction-time-edit-checks), [custom store contract](../../docs/guide/custom-stores.md#contract).

@@ -214,8 +214,7 @@ offer a bypass for it during support mode.
 
 ### Guard an irreversible edit
 
-The transaction-time edit guard is unreleased and requires a [build from the current checkout](setup.md#generate-the-starter-files).
-The `v0.10.0` tarball lacks the guard, locking read and transaction-bound account inspection APIs.
+The transaction-time edit guard, locking read and transaction-bound account inspection are available from [v0.11.0](setup.md#generate-the-starter-files).
 
 Ordinary edit routes use the request's admitted identity and mode snapshot. To recheck the mode
 at write time, call `runtime.service.assertActiveInTransaction(ctx, trx)` after the route

@@ -10,7 +10,7 @@ This refresh reconciles package implementation, exported runtime APIs, the new s
 
 Targeted audit reconciliation at `bc612708` covers the scaffold’s context enforcement in US-SETUP-01 and route verification in US-OPS-02. Both stories retain their operator status.
 
-The targeted update at `3faa87d` reconciles ordinary edit admission and account invalidation in US-ACTOR-03 and US-ACCOUNT-03, and adds US-EDIT-01 for the unreleased transaction-time edit guard. The catalogue now contains 26 stories.
+The targeted update at `3faa87d` reconciles ordinary edit admission and account invalidation in US-ACTOR-03 and US-ACCOUNT-03, and adds US-EDIT-01 for the transaction-time edit guard released in v0.11.0. The catalogue now contains 26 stories.
 
 ## Index
 
