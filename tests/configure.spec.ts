@@ -212,17 +212,16 @@ test.group('Masquerade configure scaffold', (group) => {
       assert.include(f.registered, 'router:after:#middleware/share_masquerade_status_middleware')
 
       const middlewarePath = join(f.root, 'app/middleware/share_masquerade_status_middleware.ts')
-      if (process.env.TEST_BUILT_EXPORTS !== '1') {
-        // Source tests run before the first package build.
-        const source = await readFile(middlewarePath, 'utf8')
-        await writeFile(
-          middlewarePath,
-          source.replace(
-            '@kevinjohn/adonisjs-masquerade/http',
-            new URL('../src/http/main.ts', import.meta.url).href
-          )
-        )
-      }
+      // The temp host has the dependencies linked, but cannot resolve this package as its own.
+      const httpModule =
+        process.env.TEST_BUILT_EXPORTS === '1'
+          ? import.meta.resolve('@kevinjohn/adonisjs-masquerade/http')
+          : new URL('../src/http/main.ts', import.meta.url).href
+      const source = await readFile(middlewarePath, 'utf8')
+      await writeFile(
+        middlewarePath,
+        source.replace('@kevinjohn/adonisjs-masquerade/http', httpModule)
+      )
       const module = await import(pathToFileURL(middlewarePath).href)
       const middleware = new module.default()
       const status = {
@@ -237,7 +236,7 @@ test.group('Masquerade configure scaffold', (group) => {
       const run = async (kind: string, authenticated: boolean, fail = false) => {
         const edge: Record<string, unknown>[] = []
         const headers = new Map<string, string>()
-        const varies: string[][] = ([] = [])
+        const varies: string[][] = []
         const inertia: unknown[] = []
         let continued = false
         let admissionCalled = false
