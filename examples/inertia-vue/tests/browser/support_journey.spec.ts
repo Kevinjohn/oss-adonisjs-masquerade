@@ -494,9 +494,10 @@ test.group('Inertia Vue browser journey', (group) => {
           { once: true }
         )
       })
-      mock.timers.setTime(deadline + 1)
+      // Hold workspace props captured before the server observes the deadline.
       await page.clock.runFor(deadline - now + 1)
       await navigationCaptured
+      mock.timers.setTime(deadline + 1)
       await releaseWorkspaceIdentity(page, 0)
       await assertWorkspaceHidden(page, assert)
       releaseNavigation()
@@ -505,7 +506,7 @@ test.group('Inertia Vue browser journey', (group) => {
       await page.locator('time').first().waitFor()
       await assertWorkspaceHidden(page, assert, 'blocked')
       assert.isTrue(await page.getByRole('button', { name: 'Stop support mode' }).isEnabled())
-      // A fresh document receives already-expired active props; raw status does not clear the mode.
+      // A fresh document receives the idle projection once the server observes expiry.
       await page.unrouteAll({ behavior: 'wait' })
       await page.addInitScript(() => {
         ;(globalThis as any).expiredMountVisits = 0
@@ -515,7 +516,9 @@ test.group('Inertia Vue browser journey', (group) => {
         })
       })
       await page.reload()
-      await assertWorkspaceHidden(page, assert, 'blocked')
+      await page.getByRole('button', { name: 'Start support mode' }).waitFor()
+      assert.equal(await page.getByRole('button', { name: 'Stop support mode' }).count(), 0)
+      assert.notInclude(await page.locator('main').innerText(), 'customer-one@example.test')
       await page.evaluate(() => {
         ;(globalThis as any).expiredVisits = 0
         ;(globalThis as any).document.addEventListener('inertia:before', (event: any) => {
@@ -528,8 +531,13 @@ test.group('Inertia Vue browser journey', (group) => {
       })
       assert.equal(await page.evaluate(() => (globalThis as any).expiredVisits), 0)
       assert.equal(await page.evaluate(() => (globalThis as any).expiredMountVisits), 0)
-      await assertWorkspaceHidden(page, assert, 'blocked')
-      await page.getByRole('button', { name: 'Stop support mode' }).click()
+      assert.notInclude(await page.locator('main').innerText(), 'customer-one@example.test')
+      await selectCustomer(page, 1)
+      await page.getByLabel('Reason for support').fill('Review after expiry')
+      await page.getByRole('button', { name: 'Start support mode' }).click()
+      await page.waitForURL('**/support/recovery')
+      await page.getByText('The support context changed.', { exact: false }).waitFor()
+      await page.getByRole('link', { name: 'Check current status' }).click()
       await page.getByRole('button', { name: 'Start support mode' }).waitFor()
     } finally {
       releaseNavigation()
