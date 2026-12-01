@@ -16,6 +16,7 @@ test('fresh modes and events tables enforce lifecycle constraints at the databas
       { access: 'other' },
       { access: null },
       { mode_id: null },
+      { ended_mode_fingerprint: 'a'.repeat(64) },
       { target_id: null },
       { target_incarnation: null },
       { actor_stamp_hash: null },
@@ -43,6 +44,8 @@ test('fresh modes and events tables enforce lifecycle constraints at the databas
     assert.equal(stopped.status, 'applied')
     for (const invalid of [
       { mode_id: start.next.modeId },
+      { ended_mode_fingerprint: null },
+      { ended_mode_fingerprint: 'short' },
       { access: 'view' },
       { target_id: 'peter-parker' },
       { reason: 'Support request' },

@@ -223,7 +223,7 @@ interface ResolvedContext {
 | `target_id`, `target_incarnation`, `actor_stamp_hash`, `target_stamp_hash`, `reason` | Set while active, null while idle; stamps are `sha256` hex                                                                                            |
 | `started_at`, `expires_at`, `updated_at`                                             | UTC; active rows require `expires_at > started_at`                                                                                                    |
 
-Malformed rows fail closed. A reused ID with a different incarnation is a different owner key. Idle rows retain the owner key, revision, nonce, last transition ID and update time. The ending audit event retains the previous active mode ID. Later idle control outcomes omit it.
+Malformed rows fail closed. A reused ID with a different incarnation is a different owner key. Idle rows retain the owner key, revision, nonce, last transition ID and update time. The ending audit event retains the previous active mode ID. Later idle control outcomes omit it. The Lucid adapter stores a private fingerprint in `ended_mode_fingerprint` while the row is idle, so the next start cannot reuse that ID after audit retention. The public row omits the fingerprint.
 
 ### 6.2 Audit table `masquerade_events`
 

@@ -87,3 +87,46 @@ for (const backend of ['memory', 'Lucid'] as const) {
     }
   })
 }
+
+for (const backend of ['memory', 'Lucid'] as const) {
+  test(`${backend} rejects reuse of the ended mode ID after pruning its audit events`, async ({
+    assert,
+  }) => {
+    const sql = backend === 'Lucid' ? await sqlFixture() : undefined
+    const store: ControlStore = sql?.store ?? new MemoryControlStore()
+    const start = transition()
+    const end = endingTransition(start.next)
+    const { owner } = start
+
+    try {
+      await store.compareAndSet(start)
+      await store.compareAndSet(end)
+      assert.equal(await store.pruneEvents({ before: '2027-01-01T00:00:00.000Z', limit: 2 }), 2)
+      assert.deepEqual(await store.read(owner), end.next)
+
+      const restart = transition(3)
+      const fresh = {
+        ...restart,
+        owner,
+        next: { ...restart.next, ...owner, revisionNonce: 'b'.repeat(32) },
+        event: { ...restart.event, ...owner },
+      }
+      const endedModeId = start.next.modeId
+      await assert.rejects(
+        () =>
+          store.compareAndSet({
+            ...fresh,
+            next: { ...fresh.next, modeId: endedModeId },
+            event: { ...fresh.event, modeId: endedModeId },
+          }),
+        'Masquerade is unavailable'
+      )
+      assert.deepEqual(await store.read(owner), end.next)
+      const restarted = await store.compareAndSet(fresh)
+      assert.equal(restarted.status, 'applied')
+      assert.deepEqual(await store.read(owner), fresh.next)
+    } finally {
+      await sql?.cleanup()
+    }
+  })
+}

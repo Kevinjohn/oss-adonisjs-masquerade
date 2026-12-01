@@ -9,7 +9,7 @@ import type {
   OwnerKey,
   CasOutcome,
 } from '../types.ts'
-import { assertValidTransition } from '../transition_validation.ts'
+import { validateTransition } from '../transition_validation.ts'
 import { assertControlOutcome } from '../control_outcome_validation.ts'
 import { requireValidModeRow } from '../row_validation.ts'
 
@@ -30,7 +30,7 @@ function key(owner: OwnerKey): string {
  */
 export class MemoryControlStore implements ControlStore {
   readonly testOnly = true
-  #rows = new Map<string, ModeRow>()
+  #rows = new Map<string, { row: ModeRow; endedModeFingerprint: string | null }>()
   #events: AuditEvent[] = []
   get events(): AuditEvent[] {
     return structuredClone(this.#events)
@@ -48,7 +48,7 @@ export class MemoryControlStore implements ControlStore {
    * ```
    */
   async read(owner: OwnerKey): Promise<ModeRow | null> {
-    return structuredClone(this.#rows.get(key(owner)) ?? null)
+    return structuredClone(this.#rows.get(key(owner))?.row ?? null)
   }
   /**
    * Replace an expected mode row and append its transition event together.
@@ -66,18 +66,16 @@ export class MemoryControlStore implements ControlStore {
   async compareAndSet(input: CompareAndSetInput): Promise<CasOutcome> {
     // The same row checks as the Lucid store, so tests cannot pass with rows a database rejects.
     requireValidModeRow(input.next, input.owner)
-    const current = this.#rows.get(key(input.owner))
+    const ownerKey = key(input.owner)
+    const previous = this.#rows.get(ownerKey)
+    const current = previous?.row ?? null
     if ((current?.revision ?? null) !== input.expected) return { status: 'conflict' }
-    const ended =
-      current?.state === 'idle' && input.event.kind === 'started'
-        ? this.#events.find((event) => event.id === current.lastTransitionId)
-        : undefined
-    assertValidTransition(input, current ?? null, ended?.modeId)
+    const endedModeFingerprint = validateTransition(input, current, previous?.endedModeFingerprint)
     if (this.#events.some((event) => event.id === input.event.id))
       throw new RuntimeException('Duplicate audit event ID')
     const next = structuredClone(input.next)
     const event = structuredClone(input.event)
-    this.#rows.set(key(input.owner), next)
+    this.#rows.set(ownerKey, { row: next, endedModeFingerprint })
     this.#events.push(event)
     return { status: 'applied', transitionId: event.id }
   }
@@ -106,6 +104,7 @@ export class MemoryControlStore implements ControlStore {
   async expiredBatch(input: { now: Instant; limit: number }): Promise<ModeRow[]> {
     return structuredClone(
       [...this.#rows.values()]
+        .map(({ row }) => row)
         .filter((row) => row.state === 'active' && row.expiresAt <= input.now)
         .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
         .slice(0, input.limit)
@@ -122,6 +121,7 @@ export class MemoryControlStore implements ControlStore {
   async activeBatch(input: { limit: number }): Promise<ModeRow[]> {
     return structuredClone(
       [...this.#rows.values()]
+        .map(({ row }) => row)
         .filter((row) => row.state === 'active')
         .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
         .slice(0, input.limit)

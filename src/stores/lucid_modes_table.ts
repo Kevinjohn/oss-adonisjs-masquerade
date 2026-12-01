@@ -34,6 +34,7 @@ export function createMasqueradeModesTableV1(
   table.string('state', 6).notNullable()
   table.string('access', 8).nullable()
   table.string('mode_id', 36).nullable()
+  table.string('ended_mode_fingerprint', 64).nullable()
   table.string('last_transition_id', 36).notNullable()
   table.string('target_id', 255).nullable()
   table.string('target_incarnation', 128).nullable()
@@ -49,10 +50,11 @@ export function createMasqueradeModesTableV1(
   table.check(
     `(state = 'idle' AND mode_id IS NULL AND access IS NULL AND target_id IS NULL
       AND target_incarnation IS NULL AND actor_stamp_hash IS NULL AND target_stamp_hash IS NULL
-      AND reason IS NULL AND started_at IS NULL AND expires_at IS NULL)
+      AND reason IS NULL AND started_at IS NULL AND expires_at IS NULL
+      AND ended_mode_fingerprint IS NOT NULL AND length(ended_mode_fingerprint) = 64)
     OR (state = 'active' AND mode_id IS NOT NULL AND access IS NOT NULL AND target_id IS NOT NULL
       AND target_incarnation IS NOT NULL AND actor_stamp_hash IS NOT NULL AND target_stamp_hash IS NOT NULL
-      AND started_at IS NOT NULL AND expires_at IS NOT NULL)`,
+      AND started_at IS NOT NULL AND expires_at IS NOT NULL AND ended_mode_fingerprint IS NULL)`,
     [],
     'masquerade_modes_lifecycle_check'
   )

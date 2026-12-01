@@ -1,12 +1,13 @@
+import { createHash } from 'node:crypto'
 import { E_MASQUERADE_UNAVAILABLE } from './errors.ts'
 import type { ActiveModeRow, CompareAndSetInput, ModeRow } from './types.ts'
 
-/** Checks that the audit record describes a legal state change carried by the CAS. */
-export function assertValidTransition(
+/** Validate the CAS and return the storage-only fingerprint for an idle row. */
+export function validateTransition(
   input: CompareAndSetInput,
   current: ModeRow | null,
-  endedModeId?: unknown
-): void {
+  endedModeFingerprint: unknown
+): string | null {
   const { owner, next, event } = input
   if (
     next.namespace !== owner.namespace ||
@@ -31,7 +32,10 @@ export function assertValidTransition(
       if (
         current?.state === 'active' ||
         next.state !== 'active' ||
-        next.modeId === endedModeId ||
+        (current?.state === 'idle' &&
+          (typeof endedModeFingerprint !== 'string' ||
+            !/^[0-9a-f]{64}$/.test(endedModeFingerprint) ||
+            fingerprintModeId(next.modeId) === endedModeFingerprint)) ||
         (event.reason ?? null) !== next.reason
       )
         throw new E_MASQUERADE_UNAVAILABLE()
@@ -55,4 +59,9 @@ export function assertValidTransition(
     event.targetIncarnation !== mode.targetIncarnation
   )
     throw new E_MASQUERADE_UNAVAILABLE()
+  return next.state === 'idle' ? fingerprintModeId(mode.modeId) : null
+}
+
+function fingerprintModeId(modeId: string): string {
+  return createHash('sha256').update(modeId).digest('hex')
 }

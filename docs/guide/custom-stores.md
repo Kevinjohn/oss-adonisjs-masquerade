@@ -40,9 +40,9 @@ or audit write during this read. Ordinary request admission requires only `read`
 A start creates an active row from absence or idle. A stop, expiry or invalidation takes an active
 row to idle. The row and event advance one revision from the expected revision, rotate the nonce,
 and share the same timestamp and transition ID. The timestamp may equal the previous update time.
-A new start uses a new mode ID and cannot reuse the previous mode ID when the ending audit event
-referenced by the idle row is still retained. The end event keeps the active row's ID and target
-projection. The idle row clears them. Only a start can carry a reason. Validate each incoming
+A new start uses a new mode ID and cannot reuse the immediately preceding mode ID. Keep a
+private fingerprint in idle storage so this check survives audit retention. The end event keeps
+the active row's ID and target projection. The public idle row clears those fields and does not expose the fingerprint. Only a start can carry a reason. Validate each incoming
 row and event and reject malformed stored rows before using them.
 
 `applied` means the row and event committed together. `conflict` means the expected revision did not match and this attempt did not commit. `indeterminate` means the commit acknowledgement was lost and the transaction may have committed; preserve and return its transition ID. The caller reports the operation as unavailable and recovers through status. Never turn an uncertain result into a definite failure or retry it as if nothing committed.
