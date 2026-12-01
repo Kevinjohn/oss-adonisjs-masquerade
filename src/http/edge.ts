@@ -35,6 +35,12 @@ class MasqueradeEdge {
   /**
    * Share only authenticated effective-route status. Use in global presentation middleware
    * after the context middleware, where native auth still owns unauthenticated responses.
+   *
+   * @example
+   * ```ts
+   * await masqueradeEdge.shareEffective(ctx)
+   * return next()
+   * ```
    */
   async shareEffective(ctx: HttpContext): Promise<ModeView | undefined> {
     const runtime = await resolveRuntime(ctx)
