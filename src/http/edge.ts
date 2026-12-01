@@ -65,8 +65,7 @@ class MasqueradeEdge {
  * @example
  * ```ts
  * import { masqueradeEdge } from '@kevinjohn/adonisjs-masquerade/http'
- * import { errors as authErrors } from '@adonisjs/auth'
-import type { HttpContext } from '@adonisjs/core/http'
+ * import type { HttpContext } from '@adonisjs/core/http'
  * import type { NextFn } from '@adonisjs/core/types/http'
  *
  * export default class ShareSupportStateMiddleware {
@@ -85,8 +84,7 @@ export const masqueradeEdge = new MasqueradeEdge()
  * @example
  * ```ts
  * import { contextField, masqueradeEdge } from '@kevinjohn/adonisjs-masquerade/http'
- * import { errors as authErrors } from '@adonisjs/auth'
-import type { HttpContext } from '@adonisjs/core/http'
+ * import type { HttpContext } from '@adonisjs/core/http'
  *
  * export async function supportContextInput(ctx: HttpContext) {
  *   return contextField(await masqueradeEdge.share(ctx))

@@ -477,18 +477,26 @@ function defaultExportExpression(
   const expression = unwrapExpression(ts, exports[0].expression)
   if (!expression || !ts.isIdentifier(expression)) return expression
   const binding = expression.text
-  const declaration = file.statements
+  const match = file.statements
     .filter(ts.isVariableStatement)
-    .filter(
-      (statement) =>
-        (statement.pos < exports[0].pos &&
-          statement.declarationList.flags & ts.NodeFlags.Const &&
-          !(statement.declarationList.flags & ts.NodeFlags.Const)) ||
-        !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    .flatMap((statement) =>
+      statement.declarationList.declarations.map((declaration) => ({ statement, declaration }))
     )
-    .flatMap((statement) => [...statement.declarationList.declarations])
-    .find((item) => ts.isIdentifier(item.name) && item.name.text === binding)
-  if (!declaration?.initializer) return undefined
+    .find(
+      ({ declaration }) => ts.isIdentifier(declaration.name) && declaration.name.text === binding
+    )
+  if (!match) return undefined
+  const { statement, declaration } = match
+  if (
+    statement.pos >= exports[0].pos ||
+    !(statement.declarationList.flags & ts.NodeFlags.Const) ||
+    statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ||
+    !declaration.initializer
+  ) {
+    throw new InvalidArgumentsException(
+      'Could not resolve the default export of config/database.ts. Declare it as a local const before exporting it.'
+    )
+  }
   const { name, initializer } = declaration
   function hasOtherReference(node: TypeScript.Node): boolean {
     if (node === name || node === expression || ts.isTypeQueryNode(node)) return false

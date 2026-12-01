@@ -927,6 +927,44 @@ export default {
     }
   })
 
+  for (const [description, databaseConfig] of [
+    [
+      'a later const declaration',
+      `export default databaseConfig
+const databaseConfig = {
+  connection: 'main',
+  connections: { main: { migrations: { paths: ['database/themyscira'] } } },
+}`,
+    ],
+    [
+      'a mutable binding',
+      `let databaseConfig = {
+  connection: 'main',
+  connections: { main: { migrations: { paths: ['database/hells-kitchen'] } } },
+}
+export default databaseConfig`,
+    ],
+  ]) {
+    test(`refuses a default database export using ${description} before generating files`, async ({
+      assert,
+      fs,
+    }) => {
+      const f = await configureFixture(fs, false)
+      try {
+        await f.fs.create('config/database.ts', databaseConfig)
+        const command = f.command({ namespace: 'support', guard: 'web' })
+        await assert.rejects(
+          () => configure(command as never),
+          /^Could not resolve the default export of config\/database\.ts\./
+        )
+        assert.isEmpty(await listScaffoldPaths(f.root))
+        await assert.rejects(() => readdir(join(f.root, 'database')), /ENOENT/)
+      } finally {
+        await f.dispose()
+      }
+    })
+  }
+
   test('refuses partly dynamic migration paths before generating any files', async ({
     assert,
     fs,
