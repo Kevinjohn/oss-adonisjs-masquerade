@@ -28,7 +28,8 @@ for (const backend of ['memory', 'Lucid'] as const) {
         },
         null
       )
-      assert.equal((await store.compareAndSet(start)).status, 'applied')
+      const started = await store.compareAndSet(start)
+      assert.equal(started.status, 'applied')
       const next = transition(2)
       await rejection(
         {
@@ -40,7 +41,8 @@ for (const backend of ['memory', 'Lucid'] as const) {
         start.next
       )
 
-      assert.equal((await store.compareAndSet(end)).status, 'applied')
+      const stopped = await store.compareAndSet(end)
+      assert.equal(stopped.status, 'applied')
       const restart = transition(3)
       const validRestart: CompareAndSetInput & { next: typeof restart.next } = {
         ...restart,
@@ -76,7 +78,8 @@ for (const backend of ['memory', 'Lucid'] as const) {
         await rejection({ ...validRestart, ...invalid }, end.next)
 
       // An unchanged millisecond is valid; each accepted transition still rotates the nonce.
-      assert.equal((await store.compareAndSet(validRestart)).status, 'applied')
+      const restarted = await store.compareAndSet(validRestart)
+      assert.equal(restarted.status, 'applied')
       assert.deepEqual(await store.read(owner), validRestart.next)
       if (sql) assert.lengthOf(await sql.client.from('masquerade_events'), 3)
     } finally {

@@ -7,7 +7,8 @@ test('fresh modes and events tables enforce lifecycle constraints at the databas
   const f = await sqlFixture()
   try {
     const start = transition()
-    assert.equal((await f.store.compareAndSet(start)).status, 'applied')
+    const started = await f.store.compareAndSet(start)
+    assert.equal(started.status, 'applied')
     const modes = f.client.from('masquerade_modes')
     const events = f.client.from('masquerade_events')
     for (const invalid of [
@@ -38,7 +39,8 @@ test('fresh modes and events tables enforce lifecycle constraints at the databas
       await assert.rejects(() => events.clone().update(invalid), /check constraint/i)
 
     const end = endingTransition(start.next)
-    assert.equal((await f.store.compareAndSet(end)).status, 'applied')
+    const stopped = await f.store.compareAndSet(end)
+    assert.equal(stopped.status, 'applied')
     for (const invalid of [
       { mode_id: start.next.modeId },
       { access: 'view' },

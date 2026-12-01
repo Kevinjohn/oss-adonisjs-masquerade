@@ -145,6 +145,37 @@ test('stale start and stop cannot overwrite or clear the current winner', async 
   )
 })
 
+test('a malformed start token is audited with the requested fields before a row exists', async ({
+  assert,
+}) => {
+  const f = fixture()
+  const service = await f.create()
+  assert.equal(
+    await errorCode(() =>
+      service.start(
+        {},
+        {
+          targetId: 'peter-parker',
+          access: 'view',
+          reason: 'Support request',
+          expectedContext: 'malformed',
+        }
+      )
+    ),
+    'E_MASQUERADE_CONTEXT_REQUIRED'
+  )
+  const [denied] = f.store.events
+  assert.include(denied, {
+    kind: 'start_denied',
+    targetId: 'peter-parker',
+    access: 'view',
+    revision: 0,
+  })
+  assert.notProperty(denied, 'modeId')
+  assert.notProperty(denied, 'reason')
+  assert.isNull(await f.store.read(f.owner))
+})
+
 test('idle controls never attach a previous mode ID and denied starts retain bounded intent', async ({
   assert,
 }) => {

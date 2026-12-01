@@ -61,7 +61,8 @@ test('admission that reaches the deadline during policy checks rejects and recor
   const service = await f.create()
   assert.equal(await errorCode(() => service.resolve({})), 'E_MASQUERADE_CONTEXT_CHANGED')
   assert.equal(f.store.events.at(-1)?.kind, 'expired')
-  assert.equal((await f.store.read(f.owner))?.state, 'idle')
+  const ended = await f.store.read(f.owner)
+  assert.equal(ended?.state, 'idle')
 })
 
 for (const invalidation of [
