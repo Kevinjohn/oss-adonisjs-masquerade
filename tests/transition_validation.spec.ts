@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { assertValidTransition } from '../src/transition_validation.ts'
+import { validateTransition } from '../src/transition_validation.ts'
 import { assertControlOutcome } from '../src/control_outcome_validation.ts'
 import type { ActiveModeRow, CompareAndSetInput, ControlOutcomeEvent } from '../src/types.ts'
 
@@ -44,7 +44,7 @@ function start(): CompareAndSetInput {
 }
 
 test('accepts a start whose event describes the committed row', ({ assert }) => {
-  assert.doesNotThrow(() => assertValidTransition(start(), null))
+  assert.isNull(validateTransition(start(), null, undefined))
 })
 
 for (const [name, change] of [
@@ -78,7 +78,7 @@ for (const [name, change] of [
   test(`rejects a transition that ${name}`, ({ assert }) => {
     const input = start()
     change(input)
-    assert.throws(() => assertValidTransition(input, null), 'Masquerade is unavailable')
+    assert.throws(() => validateTransition(input, null, undefined), 'Masquerade is unavailable')
   })
 
 test('control outcomes accept only outcome kinds', ({ assert }) => {
