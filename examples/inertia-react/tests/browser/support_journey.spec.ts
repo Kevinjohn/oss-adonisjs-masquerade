@@ -352,6 +352,7 @@ test.group('React support browser journey', (group) => {
       await page.getByText('The support context changed.', { exact: false }).waitFor()
       await page.getByRole('link', { name: 'Check current status' }).click()
       await page.getByRole('button', { name: 'Start support mode' }).waitFor()
+      await page.clock.setFixedTime(deadline)
       await page.getByLabel('Customer').selectOption({ label: 'Customer One' })
       await page.getByLabel('Reason for support').fill('Recovery after expiry')
       await page.getByRole('button', { name: 'Start support mode' }).click()
