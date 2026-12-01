@@ -101,7 +101,7 @@ test.group('masquerade HTTP boundary', () => {
   }) => {
     const f = fixture()
     const service = await f.create()
-    const current = (await service.status({})).contextToken
+    const { contextToken: current } = await service.status({})
     const malformed = `0.${'a'.repeat(32)}`
     for (const [body, status, code] of [
       [{ targetId: 'matt-murdock' }, 428, 'E_MASQUERADE_CONTEXT_REQUIRED'],

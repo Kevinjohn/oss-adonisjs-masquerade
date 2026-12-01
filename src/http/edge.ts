@@ -18,8 +18,10 @@ class MasqueradeEdge {
    */
   async share(ctx: HttpContext): Promise<ModeView> {
     const runtime = await resolveRuntime(ctx)
-    if (runtime.selectGuard(ctx).kind === 'effective')
-      return this.#shareMode(ctx, (await runtime.admit(ctx)).view)
+    if (runtime.selectGuard(ctx).kind === 'effective') {
+      const { view } = await runtime.admit(ctx)
+      return this.#shareMode(ctx, view)
+    }
     const mode = await runtime.service.status(ctx)
     // Raw status retains the persisted token until a control or admission clears the mode.
     return this.#shareMode(

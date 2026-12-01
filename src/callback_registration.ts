@@ -66,7 +66,7 @@ export class MasqueradeCallbackRegistration {
   }
 
   /** Share an in-flight resolution and allow a later call to retry a failed factory. */
-  [resolveCallbacks](): Promise<Callbacks | undefined> {
+  [resolveCallbacks](): Promise<MasqueradeCallbacks<unknown, unknown> | undefined> {
     const registration = this.#registration
     switch (registration.kind) {
       case 'unregistered':

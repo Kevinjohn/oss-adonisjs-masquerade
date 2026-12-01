@@ -75,8 +75,9 @@ test.group('Masquerade callback registry', () => {
     assert.strictEqual(concurrent, pending)
     const outcomes = Promise.allSettled([pending, concurrent])
     first.reject(new Error('Peter Parker callback unavailable'))
+    const settled = await outcomes
     assert.deepEqual(
-      (await outcomes).map(({ status }) => status),
+      settled.map(({ status }) => status),
       ['rejected', 'rejected']
     )
     assert.equal(calls, 1)

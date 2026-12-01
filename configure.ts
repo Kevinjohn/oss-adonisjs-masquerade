@@ -397,13 +397,13 @@ async function loadDatabaseConfig(command: Configure): Promise<DatabaseConfig | 
   }
   const paths: string[] = []
   for (const entry of pathsNode.elements) {
-    const path = literalString(ts, entry)
-    if (!path) {
+    const directory = literalString(ts, entry)
+    if (!directory) {
       throw new InvalidArgumentsException(
         'Could not resolve migrations.paths in config/database.ts. Use non-empty static paths before running configure.'
       )
     }
-    paths.push(path)
+    paths.push(directory)
   }
   return {
     connection: selected,
