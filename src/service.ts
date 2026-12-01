@@ -461,12 +461,17 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         typeof fields.targetId === 'number' && Number.isSafeInteger(fields.targetId)
           ? String(fields.targetId)
           : fields.targetId
-      const attempted: AttemptedStart = {
-        ...(isBoundedString(targetIdForAudit, 255) ? { targetId: targetIdForAudit } : {}),
-        ...(fields.access === undefined || fields.access === 'view' || fields.access === 'edit'
-          ? { access: fields.access ?? 'view' }
-          : {}),
-      }
+      const attempted: AttemptedStart =
+        targetIdForAudit === actor.id
+          ? {}
+          : {
+              ...(isBoundedString(targetIdForAudit, 255) ? { targetId: targetIdForAudit } : {}),
+              ...(fields.access === undefined ||
+              fields.access === 'view' ||
+              fields.access === 'edit'
+                ? { access: fields.access ?? 'view' }
+                : {}),
+            }
       phase = { kind: 'parsed', row, attempted }
       requireControlToken(token, buildContextToken(owner, row))
       // §6.4 Any: a revision at Number.MAX_SAFE_INTEGER fails closed.

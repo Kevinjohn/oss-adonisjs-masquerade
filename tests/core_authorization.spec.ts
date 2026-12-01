@@ -240,13 +240,45 @@ test('self-targeting, missing and ineligible targets are denied without target e
     assert.isNull(await f.store.read(f.owner))
     // A parsed request records the requested target and access, never an inspected incarnation;
     // self-targeting is invalid input and records neither.
-    if (kind === 'self') assert.notProperty(f.store.events[0], 'targetId')
-    else {
+    if (kind === 'self') {
+      assert.notProperty(f.store.events[0], 'targetId')
+      assert.notProperty(f.store.events[0], 'access')
+    } else {
       assert.equal(f.store.events[0].targetId, 'b')
       assert.equal(f.store.events[0].access, 'view')
     }
     assert.notProperty(f.store.events[0], 'targetIncarnation')
   }
+})
+
+test('a numeric self-target omits start audit selection before account inspection', async ({
+  assert,
+}) => {
+  const f = fixture()
+  const actorId = '42'
+  f.users.set(actorId, { ...f.users.get('a')!, id: actorId })
+  const service = await f.create()
+  const { contextToken } = await service.status({ actorId })
+
+  assert.equal(
+    await errorCode(() =>
+      service.start(
+        { actorId },
+        {
+          targetId: 42,
+          reason: 'Support request',
+          access: 'edit',
+          expectedContext: contextToken,
+        }
+      )
+    ),
+    'E_MASQUERADE_INVALID_INPUT'
+  )
+  assert.equal(f.state.inspectCount, 0)
+  const [denied] = f.store.events
+  assert.equal(denied.kind, 'start_denied')
+  assert.notProperty(denied, 'targetId')
+  assert.notProperty(denied, 'access')
 })
 
 test('incarnation and namespace isolate rows and no-row contexts; client actor substitution rejected', async ({
