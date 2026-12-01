@@ -116,6 +116,15 @@ test.group('Inertia Vue browser journey', (group) => {
     assert.equal(await page.getByRole('link', { name: 'Open customer details' }).count(), 0)
   }
 
+  async function assertIdleWorkspace(page: any, assert: any) {
+    await page.getByRole('button', { name: 'Start support mode' }).waitFor()
+    assert.equal(await page.locator('[data-workspace-identity="current"]').count(), 0)
+    assert.equal(await page.locator('.support-banner').count(), 0)
+    assert.equal(await page.getByRole('link', { name: 'Open customer details' }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: 'Stop support mode' }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: 'Save preference' }).count(), 0)
+  }
+
   group.setup(async () => {
     await testUtils.db().migrate()
     await resetDemoAccounts()
@@ -502,10 +511,8 @@ test.group('Inertia Vue browser journey', (group) => {
       releaseNavigation()
       await page.waitForFunction(() => (globalThis as any).deadlineFinished)
       assert.equal(await page.evaluate(() => (globalThis as any).deadlineVisits), 1)
-      await page.locator('time').first().waitFor()
-      await assertWorkspaceHidden(page, assert, 'blocked')
-      assert.isTrue(await page.getByRole('button', { name: 'Stop support mode' }).isEnabled())
-      // A fresh document receives already-expired active props; raw status does not clear the mode.
+      await assertIdleWorkspace(page, assert)
+      // A fresh document receives the idle projection once the server observes expiry.
       await page.unrouteAll({ behavior: 'wait' })
       await page.addInitScript(() => {
         ;(globalThis as any).expiredMountVisits = 0
@@ -515,7 +522,7 @@ test.group('Inertia Vue browser journey', (group) => {
         })
       })
       await page.reload()
-      await assertWorkspaceHidden(page, assert, 'blocked')
+      await assertIdleWorkspace(page, assert)
       await page.evaluate(() => {
         ;(globalThis as any).expiredVisits = 0
         ;(globalThis as any).document.addEventListener('inertia:before', (event: any) => {
@@ -528,8 +535,13 @@ test.group('Inertia Vue browser journey', (group) => {
       })
       assert.equal(await page.evaluate(() => (globalThis as any).expiredVisits), 0)
       assert.equal(await page.evaluate(() => (globalThis as any).expiredMountVisits), 0)
-      await assertWorkspaceHidden(page, assert, 'blocked')
-      await page.getByRole('button', { name: 'Stop support mode' }).click()
+      await assertIdleWorkspace(page, assert)
+      await selectCustomer(page, 1)
+      await page.getByLabel('Reason for support').fill('Review after expiry')
+      await page.getByRole('button', { name: 'Start support mode' }).click()
+      await page.waitForURL('**/support/recovery')
+      await page.getByText('The support context changed.', { exact: false }).waitFor()
+      await page.getByRole('link', { name: 'Check current status' }).click()
       await page.getByRole('button', { name: 'Start support mode' }).waitFor()
     } finally {
       releaseNavigation()
@@ -664,8 +676,7 @@ test.group('Inertia Vue browser journey', (group) => {
       mock.timers.setTime(deadline + 1)
       await deadlinePage.clock.runFor(deadline - now + 1)
       await deadlinePage.waitForURL('**/support')
-      assert.notInclude(await deadlinePage.locator('main').innerText(), 'customer-one@example.test')
-      assert.equal(await deadlinePage.getByRole('button', { name: 'Save preference' }).count(), 0)
+      await assertIdleWorkspace(deadlinePage, assert)
     } finally {
       mock.timers.reset()
       await deadlineContext.close()
@@ -753,8 +764,7 @@ test.group('Inertia Vue browser journey', (group) => {
 
       releaseWorkspace()
       await page.waitForURL('**/support')
-      assert.notInclude(await page.locator('main').innerText(), 'customer-one@example.test')
-      assert.equal(await page.getByRole('button', { name: 'Save preference' }).count(), 0)
+      await assertIdleWorkspace(page, assert)
     } finally {
       releaseIdentity()
       releaseWorkspace()
