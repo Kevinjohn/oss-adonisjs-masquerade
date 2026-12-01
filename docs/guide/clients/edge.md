@@ -11,17 +11,19 @@ node ace configure @kevinjohn/adonisjs-masquerade --namespace=my_app --guard=web
 drafts `start/masquerade_form_routes.ts` and the two limiters, and adds the routes to
 `preloads` in `adonisrc.ts`. Without that flag, mount the form routes and limiters manually.
 [Wire the effective guard and context middleware](../setup.md) as part of the host setup.
-Only requests that explicitly accept HTML and negotiate it use the form adapter. JSON
-requests, requests without an `Accept` header, and wildcard-only requests delegate to the package
-controller. HTML requests call the same service, redirect, and flash a typed result
+The form adapter negotiates explicit `text/html` or `application/xhtml+xml` entries
+against JSON using the client's preferences. Requests that prefer JSON, explicitly reject HTML,
+omit `Accept`, or accept HTML only through a wildcard delegate to the package controller. HTML requests call the same service, redirect, and flash a typed result
 under the `masquerade` key. Success values identify `started` or `stopped`; errors carry the stable
 `MasqueradeErrorCode`, which the host can map to localised text in its Edge layout. Edit the success
 redirect methods `redirectAfterStart` and `redirectAfterStop` for the destination pages and
 `errorPath` for the form recovery page. HTML forms require the host's session middleware for flash
 storage. The controller renders no UI.
 
-Add `--banner` to draft the Edge banner and register the status-sharing middleware. The banner's
-`route('masquerade.stop')` form should reach the host-owned HTML adapter. If you mount the form
+Add `--banner` to draft the Edge banner and register the status-sharing middleware. The status
+middleware shares the admitted view and hidden-field helper on authenticated effective routes
+with `Cache-Control: private, no-store`. The banner's `route('masquerade.stop')` form should reach
+the host-owned HTML adapter. If you mount the form
 routes manually, give the stop route that name or update the banner action. The package JSON
 control returns JSON when used as a form target.
 
@@ -61,9 +63,9 @@ flashes typed errors by stable code and leaves localisation to the host. For an 
 retain the same input and service boundaries, and clear Inertia history after transitions as
 described in the official [AdonisJS Inertia guide](https://docs.adonisjs.com/guides/frontend/inertia).
 
-The input parser is part of the generated `app/controllers/masquerade_form_controller.ts`; edit
-that host-owned file when adding fields. It validates URL-encoded input and the captured
-`_masqueradeContext` before calling the service.
+The generated `app/controllers/masquerade_form_controller.ts` delegates URL-encoded input to
+the package controller. Malformed input and disagreements between the captured
+`_masqueradeContext` and the header reach the service's control audit.
 
 The generated parser accepts an optional duration field and converts only canonical, safe integer
 strings; core validation enforces the configured duration bounds. HTML control responses set

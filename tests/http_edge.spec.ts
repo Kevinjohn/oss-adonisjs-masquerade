@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { errors as authErrors } from '@adonisjs/auth'
 import { fixture } from './helpers/core.ts'
 import { requestContext } from './helpers/http_context.ts'
 import { contextField, masqueradeEdge } from '../src/http/edge.ts'
@@ -47,6 +48,7 @@ test.group('masquerade HTTP boundary', () => {
     assert,
   }) => {
     const f = fixture()
+    f.state.now = Date.now()
     const { ctx, responseState } = requestContext(f, {
       method: 'GET',
       routeMiddleware: [{ name: 'auth', args: [{ guards: ['web'] }] }],
@@ -64,6 +66,7 @@ test.group('masquerade HTTP boundary', () => {
     assert,
   }) => {
     const f = fixture()
+    f.state.now = Date.now()
     const { ctx, responseState } = requestContext(f, { method: 'GET', routeMiddleware: [] })
     await f.start(await f.create(), ctx)
     const before = await f.store.read(f.owner)
@@ -76,6 +79,41 @@ test.group('masquerade HTTP boundary', () => {
     assert.deepEqual(await f.store.read(f.owner), before)
     assert.equal(f.state.permissionsCount, policyCalls)
     assert.equal(responseState.headers.get('cache-control'), 'private, no-store')
+  })
+
+  test('shares an expired raw row as idle without changing its recovery token', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const service = await f.create()
+    const active = await f.start(service)
+    const { ctx, responseState } = requestContext(f, {
+      method: 'GET',
+      routeMiddleware: [{ name: 'auth', args: [{ guards: ['web'] }] }],
+    })
+
+    const shared = await masqueradeEdge.share(ctx)
+    assert.deepEqual(shared, { isMasquerading: false, contextToken: active.contextToken })
+    assert.deepEqual(await service.status({}), active)
+    assert.lengthOf(f.store.events, 1)
+    assert.equal(responseState.headers.get('cache-control'), 'private, no-store')
+  })
+
+  test('effective-only sharing leaves native unauthenticated responses to the host', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const { ctx, responseState } = requestContext(f, {
+      method: 'GET',
+      admit: async () => {
+        throw new authErrors.E_UNAUTHORIZED_ACCESS('Peter Parker is signed out', {
+          guardDriverName: 'session',
+        })
+      },
+    })
+    assert.isUndefined(await masqueradeEdge.shareEffective(ctx))
+    assert.isEmpty(responseState.headers)
+    assert.equal(f.state.authenticateCount, 0)
   })
 
   test('does not set cache headers when reading status fails', async ({ assert }) => {

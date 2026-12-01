@@ -2,6 +2,7 @@
 // Native Ace coverage lives in configure_ace.spec.ts.
 // Fixtures: configureFixture() and readScaffold() at the end of this file.
 import { test } from '@japa/runner'
+import { errors as authErrors } from '@adonisjs/auth'
 import { FileSystem } from '@japa/file-system'
 import { IgnitorFactory } from '@adonisjs/core/factories'
 import { mkdtemp, mkdir, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises'
@@ -203,37 +204,40 @@ test.group('Masquerade configure scaffold', (group) => {
       assert.include(output.banner!, '{{ csrfField() }}')
       assert.include(output.banner!, 'name="_masqueradeContext"')
       assert.include(output.banner!, 'masquerade.contextToken')
-      assert.include(output.statusMiddleware!, 'runtime.selectGuard(ctx).kind')
-      assert.include(output.statusMiddleware!, 'ctx.auth.check()')
-      assert.include(output.statusMiddleware!, 'runtime.admit(ctx)')
-      assert.notInclude(output.statusMiddleware!, 'runtime.service.status(ctx)')
-      assert.include(output.statusMiddleware!, 'view?.share({ masquerade })')
+      assert.include(output.statusMiddleware!, 'masqueradeEdge.shareEffective(ctx)')
       assert.include(output.statusMiddleware!, 'inertia?.share({ masquerade })')
       assert.notInclude(output.statusMiddleware!, 'ctx.auth.user')
       assert.notInclude(output.statusMiddleware!, 'fullName')
       assert.notInclude(output.statusMiddleware!, 'email')
       assert.include(f.registered, 'router:after:#middleware/share_masquerade_status_middleware')
 
-      const module = await import(
-        pathToFileURL(join(f.root, 'app/middleware/share_masquerade_status_middleware.ts')).href
-      )
+      const middlewarePath = join(f.root, 'app/middleware/share_masquerade_status_middleware.ts')
+      if (process.env.TEST_BUILT_EXPORTS !== '1') {
+        // Source tests run before the first package build.
+        const source = await readFile(middlewarePath, 'utf8')
+        await writeFile(
+          middlewarePath,
+          source.replace(
+            '@kevinjohn/adonisjs-masquerade/http',
+            new URL('../src/http/main.ts', import.meta.url).href
+          )
+        )
+      }
+      const module = await import(pathToFileURL(middlewarePath).href)
       const middleware = new module.default()
       const status = {
         isMasquerading: true,
         contextToken: '3.0123456789abcdef0123456789abcdef',
-        targetId: 'customer-1',
+        targetId: 'diana-prince',
         access: 'view',
         startedAt: '2026-10-25T10:00:00.000Z',
         expiresAt: '2026-10-25T10:15:00.000Z',
       }
-      const newerStatus = {
-        ...status,
-        targetId: 'customer-2',
-        contextToken: '4.0123456789abcdef0123456789abcdef',
-      }
       let statusReads = 0
       const run = async (kind: string, authenticated: boolean, fail = false) => {
-        const edge: unknown[] = []
+        const edge: Record<string, unknown>[] = []
+        const headers = new Map<string, string>()
+        const varies: string[][] = ([] = [])
         const inertia: unknown[] = []
         let continued = false
         let admissionCalled = false
@@ -241,6 +245,10 @@ test.group('Masquerade configure scaffold', (group) => {
           selectGuard: () => ({ kind }),
           async admit() {
             admissionCalled = true
+            if (!authenticated)
+              throw new authErrors.E_UNAUTHORIZED_ACCESS('Peter Parker is signed out', {
+                guardDriverName: 'session',
+              })
             if (fail) throw new Error('store unavailable')
             return { view: status }
           },
@@ -249,14 +257,17 @@ test.group('Masquerade configure scaffold', (group) => {
               statusReads++
               if (fail) throw new Error('store unavailable')
               // A second status read could see a concurrently updated row.
-              return newerStatus
+              return { ...status, targetId: 'matt-murdock' }
             },
           },
         }
         const ctx = {
           containerResolver: { make: async () => runtime },
-          auth: { check: async () => authenticated },
-          view: { share: (value: unknown) => edge.push(value) },
+          response: {
+            header: (name: string, value: string) => headers.set(name, value),
+            vary: (names: string[]) => varies.push(names),
+          },
+          view: { share: (value: Record<string, unknown>) => edge.push(value) },
           inertia: { share: (value: unknown) => inertia.push(value) },
         }
         const result = middleware.handle(ctx as never, async () => {
@@ -268,15 +279,20 @@ test.group('Masquerade configure scaffold', (group) => {
         } catch (error) {
           failure = error
         }
-        if (fail && admissionCalled) assert.equal((failure as Error)?.message, 'store unavailable')
+        if (fail && admissionCalled && authenticated)
+          assert.equal((failure as Error)?.message, 'store unavailable')
         else if (failure) throw failure
-        return { edge, inertia, continued, statusReads, admissionCalled }
+        return { edge, inertia, continued, statusReads, admissionCalled, headers, varies }
       }
 
-      await run('none', false, true)
-      await run('raw', false, true)
+      for (const kind of ['none', 'raw']) {
+        const skipped = await run(kind, false, true)
+        assert.isFalse(skipped.admissionCalled)
+        assert.isEmpty(skipped.headers)
+      }
       const anonymous = await run('effective', false)
       assert.equal(statusReads, 0)
+      assert.isEmpty(anonymous.headers)
       assert.deepEqual(anonymous.edge, [])
       assert.deepEqual(anonymous.inertia, [])
       const anonymousDuringOutage = await run('effective', false, true)
@@ -285,7 +301,11 @@ test.group('Masquerade configure scaffold', (group) => {
       const authenticated = await run('effective', true)
       assert.equal(statusReads, 0)
       assert.isTrue(authenticated.admissionCalled)
-      assert.deepEqual(authenticated.edge, [{ masquerade: status }])
+      assert.lengthOf(authenticated.edge, 1)
+      assert.deepEqual(authenticated.edge[0].masquerade, status)
+      assert.isFunction(authenticated.edge[0].masqueradeContextField)
+      assert.equal(authenticated.headers.get('Cache-Control'), 'private, no-store')
+      assert.deepEqual(authenticated.varies, [['Accept', 'X-Masquerade-Context']])
       assert.deepEqual(authenticated.inertia, [{ masquerade: status }])
       assert.isTrue(authenticated.continued)
       const authenticatedDuringOutage = await run('effective', true, true)
@@ -351,6 +371,31 @@ test.group('Masquerade configure scaffold', (group) => {
       const configured = f.command({ namespace: 42, guard: 'web' })
       await configure(configured as never)
       assert.equal(configured.exitCode, 0)
+      assert.include(await readFile(join(f.root, 'config/masquerade.ts'), 'utf8'), '"0042"')
+    } finally {
+      process.argv = argv
+      await f.dispose()
+    }
+  })
+
+  test('rejects repeated or valueless namespace flags without substituting a prompt', async ({
+    assert,
+    fs,
+  }) => {
+    const f = await configureFixture(fs)
+    const argv = process.argv
+    try {
+      for (const flag of [true, ['peter-parker', 'matt-murdock']]) {
+        const command = f.command({ namespace: flag, guard: 'web' })
+        await configure(command as never)
+        assert.equal(command.exitCode, 1)
+        assert.isEmpty(command.prompts)
+        assert.match(command.errors[0], /^Invalid namespace/)
+      }
+      process.argv = [...argv, '--namespace=0042', '--', '--namespace=0050']
+      const command = f.command({ namespace: 42, guard: 'web' })
+      await configure(command as never)
+      assert.equal(command.exitCode, 0)
       assert.include(await readFile(join(f.root, 'config/masquerade.ts'), 'utf8'), '"0042"')
     } finally {
       process.argv = argv
@@ -847,6 +892,62 @@ export default dbConfig
     } finally {
       if (previousDbConnection === undefined) delete process.env.DB_CONNECTION
       else process.env.DB_CONNECTION = previousDbConnection
+      await f.dispose()
+    }
+  })
+
+  test('uses the literal DB_CONNECTION chosen by the dotenv parser', async ({ assert, fs }) => {
+    const f = await configureFixture(fs, false)
+    const previousDbConnection = process.env.DB_CONNECTION
+    delete process.env.DB_CONNECTION
+    try {
+      await f.fs.create(
+        'config/database.ts',
+        `import env from '#start/env'
+export default {
+  connection: env.get('DB_CONNECTION', 'main'),
+  connections: {
+    main: { migrations: { paths: ['database/schema'] } },
+    'diana-prince': { migrations: { paths: ['database/themyscira'] } },
+  },
+}`
+      )
+      await f.fs.create(
+        '.env',
+        'DESCRIPTION="first line\nDB_CONNECTION=ignored\nlast line"\nexport DB_CONNECTION="diana-prince"\n'
+      )
+      const command = f.command({ namespace: 'support', guard: 'web' })
+      await configure(command as never)
+      assert.equal(command.exitCode, 0)
+      assert.lengthOf(await readdir(join(f.root, 'database/themyscira')), 2)
+    } finally {
+      if (previousDbConnection === undefined) delete process.env.DB_CONNECTION
+      else process.env.DB_CONNECTION = previousDbConnection
+      await f.dispose()
+    }
+  })
+
+  test('refuses partly dynamic migration paths before generating any files', async ({
+    assert,
+    fs,
+  }) => {
+    const f = await configureFixture(fs, false)
+    try {
+      await f.fs.create(
+        'config/database.ts',
+        `const hostPaths = ['database/themyscira']
+export default {
+  connection: 'main',
+  connections: { main: { migrations: { paths: ['database/schema', ...hostPaths] } } },
+}`
+      )
+      const command = f.command({ namespace: 'support', guard: 'web' })
+      await assert.rejects(
+        () => configure(command as never),
+        /^Could not resolve migrations\.paths in config\/database\.ts\./
+      )
+      assert.isEmpty(await listScaffoldPaths(f.root))
+    } finally {
       await f.dispose()
     }
   })
