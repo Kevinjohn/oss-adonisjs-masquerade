@@ -358,8 +358,7 @@ test('denied controls and required audit failures log bounded diagnostics withou
   assert.notInclude(JSON.stringify(f.diagnostics), 'targetId')
 
   f.diagnostics.length = 0
-  const [revision, nonce] = idle.contextToken.split('.')
-  const staleContext = `${Number(revision) + 1}.${nonce}`
+  const staleContext = `${idle.contextToken.slice(0, -1)}${idle.contextToken.endsWith('0') ? '1' : '0'}`
   assert.equal(
     await errorCode(() => service.stop({}, { expectedContext: staleContext })),
     'E_MASQUERADE_CONTEXT_CHANGED'

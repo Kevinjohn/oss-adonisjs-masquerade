@@ -57,10 +57,17 @@ test.group('example control validation', () => {
       [reactControlValidator, reactControlInput],
       [vueControlValidator, vueControlInput],
     ] as const) {
-      const input = await validator.validate({ _masqueradeContext: 'original' })
-      assert.deepEqual(parse(input, 'different', 'stop'), {
-        expectedContext: `0.${'0'.repeat(32)}`,
-      })
+      const f = fixture()
+      const service = await f.create()
+      const idle = await service.status({})
+      const active = await f.start(service)
+      const input = await validator.validate({ _masqueradeContext: idle.contextToken })
+      const stop = parse(input, active.contextToken, 'stop')
+
+      assert.equal(await errorCode(() => service.stop({}, stop)), 'E_MASQUERADE_CONTEXT_CHANGED')
+      assert.equal(f.store.events.at(-1)?.kind, 'stop_denied')
+      assert.equal(f.store.events.at(-1)?.outcomeCode, 'E_MASQUERADE_CONTEXT_CHANGED')
+      assert.deepEqual(await service.status({}), active)
     }
   })
 
@@ -95,8 +102,26 @@ test.group('example control validation', () => {
       const invalidToken = await validator.validate({ _masqueradeContext: null })
       assert.isNull(invalidToken._masqueradeContext)
       const stop = parse(invalidToken, idle.contextToken, 'stop')
-      assert.deepEqual(stop, { expectedContext: `0.${'0'.repeat(32)}` })
       assert.equal(await errorCode(() => service.stop({}, stop)), 'E_MASQUERADE_CONTEXT_CHANGED')
+      assert.equal(f.store.events.at(-1)?.outcomeCode, 'E_MASQUERADE_CONTEXT_CHANGED')
+
+      const missing = parse(invalidToken, undefined, 'stop')
+      const malformed = parse(
+        await validator.validate({ _masqueradeContext: 'not-a-context-token' }),
+        undefined,
+        'stop'
+      )
+      for (const rejected of [missing, malformed]) {
+        assert.equal(
+          await errorCode(() => service.stop({}, rejected)),
+          'E_MASQUERADE_CONTEXT_REQUIRED'
+        )
+        assert.equal(f.store.events.at(-1)?.outcomeCode, 'E_MASQUERADE_CONTEXT_REQUIRED')
+      }
+
+      const omitted = parse(await validator.validate({}), idle.contextToken, 'stop')
+      assert.deepEqual(await service.stop({}, omitted), idle)
+      assert.equal(f.store.events.at(-1)?.kind, 'control_noop')
     }
   })
 
