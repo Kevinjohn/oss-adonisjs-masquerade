@@ -1,6 +1,9 @@
 import { test } from '@japa/runner'
 import { fixture, errorCode } from './helpers/core.ts'
 import { requireValidModeRow } from '../src/row_validation.ts'
+import MasqueradeContextMiddleware from '../src/http/context_middleware.ts'
+import { handleWithDefaultExceptionHandler } from './helpers/exception_handler.ts'
+import { requestContext } from './helpers/http_context.ts'
 
 test('access fails closed', async ({ assert }) => {
   const f = fixture()
@@ -79,6 +82,29 @@ test('malformed store rows fail closed across status, controls and admission', a
     'Masquerade is unavailable'
   )
   assert.isFalse(idle.isMasquerading)
+})
+
+test('business middleware renders a generic unavailable response for a malformed stored row', async ({
+  assert,
+}) => {
+  const f = fixture()
+  await f.start(await f.create())
+  const row = (await f.store.read(f.owner))!
+  const corrupt = { ...row, revisionNonce: 'invalid' }
+  f.store.read = async () => requireValidModeRow(corrupt, f.owner)
+  const { ctx, responseState } = requestContext(f, { method: 'GET' })
+  let handled = false
+  await handleWithDefaultExceptionHandler(ctx, () =>
+    new MasqueradeContextMiddleware().handle(ctx, async () => {
+      handled = true
+    })
+  )
+  assert.isFalse(handled)
+  assert.equal(responseState.status, 503)
+  assert.equal(responseState.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(responseState.json, {
+    errors: [{ code: 'E_MASQUERADE_UNAVAILABLE', message: 'Masquerade is unavailable' }],
+  })
 })
 
 test('an active row longer than the one-hour maximum fails closed', async ({ assert }) => {

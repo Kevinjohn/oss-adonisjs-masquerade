@@ -145,7 +145,15 @@ class InvalidStoreException extends RuntimeException {
 // Conceals store and commit-phase failure details behind E_MASQUERADE_UNAVAILABLE while retaining internal recovery state.
 class UnknownCommitException extends UnavailableException {}
 
-class InvalidModeRowException extends UnavailableException {}
+class InvalidModeRowException extends Exception {
+  static code = 'E_MASQUERADE_INVALID_MODE_ROW'
+  static status = 503
+  static message = 'Masquerade is unavailable'
+
+  handle(error: unknown, ctx: HttpContext): void {
+    new UnavailableException().handle(error, ctx)
+  }
+}
 
 class StopProgressException extends UnavailableException {
   constructor(

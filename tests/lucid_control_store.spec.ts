@@ -5,6 +5,7 @@ import { controlStoreConformance } from '../src/testing/main.ts'
 import { LucidControlStore } from '../src/stores/lucid.ts'
 import { requireRevision } from '../src/stores/lucid_row.ts'
 import { endingTransition, sqlFixture, transition } from './helpers/sql_store.ts'
+import { errorCode } from './helpers/core.ts'
 
 test.group('Lucid control store', () => {
   test('exports the complete store conformance on a real database', async () => {
@@ -330,7 +331,7 @@ test.group('Lucid control store', () => {
         { updated_at: '2026-01-01' },
       ]) {
         await f.client.from('masquerade_modes').update(change)
-        await assert.rejects(() => f.store.read(a.owner))
+        assert.equal(await errorCode(() => f.store.read(a.owner)), 'E_MASQUERADE_INVALID_MODE_ROW')
         await f.client.from('masquerade_modes').update({
           revision: 1,
           revision_nonce: a.next.revisionNonce,
