@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Filter lapsed rows before the `masquerade:status` listing limit in the built-in stores. Report
+  malformed and revision-exhausted Lucid rows skipped by status and bulk stop.
+
 ## 0.12.1 - 2026-12-02
 
 - Require Account Kit `0.16.0` exactly. Upgrade the packages together.

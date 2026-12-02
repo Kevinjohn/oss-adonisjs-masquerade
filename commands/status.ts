@@ -6,6 +6,7 @@ import {
   listActiveModes,
 } from '../src/active_modes.ts'
 import { resolveMasqueradeConfig } from '../src/define_config.ts'
+import { SkippedModeReporter } from '../src/skipped_mode_reporter.ts'
 
 /** List active modes so an operator can see who is viewing which account. */
 export default class StatusCommand extends BaseCommand {
@@ -23,10 +24,11 @@ export default class StatusCommand extends BaseCommand {
         `--limit must be an integer from 1 to ${MAX_ACTIVE_MODE_LIMIT}`
       )
     const config = await resolveMasqueradeConfig<object>(this.app)
+    const skipped = new SkippedModeReporter(this.logger)
     const modes = await listActiveModes(
       config,
       { environment: this.app.nodeEnvironment },
-      { limit }
+      { limit, onSkipped: skipped.report }
     )
     if (modes.length === 0) {
       this.logger.info('No active masquerade modes.')

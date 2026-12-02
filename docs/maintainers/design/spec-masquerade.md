@@ -229,7 +229,7 @@ Malformed rows fail closed. A reused ID with a different incarnation is a differ
 
 - Columns: event ID, mode ID when known, namespace, actor ID and incarnation, target ID and incarnation when known, UTC time, kind, outcome code, owner revision, bounded reason for start.
 - Kinds: `started`, `stopped`, `expired`, `invalidated`, `start_denied`, `stop_denied`, `control_noop`. Invalidation codes distinguish actor stamp, target stamp, actor ineligible, target ineligible, policy denied and `operator_stopped`; public responses stay generic.
-- Operator commands (accepted 23 October 2026): `masquerade:status` lists unexpired candidates from a bounded `activeBatch` without reasons; `masquerade:stop --actor <id> [--incarnation <value>]` or `--all` (confirmed, or `--force`) re-reads each row and CASes it to idle with one `invalidated` event, outcome `operator_stopped`. Policy is never called. With `--actor` and no `--incarnation`, the authority loads the account to find the incarnation, which runs the host's stamp and active callbacks; the stored stamps are never compared. A conflict re-reads; `--all` stops when a batch makes no progress.
+- Operator commands (accepted 23 October 2026): `masquerade:status` supplies one current instant to `activeBatch` so the built-in stores filter expired rows before limiting the results, and lists modes without reasons. Status and bulk stop report the owners of skipped malformed or revision-exhausted rows. Bulk stop includes lapsed active rows and clears them as expired. `masquerade:stop --actor <id> [--incarnation <value>]` or `--all` (confirmed, or `--force`) re-reads each row and CASes it to idle with one `invalidated` event, outcome `operator_stopped`. Policy is never called. With `--actor` and no `--incarnation`, the authority loads the account to find the incarnation, which runs the host's stamp and active callbacks; the stored stamps are never compared. A conflict re-reads; `--all` stops when a batch makes no progress.
 - Never persist credentials, cookies, stamps, user objects, request bodies, IP addresses or user agents.
 - Committed transitions write the row update and the event in one transaction. After native authentication, CSRF and the host limiter, each start or stop is inside the control-audit boundary: its denial, input failure, context conflict or idle-stop no-op is written through `recordControlOutcome` without changing revision. A failed outcome write is 503 with no state change.
 - Native authentication failures, limiter rejections, status denials and business or local denials use host diagnostics, not package events.
@@ -261,8 +261,12 @@ interface ControlStore {
   }): Promise<CasOutcome>
   recordControlOutcome(event: ControlOutcomeEvent): Promise<void>
   expiredBatch(input: { now: Instant; limit: number }): Promise<ModeRow[]>
-  // At most limit active snapshots, oldest update first; operator commands re-read and use CAS.
-  activeBatch(input: { limit: number }): Promise<ModeRow[]>
+  // At most limit active snapshots, oldest update first; include lapsed rows without activeAt.
+  activeBatch(input: {
+    limit: number
+    activeAt?: Instant
+    onSkipped?: (owner: OwnerKey) => void
+  }): Promise<ModeRow[]>
   pruneEvents(input: { before: Instant; limit: number }): Promise<number>
 }
 ```

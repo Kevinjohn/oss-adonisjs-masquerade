@@ -204,8 +204,8 @@ expiry or global invalidity is rejected and never continues as the actor. A fres
 current state. A local tenant denial does not clear the shared mode.
 
 Expiry cleanup is lazy. `status()` reports an expired mode as idle and retains the current
-context token for recovery. `masquerade:status` omits expired candidates from its bounded store
-batch. These reads leave the row, revision and audit untouched. Business admission, stop and
+context token for recovery. The built-in stores filter expired rows before applying the
+`masquerade:status` limit. These reads leave the row, revision and audit untouched. Business admission, stop and
 expiry cleanup can still record the durable expiry transition. Raw status and the operator listing
 read persisted state and the deadline. Account eligibility, stamps and application policy are
 checked during business admission.

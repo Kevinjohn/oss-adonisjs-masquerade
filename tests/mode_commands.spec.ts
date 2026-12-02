@@ -6,6 +6,8 @@ import type { ApplicationService } from '@adonisjs/core/types'
 import { getCommand, getMetaData } from './helpers/commands.ts'
 import { OPERATOR_STOP_OUTCOME } from '../src/stop_modes.ts'
 import { fixture } from './helpers/core.ts'
+import { sqlFixture, transition } from './helpers/sql_store.ts'
+import { buildModeRecord } from '../src/stores/lucid_row.ts'
 
 async function ace(
   config: unknown,
@@ -112,6 +114,120 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     const row = await f.store.read(f.owner)
     assert.equal(row?.state, 'idle')
     assert.equal(f.store.events.at(-1)?.outcomeCode, OPERATOR_STOP_OUTCOME)
+  })
+
+  for (const adapter of ['memory', 'lucid'] as const) {
+    test(`status applies its limit after expiry filtering in the ${adapter} store`, async ({
+      assert,
+    }) => {
+      const f = fixture()
+      const sql = adapter === 'lucid' ? await sqlFixture() : undefined
+      const store = sql?.store ?? f.store
+      const config = { ...f.config, store: async () => store }
+      try {
+        const now = Date.now()
+        for (const [actorId, start] of [
+          ['lapsed-one', now - 3_600_000],
+          ['lapsed-two', now - 1_800_000],
+          ['newer-live', now - 1000],
+          ['latest-live', now],
+        ] as const) {
+          const candidate = transition(1, actorId)
+          candidate.next.startedAt =
+            candidate.next.updatedAt =
+            candidate.event.at =
+              new Date(start).toISOString()
+          candidate.next.expiresAt = new Date(start + 900_000).toISOString()
+          assert.equal((await store.compareAndSet(candidate)).status, 'applied')
+        }
+
+        const output: string[] = []
+        assert.equal(
+          await ace(config, ['masquerade:status', '--limit=1'], undefined, undefined, output),
+          0
+        )
+        assert.include(output.join('\n'), 'newer-live')
+        assert.include(output.join('\n'), 'Showing the first 1 mode(s)')
+        assert.notInclude(output.join('\n'), 'lapsed-one')
+        assert.notInclude(output.join('\n'), 'latest-live')
+
+        output.length = 0
+        assert.equal(
+          await ace(config, ['masquerade:stop', '--all', '--force'], undefined, undefined, output),
+          0
+        )
+        assert.include(output.join('\n'), 'Stopped 2 mode(s) and cleared 2 expired mode(s).')
+        assert.deepEqual(await store.activeBatch({ limit: 3 }), [])
+      } finally {
+        await sql?.cleanup()
+      }
+    })
+  }
+
+  test('status and bulk stop report skipped Lucid rows and reach healthy rows', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const sql = await sqlFixture()
+    try {
+      const now = Date.now()
+      const earlier = new Date(now - 1000).toISOString()
+      const expiry = new Date(now + 899_000).toISOString()
+      const corrupt = transition(1, 'malformed')
+      corrupt.next.startedAt = corrupt.next.updatedAt = earlier
+      corrupt.next.expiresAt = expiry
+      const records = Array.from({ length: 101 }, (_, index) => ({
+        ...buildModeRecord(corrupt.next, null),
+        actor_id: `malformed-${String(index).padStart(3, '0')}`,
+        revision_nonce: 'malformed',
+      }))
+      for (let index = 0; index < records.length; index += 25)
+        await sql.client
+          .knexQuery()
+          .table('masquerade_modes')
+          .insert(records.slice(index, index + 25))
+      await sql.client
+        .knexQuery()
+        .table('masquerade_modes')
+        .insert({
+          ...buildModeRecord(corrupt.next, null),
+          actor_id: 'exhausted-row',
+          revision: Number.MAX_SAFE_INTEGER,
+        })
+      const live = transition(1, 'healthy-row')
+      live.next.startedAt = live.next.updatedAt = live.event.at = new Date(now).toISOString()
+      live.next.expiresAt = new Date(now + 900_000).toISOString()
+      assert.equal((await sql.store.compareAndSet(live)).status, 'applied')
+      const config = { ...f.config, store: async () => sql.store }
+      const output: string[] = []
+
+      assert.equal(
+        await ace(config, ['masquerade:status', '--limit=1'], undefined, undefined, output),
+        0
+      )
+      assert.include(output.join('\n'), 'healthy-row')
+      for (const actorId of ['malformed-000', 'malformed-100', 'exhausted-row'])
+        assert.include(output.join('\n'), actorId)
+      assert.include(output.join('\n'), 'Showing the first 1 mode(s)')
+
+      output.length = 0
+      assert.equal(
+        await ace(config, ['masquerade:stop', '--all', '--force'], undefined, undefined, output),
+        0
+      )
+      assert.include(output.join('\n'), 'Stopped 1 mode(s).')
+      for (const actorId of ['malformed-000', 'malformed-100', 'exhausted-row']) {
+        assert.lengthOf(
+          output.filter((line) => line.includes(actorId)),
+          1
+        )
+        const skipped = await sql.client.from('masquerade_modes').where('actor_id', actorId).first()
+        assert.equal(skipped?.state, 'active')
+      }
+      assert.equal((await sql.store.read(live.owner))?.state, 'idle')
+    } finally {
+      await sql.cleanup()
+    }
   })
 
   test('stop uses the runtime authority when the config leaves it to the native adapter', async ({
@@ -250,7 +366,8 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     const activeBatch = f.store.activeBatch.bind(f.store)
     let reads = 0
     const failure = new Error('later batch read failed')
-    f.store.activeBatch = async () => {
+    f.store.activeBatch = async ({ onSkipped }) => {
+      onSkipped?.({ namespace: 'test', actorId: 'damaged-row', actorIncarnation: 'original' })
       if (++reads === 2) throw failure
       return activeBatch({ limit: 1 })
     }
@@ -280,6 +397,9 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
       output.join('\n'),
       'Bulk stop failed during active_batch: confirmed stopped 1 mode(s).'
     )
+    const warnings = output.filter((line) => line.includes('damaged-row'))
+    assert.lengthOf(warnings, 1)
+    assert.include(warnings[0], 'Skipped active mode')
     assert.notInclude(output.join('\n'), 'may also have committed')
     assert.notInclude(output.join('\n'), failure.message)
     assert.equal(reads, 2)

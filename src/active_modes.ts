@@ -5,6 +5,7 @@ import { openControlStore } from './control_store.ts'
 import { isModeExpired, readModeTimestamp } from './mode_lifecycle.ts'
 import { requireValidModeRow } from './row_validation.ts'
 import type {
+  ActiveBatchOptions,
   ActiveModeRow,
   ControlStore,
   MasqueradeConfig,
@@ -71,22 +72,21 @@ export async function openOperatorStore<User, Request, K extends keyof ControlSt
 export async function listActiveModes<User, Request>(
   config: MasqueradeConfig<User, Request, RequestControlStore>,
   dependencies: { environment: string; clock?: () => Date },
-  options: { limit?: number } = {}
+  options: Partial<Pick<ActiveBatchOptions, 'limit' | 'onSkipped'>> = {}
 ): Promise<ActiveModeSummary[]> {
   const limit = options.limit ?? DEFAULT_ACTIVE_MODE_LIMIT
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_ACTIVE_MODE_LIMIT)
     throw new E_MASQUERADE_UNAVAILABLE()
   const store = await openOperatorStore(config, dependencies.environment, ['activeBatch'])
+  const now = readModeTimestamp(dependencies.clock)
   let candidates: ModeRow[]
   try {
-    candidates = await store.activeBatch({ limit })
+    candidates = await store.activeBatch({ limit, activeAt: now, onSkipped: options.onSkipped })
     if (!Array.isArray(candidates) || candidates.length > limit)
       throw new E_MASQUERADE_UNAVAILABLE()
   } catch {
     throw new E_MASQUERADE_UNAVAILABLE()
   }
-  if (candidates.length === 0) return []
-  const now = readModeTimestamp(dependencies.clock)
   return candidates
     .map(requireActiveCandidate)
     .filter((row) => !isModeExpired(row, now))
