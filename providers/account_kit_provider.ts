@@ -1,7 +1,9 @@
 import { NativeAdapter } from '../src/integration/native_adapter.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import type { Router } from '@adonisjs/core/http'
 import type { ApplicationService } from '@adonisjs/core/types'
 import AccountKitBlocker from '../src/account_kit/managed_blocker_middleware.ts'
+import VerifyAccountKitRoutesMiddleware from '../src/account_kit/verify_routes_middleware.ts'
 import type { AccountKitAdapter } from '../src/types.ts'
 import { assertManagedRouteRegistration } from '../src/account_kit/route_validation.ts'
 import { accountKitBlockerStatus } from '../src/integration/account_kit_status.ts'
@@ -60,13 +62,25 @@ export default class AccountKitProvider {
       throw new InvalidArgumentsException('Account Kit authentication service required')
     kit.authentication.assertGuard(adapter.managedGuard)
     const router = await this.app.container.make('router')
-    // Only the console lifecycle reaches ready before the router has committed. HTTP and test
-    // lifecycles commit later themselves; committing early there would drop routes a test
-    // registers after boot.
     if (this.app.getEnvironment() === 'console' && !router.commited) router.commit()
-    // An uncommitted router has nothing to check yet; the blocker validates registration on each
-    // managed request until the HTTP lifecycle reaches ready with a committed router.
-    if (!router.commited) return
+    if (router.commited) {
+      await this.#verifyManagedRoutes(router)
+      return
+    }
+
+    // Server boot commits routes after ready. Server middleware runs before route dispatch,
+    // including for a matched route that omitted the blocker.
+    const server = await this.app.container.make('server')
+    let verification: Promise<void> | undefined
+    const verify = () => (verification ??= this.#verifyManagedRoutes(router))
+    this.app.container.bindValue(
+      VerifyAccountKitRoutesMiddleware,
+      new VerifyAccountKitRoutesMiddleware(verify)
+    )
+    server.use([() => import('../src/account_kit/verify_routes_middleware.js')])
+  }
+
+  async #verifyManagedRoutes(router: Router): Promise<void> {
     const domains = router.toJSON()
     const managedRoutes = await this.app.container.make('account_kit.managed_routes')
     assertManagedRouteRegistration(domains, managedRoutes.registration(router))

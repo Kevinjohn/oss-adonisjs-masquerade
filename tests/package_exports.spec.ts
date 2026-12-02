@@ -27,10 +27,12 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
       '@kevinjohn/adonisjs-masquerade/account-kit/managed_blocker_middleware'
     const accountBlockerPath =
       '@kevinjohn/adonisjs-masquerade/account-kit/account_blocker_middleware'
+    const verifyRoutesPath = '@kevinjohn/adonisjs-masquerade/account-kit/verify_routes_middleware'
     const accountKit = await import(accountKitPath)
     const accountKitProvider = await import(accountKitProviderPath)
     const managedBlocker = await import(managedBlockerPath)
     const accountBlocker = await import(accountBlockerPath)
+    const verifyRoutes = await import(verifyRoutesPath)
     const lucid = await import('@kevinjohn/adonisjs-masquerade/stores/lucid')
     const testing = await import('@kevinjohn/adonisjs-masquerade/testing')
     assert.isFunction(testing.fakeMasquerade)
@@ -93,6 +95,7 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
     assert.isFunction(accountKitProvider.default)
     assert.isFunction(managedBlocker.default)
     assert.isFunction(accountBlocker.default)
+    assert.isFunction(verifyRoutes.default.prototype.handle)
     assert.notStrictEqual(managedBlocker.default, accountBlocker.default)
     assert.equal(http.default, http.MasqueradeContextMiddleware)
     assert.equal(contextMiddleware.default, http.MasqueradeContextMiddleware)
@@ -167,9 +170,10 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
           const provider = await import('@kevinjohn/adonisjs-masquerade/account-kit/provider')
           const managedBlocker = await import('@kevinjohn/adonisjs-masquerade/account-kit/managed_blocker_middleware')
           const accountBlocker = await import('@kevinjohn/adonisjs-masquerade/account-kit/account_blocker_middleware')
+          const verifyRoutes = await import('@kevinjohn/adonisjs-masquerade/account-kit/verify_routes_middleware')
           if (typeof integration.accountKitAuthority !== 'function' ||
               typeof provider.default !== 'function' || typeof managedBlocker.default !== 'function' ||
-              typeof accountBlocker.default !== 'function') {
+              typeof accountBlocker.default !== 'function' || typeof verifyRoutes.default !== 'function') {
             throw new Error('Account Kit integration export is missing')
           }
         `,

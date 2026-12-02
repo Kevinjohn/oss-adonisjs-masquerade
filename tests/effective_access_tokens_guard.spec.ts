@@ -4,6 +4,7 @@ import { tokensGuard } from '@adonisjs/auth/access_tokens'
 import type { AccessTokensUserProviderContract } from '@adonisjs/auth/types/access_tokens'
 import type { GuardContract } from '@adonisjs/auth/types'
 import type { HttpContext } from '@adonisjs/core/http'
+import { EffectiveSessionGuard } from '../src/auth/effective_session_guard.ts'
 import { EffectiveAccessTokensGuard } from '../src/auth/effective_access_tokens_guard.ts'
 import { effectiveAccessTokensGuard } from '../src/auth/main.ts'
 import { contextEnforcement } from '../src/integration/context_enforcement.ts'
@@ -45,6 +46,7 @@ test('default effective token facade uses selected token actor and target, never
   const raw = {
     [symbols.GUARD_KNOWN_EVENTS]: undefined,
     driverName: 'access_tokens',
+    isAuthenticated: true,
     authenticate: async () => token,
     authenticateAsClient: async () => ({}),
   } as unknown as GuardContract<typeof token>
@@ -70,16 +72,22 @@ test('default effective token facade uses selected token actor and target, never
   assert.isFalse(effective.isAuthenticated)
   contextEnforcement.markContextEnforced(ctx)
   assert.deepEqual(await effective.authenticate(), target)
-  assert.deepEqual(names, [])
+  assert.deepEqual(names, ['api'])
+  raw.isAuthenticated = false
+  assert.isFalse(await effective.check())
+  assert.isUndefined(effective.user)
+  assert.isUndefined(effective.context)
 })
 
 test('default silent auth on an explicit raw api route chooses api, not cookie', async ({
   assert,
 }) => {
   const token = { id: 'token', currentAccessToken: { id: 1 } }
-  const raw = { driverName: 'access_tokens', authenticate: async () => token } as GuardContract<
-    typeof token
-  >
+  const raw = {
+    driverName: 'access_tokens',
+    isAuthenticated: true,
+    authenticate: async () => token,
+  } as GuardContract<typeof token>
   const names: string[] = []
   const ctx = {
     auth: {
@@ -99,9 +107,11 @@ test('token facade on a public route authenticates its own token guard, not the 
   assert,
 }) => {
   const token = { id: 'token', currentAccessToken: { id: 1 } }
-  const raw = { driverName: 'access_tokens', authenticate: async () => token } as GuardContract<
-    typeof token
-  >
+  const raw = {
+    driverName: 'access_tokens',
+    isAuthenticated: true,
+    authenticate: async () => token,
+  } as GuardContract<typeof token>
   const names: string[] = []
   const ctx = {
     route: { middleware: { all: () => [] } },
@@ -130,6 +140,7 @@ test('token facade check, getUserOrFail and failure reset match the native token
   const raw = {
     [symbols.GUARD_KNOWN_EVENTS]: undefined,
     driverName: 'access_tokens',
+    isAuthenticated: true,
     authenticate: async () => {
       if (!credential)
         throw new errors.E_UNAUTHORIZED_ACCESS('Unauthorized access', {
@@ -206,9 +217,11 @@ test('context holds the admitted view-as context only when the effective guard w
   const token = { id: 'token', currentAccessToken: { id: 1 } }
   const target = { id: 'target' }
   const context = { isMasquerading: true, effectiveId: 'target' }
-  const raw = { driverName: 'access_tokens', authenticate: async () => token } as GuardContract<
-    typeof token
-  >
+  const raw = {
+    driverName: 'access_tokens',
+    isAuthenticated: true,
+    authenticate: async () => token,
+  } as GuardContract<typeof token>
   let selection: { kind: string; raw?: string } = { kind: 'effective', raw: 'api' }
   const ctx = {
     auth: { use: () => raw },
@@ -230,3 +243,56 @@ test('context holds the admitted view-as context only when the effective guard w
     assert.isUndefined(guard.context)
   }
 })
+
+for (const driver of ['session', 'access_tokens'] as const) {
+  test(`the ${driver} facade coalesces overlapping native authentication on a public route`, async ({
+    assert,
+  }) => {
+    const actor = { id: 'diana-prince' }
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const names: string[] = []
+    let runtimeResolutions = 0
+    const raw = {
+      driverName: driver,
+      async authenticate() {
+        entered.resolve()
+        await release.promise
+        return actor
+      },
+    } as GuardContract<typeof actor>
+    const ctx = {
+      auth: {
+        use(name: string) {
+          names.push(name)
+          return raw
+        },
+      },
+      containerResolver: {
+        async make() {
+          runtimeResolutions++
+          return { selectGuard: () => ({ kind: 'none', raw: 'primary' }) }
+        },
+      },
+    } as unknown as HttpContext
+    const guard =
+      driver === 'session'
+        ? new EffectiveSessionGuard('native', ctx, raw)
+        : new EffectiveAccessTokensGuard(ctx, raw, 'native')
+    const authentication = guard.authenticate()
+    const check = guard.check()
+    await entered.promise
+    try {
+      assert.isTrue(guard.authenticationAttempted)
+      assert.isFalse(guard.isAuthenticated)
+      assert.isUndefined(guard.user)
+    } finally {
+      release.resolve()
+    }
+    assert.strictEqual(await authentication, actor)
+    assert.isTrue(await check)
+    assert.strictEqual(guard.user, actor)
+    assert.deepEqual(names, ['native'])
+    assert.equal(runtimeResolutions, 1)
+  })
+}

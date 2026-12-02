@@ -120,8 +120,10 @@ async function fixture(
   registry?.register(() => ({ native: adapter as never }))
   const providerApp = {
     container: {
+      bindValue: app.container.bindValue.bind(app.container),
       make: async (key: unknown) => {
         if (key === 'router') return router
+        if (key === 'server') return app.container.make('server')
         if (key === 'account_kit.managed_routes') return managedRoutes
         if (key === NativeAdapter)
           return options.registered ? app.container.make(NativeAdapter) : adapter

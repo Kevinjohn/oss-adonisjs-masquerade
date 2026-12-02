@@ -5,7 +5,7 @@ import type { NextFn } from '@adonisjs/core/types/http'
 import { errors } from '@adonisjs/auth'
 import { requireContext } from '../context_token.ts'
 import { resolveRuntime } from '../integration/runtime.ts'
-import { contextEnforcement } from '../integration/context_enforcement.ts'
+import { contextEnforcement, isUnsafeMethod } from '../integration/context_enforcement.ts'
 import { hasAuthMiddleware, routeGuards, routeMarkers } from '../integration/route_metadata.ts'
 
 /**
@@ -48,7 +48,6 @@ export default class MasqueradeContextMiddleware {
       await next()
       return
     }
-    contextEnforcement.markContextEnforced(ctx)
     const admitted = await runtime.admit(ctx).catch((error: unknown) => {
       // Named auth owns native login redirects and unauthorized rendering. Its check will
       // observe this same cached rejection; no mode state has been read or handler admitted.
@@ -60,10 +59,10 @@ export default class MasqueradeContextMiddleware {
       return
     }
     const { context } = admitted
-    const method = ctx.request.method().toUpperCase()
+    const unsafe = isUnsafeMethod(ctx.request.method())
     const headerToken = ctx.request.header('X-Masquerade-Context')
     // A safe request needs no token, but one that declares a stale context is refused like a write.
-    if (isUnsafe(method) || headerToken !== undefined) {
+    if (unsafe || headerToken !== undefined) {
       const body = ctx.request.body()
       const formToken = body && typeof body === 'object' ? body._masqueradeContext : undefined
       const mismatch =
@@ -87,19 +86,15 @@ export default class MasqueradeContextMiddleware {
       }
     }
     if (context.isMasquerading) {
-      const markers = routeMarkers(ctx)
-      if (markers.sensitive) throw new E_MASQUERADE_ACTION_BLOCKED('sensitive')
-      if (isUnsafe(method) && context.access !== 'edit')
-        throw new E_MASQUERADE_ACTION_BLOCKED('view_only')
-      if (isUnsafe(method) && !markers.allowMutation)
+      const policy = routeMarkers(ctx)
+      if (policy === 'sensitive') throw new E_MASQUERADE_ACTION_BLOCKED('sensitive')
+      if (unsafe && context.access !== 'edit') throw new E_MASQUERADE_ACTION_BLOCKED('view_only')
+      if (unsafe && policy !== 'allow_mutation')
         throw new E_MASQUERADE_ACTION_BLOCKED('mutation_not_allowed')
     }
+    contextEnforcement.markContextEnforced(ctx)
     await next()
   }
-}
-
-function isUnsafe(method: string): boolean {
-  return !['GET', 'HEAD', 'OPTIONS'].includes(method)
 }
 
 function setNoStore(ctx: HttpContext): void {

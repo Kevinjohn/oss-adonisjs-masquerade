@@ -221,7 +221,9 @@ at write time, call `runtime.service.assertActiveInTransaction(ctx, trx)` after 
 and Bouncer checks and immediately before the write. Pass the same `ctx` that was admitted
 in edit mode. Use the same transaction for the check and the business write, on the connection
 configured for the Lucid control store. A [custom store](custom-stores.md#contract) must
-implement the transaction-bound locking read.
+implement the transaction-bound locking read. A pending or missing admission returns
+`409 E_MASQUERADE_CONTEXT_CHANGED`. A completed rejection keeps its original error. Passing an
+unrelated, completed, or non-transaction Lucid client raises an `InvalidArgumentsException`.
 
 The illustrative host helper below assumes the store uses the default connection. For a
 store constructed with `db.connection('support')`, start the transaction with

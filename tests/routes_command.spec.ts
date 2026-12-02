@@ -261,7 +261,7 @@ test.group('masquerade:routes Ace command', () => {
     }
   })
 
-  test('verification refuses empty or unregistered named auth even when a host exclusion lists the route', async ({
+  test('verification accepts empty guard options and still refuses unregistered auth despite a host exclusion', async ({
     assert,
   }) => {
     const app = await createConsoleApp()
@@ -269,6 +269,7 @@ test.group('masquerade:routes Ace command', () => {
       const router = await app.container.make('router')
       const middleware = router.named({ auth: async () => ({ default: AuthMiddleware }) })
       router.get('/peter-parker', async () => {}).use(middleware.auth({ guards: [] }))
+      router.get('/bruce-wayne', async () => {}).use(middleware.auth([] as never))
       router.get('/diana-prince', async () => {}).use(middleware.auth({ guards: ['unknown'] }))
       const kernel = new Kernel(app)
       kernel.addLoader(() => import('./helpers/commands.js'))
@@ -279,14 +280,11 @@ test.group('masquerade:routes Ace command', () => {
       }
       const report = await kernel.exec('masquerade:routes', [
         '--verify',
-        '--allow-outside-effective=root GET,HEAD /peter-parker',
         '--allow-outside-effective=root GET,HEAD /diana-prince',
       ])
       assert.equal(report.exitCode, 1)
       assert.sameMembers(findings, [
-        'root GET,HEAD /peter-parker — named auth middleware selects no guards',
         'root GET,HEAD /diana-prince — auth guard is not registered',
-        'root GET,HEAD /peter-parker — unused --allow-outside-effective entry',
         'root GET,HEAD /diana-prince — unused --allow-outside-effective entry',
       ])
     } finally {
