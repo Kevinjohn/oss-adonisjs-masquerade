@@ -86,7 +86,7 @@ flowchart TD
     B3 -->|Conflict and no progress yet| B4["Reread once to assess progress"]
     B4 -->|Read fails| Y
     B4 --> B5
-    B3 -->|Applied or conflict after progress| B6{"More candidates in this batch?"}
+    B3 -->|Invalidation or expiry applied, or conflict after progress| B6{"More candidates in this batch?"}
     B5 --> B6
     B6 -->|Yes| B2
     B6 -->|No, progress and budget remains| S
