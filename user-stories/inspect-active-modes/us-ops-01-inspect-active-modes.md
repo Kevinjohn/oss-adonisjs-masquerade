@@ -16,7 +16,7 @@ As a Masquerade operator, I want to list active support modes so that I can see 
 | `--limit` | Number flag | Defaults to 50 (`DEFAULT_ACTIVE_MODE_LIMIT`); safe integer from 1 through 1000 (`MAX_ACTIVE_MODE_LIMIT`) |
 
 - The command renders namespace, actor, actor incarnation, target, access and expiry for each returned mode.
-- When no active rows are returned it reports that state; it does not alter or expire a mode. Stored active rows can be lapsed, and results are bounded to the configured store's visible scope, oldest update first.
+- When no active rows are returned it reports that state; it does not alter or expire a mode. The store batch is bounded before lapsed rows are filtered, so fewer than the limit or no results do not prove there are no other unexpired modes. Candidates are ordered oldest update first within the store's visible scope.
 - Invalid limits or missing Masquerade configuration fail rather than silently returning an empty result.
 
 ## User flow
@@ -41,7 +41,8 @@ flowchart TD
     C --> D["openOperatorStore and read active modes"]
     B -->|Invalid input or setup| X["Propagate error; no success table"]
     C -->|Store or candidate validation fails| X
-    D --> E{"Any modes?"}
+    D --> D2["Validate bounded candidates and filter expired rows"]
+    D2 --> E{"Any modes?"}
     E -->|No| F["Log No active masquerade modes"]
     E -->|Yes| G["Render table with namespace, actor, incarnation, target, access and expiry"]
     G --> H{"Returned count equals limit?"}

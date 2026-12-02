@@ -12,6 +12,8 @@ Targeted audit reconciliation at `bc612708` covers the scaffold’s context enfo
 
 The targeted update at `3faa87d` reconciles ordinary edit admission and account invalidation in US-ACTOR-03 and US-ACCOUNT-03, and adds US-EDIT-01 for the transaction-time edit guard released in v0.11.0. The catalogue now contains 26 stories.
 
+A targeted source correction at `dc408a5b3e108b7e5ad6626af293e6cd2542ce62` updates the status, effective guard, context, housekeeping and test-helper stories. It does not supersede the earlier full-scope baseline. [GAP-02](GAPS.md#guide-discrepancy-at-dc408a5) records a guide mismatch.
+
 ## Index
 
 | Story                                                                                                                                        | Action                                                | Access                                                 | Status   |

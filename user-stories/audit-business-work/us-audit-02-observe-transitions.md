@@ -20,7 +20,7 @@ As an application developer, I want to subscribe to support transitions so that 
 ```mermaid
 flowchart TD
     A["Subscribe to named transition"] --> B["A transition commits and is acknowledged"]
-    B --> C["Host listener receives bounded event and attempts notification"]
+    B --> C["Emitter attempts delivery of bounded event to host listeners"]
     C -->|Delivery succeeds| D["Host notification completes"]
     C -->|Listener fails or stays pending| E["Committed mode remains; host owns delivery recovery"]
 ```
@@ -35,7 +35,7 @@ flowchart TD
     B --> C["observe invokes emitter.emit and logger.info independently without awaiting"]
     C -->|Throw or rejected promise| D["observerErrorHandler; failure reporter rejection becomes bounded diagnostic"]
     C -->|Successful or pending observers| E["Return applied without waiting for notification"]
-    D --> E
+    D -.-> E
 ```
 
 **Code references:** [Transition acknowledgement](../../src/mode_transition.ts#L50), [observer delivery](../../src/observers.ts#L41), [provider event types](../../providers/masquerade_provider.ts).

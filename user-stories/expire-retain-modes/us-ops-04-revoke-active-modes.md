@@ -21,7 +21,7 @@ As a host operator, I want to stop a selected actor's mode or confirm stopping a
 - Exactly one of `--actor` or `--all` is required; incarnation is allowed only with actor.
 - `--all` prompts “End every active masquerade mode?” unless `--force`; declining reports “Nothing stopped.”
 - The command uses the configured authority when supplied. If omitted, it reads the authority from the [configured runtime](../configure-masquerade/us-setup-03-register-integration-callbacks.md).
-- A well-formed explicit owner with no active matching row returns zero; resolving an omitted incarnation may fail if the actor cannot be found. Invalid input or unavailable storage returns an error. A successful operator stop records an `invalidated` event, not `stopped`; expired rows clear with `expired` without increasing the stopped count. Bulk stop scans batches of 100 until empty or a batch makes no progress; single-actor stop retries a conflict up to three times. Contention can leave modes active after `--all`. Check status and retry remaining work. Bulk failures report the confirmed count and any indeterminate commit; `E_MASQUERADE_STOP_PROGRESS` is a class with public code `E_MASQUERADE_UNAVAILABLE`.
+- A well-formed explicit owner with no active matching row returns zero; resolving an omitted incarnation may fail if the actor cannot be found. Invalid input or unavailable storage returns an error. A successful operator stop records an `invalidated` event, not `stopped`; expired rows clear with `expired` without increasing the stopped count. Bulk stop scans batches of 100 until empty, a batch makes no progress, or 100 batches have been processed; single-actor stop retries a conflict up to three times. Contention can leave modes active after `--all`. Check status and retry remaining work. The command also reports cleared expired modes when nonzero. Bulk and uncertain single-actor failures report the confirmed stopped count and any indeterminate commit; `E_MASQUERADE_STOP_PROGRESS` is a class with public code `E_MASQUERADE_UNAVAILABLE`.
 
 ## User flow
 
@@ -60,9 +60,9 @@ flowchart TD
     F -->|No| H["stopActiveModes with actor and incarnation"]
     G --> I["CAS invalidated or expired transitions; count applied invalidations"]
     H --> I
-    I -->|Success| J["Log actual stopped count and report stalled bulk scan"]
+    I -->|Success| J["Log actual stopped count and report expired count and stalled or batch-limited scan"]
     I -->|Invalid selection| X2["Log input error and set exitCode 1"]
-    I -->|Bulk progress error| Y["completed reports phase, confirmed count and any indeterminate commit"]
+    I -->|Progress error| Y["completed reports phase, confirmed count and any indeterminate commit"]
     I -->|Other failure| Z2["Propagate error"]
 ```
 

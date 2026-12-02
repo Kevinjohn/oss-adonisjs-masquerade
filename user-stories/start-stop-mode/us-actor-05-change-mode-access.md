@@ -47,7 +47,8 @@ Scope: separate stop/start transitions; the service exposes no in-place access m
 ```mermaid
 flowchart TD
     A["MasqueradeController.stop"] --> B["MasqueradeService.stop attempts idle transition"]
-    B -->|Stop fails or outcome uncertain| R
+    B -->|Stop fails| R
+    B -->|Unknown commit| U
     B -->|Committed; context rotated| C["MasqueradeController.status reads current ModeView"]
     C -->|Status fails| R
     C --> D["MasqueradeController.start parses new input"]

@@ -61,7 +61,7 @@ flowchart TD
     A["runtime.registerRoutes mounts POST /start"] --> B["MasqueradeController.start"]
     B --> C["MasqueradeController.#control"]
     C --> D["resolveRuntime and raw-guard check"]
-    D --> E["parseStartControlOrInvalidMarker(ctx)"]
+    D --> E["parseStartControl(ctx)"]
     E --> F["runtime.service.start(ctx, input); authenticate actor and read row"]
     F --> G["Validate input shape and context; mismatch throws E_MASQUERADE_CONTEXT_CHANGED"]
     G -->|Invalid| I
