@@ -29,7 +29,7 @@ As a signed-in actor, I want to read my current masquerade status so that I can 
 
 ## Acceptance criteria
 
-- The status response includes the actor's `ModeView` and current context token; it does not authenticate as the target. It projects stored active state, even if lapsed, without admission or a mode write. Authentication, token ability and store failures propagate.
+- The status response includes the actor's `ModeView` and current context token; it does not authenticate as the target. It presents an expired stored row as idle with the persisted context token, without admission or a mode write. Authentication, token ability and store failures propagate.
 - The response is not cacheable and varies on `Accept` and `X-Masquerade-Context`.
 
 ## User flow

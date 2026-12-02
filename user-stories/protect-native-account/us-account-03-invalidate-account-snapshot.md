@@ -58,7 +58,9 @@ flowchart TD
     C -->|Conflict, unavailable or unknown commit| X2
     Q -->|Yes| D["Check request-local policy"]
     D --> E{"Allowed?"}
-    E -->|Yes| F["Admit target"]
+    E -->|Yes| E2{"Still unexpired after policy checks?"}
+    E2 -->|No| X
+    E2 -->|Yes| F["Admit target"]
     E -->|No| R["Refuse current request; preserve mode"]
     B -->|Inspection exception| U["Return unavailable; preserve mode"]
     Q -->|Invalid stamp or global policy exception| U

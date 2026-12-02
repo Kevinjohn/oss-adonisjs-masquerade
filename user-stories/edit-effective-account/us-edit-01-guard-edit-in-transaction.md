@@ -14,7 +14,7 @@ As an application developer, I want to recheck an admitted support edit in the t
 - Pass the same request object that was admitted in edit mode and the live transaction that will perform the business write. With Lucid, use the control store's configured write connection. A custom store must supply `readForUpdate(owner, transaction)`.
 - Provide `findByIdInTransaction(id, transaction)` for the native session or standalone access-token authority, or `inspectAccountInTransaction(id, transaction)` for a custom authority. An access-token adapter with a shared `authority` obtains inspection from that authority. Only standalone token adapters accept the direct lookup option. The built-in Account Kit authority lacks transaction-bound inspection, so the guard returns `E_MASQUERADE_UNAVAILABLE` when it reaches the hook check after a valid matching active row and revision check.
 - Use the supplied transaction for same-database reads in inspection and policy. Native `isActive` and `securityStamp` receive it as their second argument. `canMasquerade` and `canEdit` receive `{ actor, target, transaction }`; optional `canUseRequest` also receives `request`. PostgreSQL locks the mode owner row, and SQLite takes a write reservation. On PostgreSQL, the host owns any additional locks needed to serialise account or policy changes with the write.
-- Missing, unfinished or idle admission, a stopped or replaced mode, expiry, ineligible accounts, changed security stamps or revoked global support or edit permission return `E_MASQUERADE_CONTEXT_CHANGED`. View admission returns `E_MASQUERADE_ACTION_BLOCKED`. Request-local denial returns `E_MASQUERADE_NOT_ALLOWED`. Unsupported store or authority capabilities, invalid Lucid transactions, lock failures, malformed locked rows, exhausted revisions and authority or policy exceptions return `E_MASQUERADE_UNAVAILABLE`.
+- Missing, unfinished or idle admission, a stopped or replaced mode, expiry, ineligible accounts, changed security stamps or revoked global support or edit permission return `E_MASQUERADE_CONTEXT_CHANGED`. View admission returns `E_MASQUERADE_ACTION_BLOCKED`. Request-local denial returns `E_MASQUERADE_NOT_ALLOWED`. Unsupported store or authority capabilities, lock failures, malformed locked rows, exhausted revisions and authority or policy exceptions return `E_MASQUERADE_UNAVAILABLE`. An invalid Lucid transaction raises `InvalidArgumentsException`.
 - On success, the host writes and commits using the same transaction. Let any refusal escape the transaction callback so Lucid rolls it back. The guard preserves the cached admission and records no mode transition or audit event. After a context change, refresh and ask the actor to submit a fresh action.
 
 ## User flow
@@ -46,7 +46,9 @@ flowchart TD
     P --> V{"Locked read succeeds and row is valid or absent?"}
     S --> V
     T --> V
-    D -->|Unsupported store or transaction| U["Throw E_MASQUERADE_UNAVAILABLE"]
+    D -->|Unsupported store| U["Throw E_MASQUERADE_UNAVAILABLE"]
+    D -->|Invalid Lucid transaction| U2["Throw InvalidArgumentsException"]
+    U2 --> R
     V -->|No| U
     V -->|Yes| M{"Active row matches admitted edit mode, target and context token?"}
     M -->|No| R

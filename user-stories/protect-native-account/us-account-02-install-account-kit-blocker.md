@@ -13,8 +13,8 @@ As an application developer integrating Account Kit, I want to register the Acco
 
 - The provider's `ready` hook requires an Account Kit native adapter with a managed guard and Account Kit 0.14.0 authentication service, then calls `kit.authentication.assertGuard(adapter.managedGuard)`. A missing piece throws `InvalidArgumentsException` and startup fails.
 - Once the router is committed, the provider checks the registered `accountKit.*` routes against the registration returned by the `account_kit.managed_routes` container service for that router, and rejects verification with `Account Kit blocker middleware is missing` when any mounted `accountKit.*` route lacks the blocker, including the request-time exemptions. A console lifecycle commits the router itself first; other lifecycles do not. Route registration is asserted first: registered `accountKit.*` routes that are not mounted fail verification with an `is not mounted` error. When the router is not yet committed at server ready, the provider installs server middleware that verifies before dispatch; failure is logged and returns `E_MASQUERADE_UNAVAILABLE` on the request. The verification promise is cached. With no mounted `accountKit.*` route, the blocker-installation check is skipped.
-- On a request, the global blocker passes any route that is not named `accountKit.*`, and passes `accountKit.account.credential.revoke` and `accountKit.auth.csrf` without validating route registration or reading the mode store at request time. These routes let the actor revoke the current credential or obtain a CSRF token while support mode is active.
-- For other managed routes it validates the registration unless the same defined registration object was already validated for that router, then applies the raw-actor check: unauthenticated requests continue; an authenticated actor with an unexpired active mode receives `E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: 'sensitive'` before the handler; a store or adapter failure is `E_MASQUERADE_UNAVAILABLE`. An expired stored row is treated as inactive without changing it.
+- On a request, the global blocker passes any route that is not named `accountKit.*`, and passes `accountKit.account.credential.revoke` and `accountKit.auth.csrf` after validating current route registration and without reading the mode store. These routes let the actor revoke the current credential or obtain a CSRF token while support mode is active.
+- For other managed routes it validates the current registration, then applies the raw-actor check: unauthenticated requests continue; an authenticated actor with an unexpired active mode whose account snapshots remain eligible and stamps match receives `E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: 'sensitive'` before the handler; a store or adapter failure is `E_MASQUERADE_UNAVAILABLE`. An expired stored row is treated as inactive without changing it.
 - Once verified, `masquerade:routes` lists managed routes as blocked while active (current credential revocation and CSRF as exempt); otherwise they stay `UNCLASSIFIED`.
 - Host-owned account routes are not covered by this global blocker; see US-ACCOUNT-01.
 
@@ -27,11 +27,11 @@ flowchart TD
     C -->|No| D["Startup fails with a setup error; fix registration"]
     C -->|Yes| E["Actor requests a managed account route; deferred verification runs before dispatch if needed"]
     E -->|Verification fails| V["Request fails unavailable; fix registration"]
-    E --> F{"Current credential revocation or CSRF route?"}
+    E --> K{"Managed-route registration valid?"}
+    K -->|No| R["Request fails unavailable"]
+    K -->|Yes| F{"Current credential revocation or CSRF route?"}
     F -->|Yes| G["Route proceeds without a mode check"]
-    F -->|No| K{"Managed-route registration valid?"}
-    K -->|No| R["Request fails with a setup error"]
-    K -->|Yes| H{"Actor has an active mode?"}
+    F -->|No| H{"Actor has an eligible, unexpired active mode?"}
     H -->|Yes| I["Refused: action blocked while masquerading"]
     H -->|No| J["Route proceeds as the actor"]
 ```
@@ -59,15 +59,14 @@ flowchart TD
     Q -->|Yes| H{"Blocker on every accountKit.* route?"}
     H -->|No| C
     H -->|Yes| I["recordAccountKitBlocker"]
-    J["AccountKitBlocker.handle"] --> K{"classifyAccountKitRoute returns managed?"}
-    K -->|No| L["next()"]
-    K -->|Yes| M{"Same defined registration already verified for this router?"}
-    M -->|No| T["assertManagedRouteRegistration; cache defined registration on success"]
-    T -->|Registration fails| C
-    T -->|Success| N
-    M -->|Yes| N["AccountKitAccountBlocker.handle: raw.check and activeMode"]
+    J["AccountKitBlocker.handle"] --> K{"classifyAccountKitRoute result?"}
+    K -->|Host route| L["next()"]
+    K -->|Managed or exempt| T["assertManagedRouteRegistration for this router"]
+    T -->|Registration fails| U["Throw E_MASQUERADE_UNAVAILABLE"]
+    T -->|Exempt| L
+    T -->|Managed| N["AccountKitAccountBlocker.handle: raw.check and activeMode"]
     N -->|Credential or mode lookup fails| U["Throw E_MASQUERADE_UNAVAILABLE"]
-    N --> O{"Authenticated with unexpired active mode?"}
+    N --> O{"Authenticated with unexpired, eligible, stamp-matching mode?"}
     O -->|Yes| P["Throw E_MASQUERADE_ACTION_BLOCKED"]
     O -->|No| L
 ```

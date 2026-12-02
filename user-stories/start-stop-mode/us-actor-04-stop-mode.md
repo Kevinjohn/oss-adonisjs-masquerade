@@ -44,7 +44,8 @@ flowchart TD
     B --> C["resolveRuntime and raw-guard check"]
     C --> D["parseStopControl(ctx)"]
     D --> E["runtime.service.stop(ctx, input); authenticate actor and read row"]
-    E --> F{"Input and context valid?"}
+    E -->|Authentication failure| X["Propagate refusal before control audit"]
+    E -->|Authenticated| F{"Input and context valid?"}
     F -->|No| H["Record stop_denied, then propagate refusal; audit failure returns unavailable"]
     F -->|Yes| Q{"Row active?"}
     Q -->|No| K["Record control_noop; return unchanged idle context"]

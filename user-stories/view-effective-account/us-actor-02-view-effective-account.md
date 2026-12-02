@@ -51,8 +51,10 @@ flowchart TD
     F -->|Active valid| I["local checks canUseRequest"]
     I --> J{"Request permitted?"}
     J -->|No| K["Reject request without clearing mode"]
-    J -->|Yes| L["buildAdmittedProjection uses target as effective subject"]
-    G --> E2{"assertContextEnforced: active mode without enforced context middleware?"}
+    J -->|Yes| J2{"Still unexpired after policy checks?"}
+    J2 -->|No| H
+    J2 -->|Yes| L["buildAdmittedProjection uses target as effective subject"]
+    G --> E2{"assertContextEnforced: missing middleware for active mode, unsafe request or supplied context header?"}
     L --> E2
     E2 -->|Yes| Z["Throw E_MASQUERADE_UNAVAILABLE"]
     E2 -->|No, either transport| P{"Selected raw guard still authenticated?"}

@@ -1,12 +1,12 @@
 # US-AUDIT-03 — Review a page of transition history
 
-**Refresh scope:** Excluded from the package-code reconciliation at `fde68f0`; retained unchanged in substance and not source-verified by this refresh. This story describes an example-owned journey, not a mounted package capability.
+**Scope:** Host recipe and retained example support; neither the package nor the example mounts this history journey.
 
 As an authorised host reviewer, I want to filter the control ledger by time so that I can investigate historical actions without misidentifying a reused account ID.
 
-**Status:** Current under the stated integration.
+**Status:** Hidden; the recipe describes a host-provided route and view, which are not mounted in the example.
 **Access:** Reviewer authorised by the host
-**Entry:** Host recipe for GET /admin/masquerade-history. The host mounts the raw route and supplies its ability and view.
+**Entry:** No mounted entry in the package or example. A host may implement the recipe for `GET /admin/masquerade-history`, supply its ability and view, and mount it behind a raw guard.
 **Documentation:** [History recipe](../../docs/guide/audit.md).
 **Source:** [History controller](../../examples/native-session/app/controllers/masquerade_history_controller.ts), [Date and page parsing](../../examples/native-session/app/services/audit_history_query.ts), [Historical identity](../../examples/native-session/app/services/audit_history_identity.ts).
 **Coverage:** [Query validation](../../tests/audit_history_query.spec.ts), [Identity resolution](../../tests/audit_history_identity.spec.ts), [Recipe parity](../../tests/docs_audit_recipe.spec.ts).
@@ -19,6 +19,8 @@ As an authorised host reviewer, I want to filter the control ledger by time so t
 
 ## User flow
 
+Intended host integration; unavailable until the host supplies and mounts the route and view.
+
 ```mermaid
 flowchart TD
     A["Open authorised history"] --> B["Choose time range and page"]
@@ -29,15 +31,17 @@ flowchart TD
 
 ## Code flow
 
+The controller and query support remain in the example, but there is no mounted route or view. The following path is conditional on host integration.
+
 ```mermaid
 flowchart TD
-    A["Authorise viewMasqueradeHistory"] --> Q{"Authorised?"}
+    Z["No mounted history route or view in package or example"] -.-> A["Host mounts recipe; authorise viewMasqueradeHistory"] --> Q{"Authorised?"}
     Q -->|No| R["Propagate authorisation refusal"]
     Q -->|Yes| P["Parse query filters"]
     P --> S{"Filters valid?"}
     S -->|No| T["Return HTTP 400"]
     S -->|Yes| B["Query namespace ledger; paginate 50"]
-    B --> C["Resolve recorded identities; render names only when identity matches"]
+    B --> C["Resolve recorded identities; call host view with matching names or recorded IDs"]
 ```
 
 **Code references:** [Example controller](../../examples/native-session/app/controllers/masquerade_history_controller.ts#L12), [query filters](../../examples/native-session/app/services/audit_history_query.ts), [identity resolution](../../examples/native-session/app/services/audit_history_identity.ts).
