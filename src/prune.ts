@@ -1,4 +1,5 @@
 import {
+  E_MASQUERADE_INVALID_MODE_ROW,
   E_MASQUERADE_PRUNE_PROGRESS,
   E_MASQUERADE_UNAVAILABLE,
   E_MASQUERADE_UNKNOWN_COMMIT,
@@ -9,11 +10,12 @@ import { openControlStore } from './control_store.ts'
 import { requireActiveCandidate } from './active_modes.ts'
 import { commitTransition, createIdleRowAfterTransition } from './mode_transition.ts'
 import { requireValidModeRow } from './row_validation.ts'
+import { MAX_PRUNE_BATCH_SIZE } from './store_batch_input.ts'
 import type { ObserverDependencies } from './observers.ts'
 import type { MasqueradeConfig, ModeRow, RequestControlStore, TransitionEvent } from './types.ts'
 
 export const DEFAULT_PRUNE_BATCH_SIZE = 100
-export const MAX_PRUNE_BATCH_SIZE = 1000
+export { MAX_PRUNE_BATCH_SIZE } from './store_batch_input.ts'
 
 export interface PruneDependencies extends ObserverDependencies {
   environment: string
@@ -97,12 +99,14 @@ export async function pruneMasquerade<User, Request>(
     return throwPruneFailure('expired_batch')
   }
 
+  let malformed: PrunePhase | undefined
   for (const candidate of candidates) {
     let candidateRow
     try {
       candidateRow = requireActiveCandidate(candidate)
     } catch {
-      return throwPruneFailure('candidate')
+      malformed ??= 'candidate'
+      continue
     }
     const owner = {
       namespace: candidateRow.namespace,
@@ -112,8 +116,10 @@ export async function pruneMasquerade<User, Request>(
     let current: ModeRow | null
     try {
       current = requireValidModeRow(await store.read(owner), owner)
-    } catch {
-      return throwPruneFailure('read')
+    } catch (error) {
+      if (!(error instanceof E_MASQUERADE_INVALID_MODE_ROW)) return throwPruneFailure('read')
+      malformed ??= 'read'
+      continue
     }
     if (
       current?.state !== 'active' ||
@@ -122,6 +128,11 @@ export async function pruneMasquerade<User, Request>(
       current.expiresAt > now
     )
       continue
+
+    if (current.revision === Number.MAX_SAFE_INTEGER || current.updatedAt > now) {
+      malformed ??= 'expiry_commit'
+      continue
+    }
 
     const id = randomUUID()
     const event: TransitionEvent = {
@@ -156,5 +167,6 @@ export async function pruneMasquerade<User, Request>(
     expired++
   }
 
+  if (malformed) return throwPruneFailure(malformed)
   return { expired, eventsDeleted }
 }

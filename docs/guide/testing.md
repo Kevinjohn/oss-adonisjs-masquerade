@@ -37,7 +37,7 @@ test('a support agent viewing a customer cannot change billing', async ({ client
 
 Before the request is sent, the plugin:
 
-1. reads the idle status from `GET /masquerade` as the `loginAs()` user;
+1. reads status from `GET /masquerade` as the `loginAs()` user and requires it to be idle;
 2. starts the mode through `POST /masquerade/start` with the idle context token and a CSRF token,
    so the host's limiter, policy callbacks, security stamps and audit ledger all run;
 3. adds the active context token as `X-Masquerade-Context` when the request method is not `GET`,
@@ -46,15 +46,16 @@ Before the request is sent, the plugin:
 After the response, it reads the status again and stops the mode only if its context token still
 matches the mode this helper started. A replacement mode is left active. If the mode changes after
 that status read, the stop uses the original token and the host's normal stale-context handling
-applies. The next request in the test is idle again when this helper's mode is still active and
-unchanged.
+applies. If status or stop returns 401 during teardown, the helper reports that it could not
+verify cleanup. For a test that deliberately revokes the operator, start the mode explicitly and
+check its cleanup through the host's test setup.
 
 `masquerading(target, options)` takes a target with an `id`, or the ID itself. The options are
 `access` (`view` or `edit`), `reason`, `durationSeconds` and `prefix`. The control routes default to
 `/masquerade`, as mounted by `runtime.registerRoutes`; pass `masqueradeApiClient({ prefix })` or a
 per-request `prefix` for another mount, such as `/api/masquerade` for access tokens.
 
-Status may report either mode. Start must report an active mode before the business request runs,
+Preflight status must be idle. Start must report an active mode before the business request runs,
 and stop must report an idle mode before cleanup succeeds. If a control returns the wrong mode or
 does not return a mode, the helper fails with an error naming the control and its status, for
 example `masquerading() start control returned 403`. The test never runs the request unmasked by
@@ -94,7 +95,10 @@ test('renders the active banner', async ({ client }) => {
 `fakeMasquerade(app, overrides)` returns a disposable `MasqueradeFake` handle. Bind it with `using`
 to restore the real service automatically when the block exits (even on throw), or call
 `fake.restore()` manually (`restore()` is idempotent). Only one fake may be active per application
-at a time, and `MasqueradeProvider` must be registered before installing a fake.
+at a time. The application must be in the test environment with `MasqueradeProvider` registered.
+Overrides can also target the runtime’s `admit`, `actor` and `activeMode` methods. An `admit`
+override supplies the default `resolve` context and `resolveView` projection. Explicit overrides
+for those methods take precedence.
 
 ## Reset the database between tests
 

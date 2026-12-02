@@ -145,6 +145,21 @@ class InvalidStoreException extends RuntimeException {
 // Conceals store and commit-phase failure details behind E_MASQUERADE_UNAVAILABLE while retaining internal recovery state.
 class UnknownCommitException extends UnavailableException {}
 
+class InvalidModeRowException extends Exception {
+  static code = 'E_MASQUERADE_INVALID_MODE_ROW'
+  static status = 503
+  static message = 'Masquerade is unavailable'
+
+  constructor() {
+    super()
+  }
+
+  handle(error: unknown, ctx: HttpContext): void {
+    // Hide malformed storage details from HTTP clients.
+    new UnavailableException().handle(error, ctx)
+  }
+}
+
 class StopProgressException extends UnavailableException {
   constructor(
     readonly phase: StopPhase,
@@ -234,6 +249,9 @@ export const E_MASQUERADE_INVALID_STORE = InvalidStoreException
  * @class
  */
 export const E_MASQUERADE_UNKNOWN_COMMIT = UnknownCommitException
+
+/** Malformed persisted row with the ordinary unavailable response. @internal */
+export const E_MASQUERADE_INVALID_MODE_ROW = InvalidModeRowException
 
 /**
  * Progress confirmed before a bulk stop failed. Its code is `E_MASQUERADE_UNAVAILABLE`.

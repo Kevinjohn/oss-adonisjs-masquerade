@@ -74,6 +74,8 @@ export function masqueradeApiClient(pluginOptions: MasqueradeApiClientOptions = 
       }
 
       const idle = await expectMode(await control('GET', ''), 'status')
+      if (idle.isMasquerading)
+        throw new RuntimeException('masquerading() requires an idle operator before start')
       const { access, reason, durationSeconds } = data.options
       const started = await expectMode(
         await control('POST', '/start')
@@ -94,19 +96,24 @@ export function masqueradeApiClient(pluginOptions: MasqueradeApiClientOptions = 
 
       return async () => {
         const status = await control('GET', '')
-        // The request deleted or deactivated the operator, so their mode cannot be stopped over
-        // HTTP; Masquerade invalidates it at that account's next admission.
-        if (status.status() === 401) return
+        assertCleanupCredential(status)
         const current = await expectMode(status, 'status')
         if (!current.isMasquerading || current.contextToken !== started.contextToken) return
-        await expectMode(
-          await control('POST', '/stop').header(CONTEXT_HEADER, started.contextToken).json({}),
-          'stop',
-          false
-        )
+        const stopped = await control('POST', '/stop')
+          .header(CONTEXT_HEADER, started.contextToken)
+          .json({})
+        assertCleanupCredential(stopped)
+        await expectMode(stopped, 'stop', false)
       }
     })
   }
+}
+
+function assertCleanupCredential(response: ApiResponse): void {
+  if (response.status() === 401)
+    throw new RuntimeException(
+      'masquerading() could not verify cleanup: the operator credential returned 401'
+    )
 }
 
 function targetId(target: MasqueradeTarget): string {

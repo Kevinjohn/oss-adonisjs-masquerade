@@ -1,4 +1,4 @@
-import { RuntimeException } from '@adonisjs/core/exceptions'
+import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 import type {
   AuditEvent,
   ControlOutcomeEvent,
@@ -12,6 +12,7 @@ import type {
 import { validateTransition } from '../transition_validation.ts'
 import { assertControlOutcome } from '../control_outcome_validation.ts'
 import { requireValidModeRow } from '../row_validation.ts'
+import { assertBatchLimit, assertDatedBatch, MAX_PRUNE_BATCH_SIZE } from '../store_batch_input.ts'
 
 function key(owner: OwnerKey): string {
   return JSON.stringify([owner.namespace, owner.actorId, owner.actorIncarnation])
@@ -49,6 +50,17 @@ export class MemoryControlStore implements ControlStore {
    */
   async read(owner: OwnerKey): Promise<ModeRow | null> {
     return structuredClone(this.#rows.get(key(owner))?.row ?? null)
+  }
+  /**
+   * Refuse host transactions. Use Lucid to test a locking read and transaction rollback.
+   *
+   * @example
+   * ```ts
+   * await assert.rejects(() => store.readForUpdate(owner, trx))
+   * ```
+   */
+  async readForUpdate(_owner: OwnerKey, _transaction: unknown): Promise<never> {
+    throw new InvalidArgumentsException('MemoryControlStore does not support host transactions')
   }
   /**
    * Replace an expected mode row and append its transition event together.
@@ -102,12 +114,19 @@ export class MemoryControlStore implements ControlStore {
    * ```
    */
   async expiredBatch(input: { now: Instant; limit: number }): Promise<ModeRow[]> {
+    assertDatedBatch(input.limit, input.now)
     return structuredClone(
       [...this.#rows.values()]
         .map(({ row }) => row)
-        .filter((row) => row.state === 'active' && row.expiresAt <= input.now)
+        .filter(
+          (row) =>
+            row.state === 'active' &&
+            row.expiresAt <= input.now &&
+            row.updatedAt <= input.now &&
+            row.revision < Number.MAX_SAFE_INTEGER
+        )
         .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
-        .slice(0, input.limit)
+        .slice(0, Math.min(input.limit, MAX_PRUNE_BATCH_SIZE))
     )
   }
   /**
@@ -119,6 +138,7 @@ export class MemoryControlStore implements ControlStore {
    * ```
    */
   async activeBatch(input: { limit: number }): Promise<ModeRow[]> {
+    assertBatchLimit(input.limit)
     return structuredClone(
       [...this.#rows.values()]
         .map(({ row }) => row)
@@ -136,10 +156,13 @@ export class MemoryControlStore implements ControlStore {
    * ```
    */
   async pruneEvents(input: { before: Instant; limit: number }): Promise<number> {
-    let count = 0
-    this.#events = this.#events.filter(
-      (event) => !(event.at < input.before && count++ < input.limit)
-    )
-    return Math.min(count, input.limit)
+    assertDatedBatch(input.limit, input.before)
+    const selected = this.#events
+      .filter((event) => event.at < input.before)
+      .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+      .slice(0, input.limit)
+    const ids = new Set(selected.map((event) => event.id))
+    this.#events = this.#events.filter((event) => !ids.has(event.id))
+    return ids.size
   }
 }

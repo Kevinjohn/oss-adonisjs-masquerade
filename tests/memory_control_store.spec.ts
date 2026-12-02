@@ -1,8 +1,9 @@
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
 import { controlStoreConformance, MemoryControlStore } from '../src/testing/main.ts'
 import type { TransitionEvent } from '../src/types.ts'
 import { fixture } from './helpers/core.ts'
-import { endingTransition } from './helpers/sql_store.ts'
+import { endingTransition, transition } from './helpers/sql_store.ts'
 
 test('memory store satisfies exported isolated ControlStore conformance', async () => {
   await controlStoreConformance.assert(async () => new MemoryControlStore())
@@ -112,4 +113,67 @@ test('memory store rejects duplicate retained event IDs without changing row or 
     status: 'applied',
     transitionId: event.id,
   })
+})
+
+test('memory event pruning follows chronological order with an ID tie-breaker', async ({
+  assert,
+}) => {
+  const { store, owner } = fixture()
+  const dates = ['2026-01-02T00:00:00.000Z', '2026-01-01T00:00:00.000Z']
+  for (const [suffix, at] of [
+    ['03', dates[0]],
+    ['02', dates[1]],
+    ['01', dates[1]],
+  ]) {
+    await store.recordControlOutcome({
+      ...owner,
+      id: `00000000-0000-4000-8000-0000000000${suffix}`,
+      at,
+      kind: 'control_noop',
+      outcomeCode: 'idle',
+      revision: 0,
+    })
+  }
+  assert.equal(await store.pruneEvents({ before: dates[0], limit: 1 }), 1)
+  assert.deepEqual(
+    store.events.map(({ id }) => id.slice(-2)),
+    ['03', '02']
+  )
+})
+
+test('memory validates batch arguments and refuses unsupported host transactions', async ({
+  assert,
+}) => {
+  const { store, owner } = fixture()
+  const now = '2026-01-01T00:00:00.000Z'
+  for (const operation of [
+    () => store.activeBatch({ limit: 0 }),
+    () => store.expiredBatch({ now, limit: 1.5 }),
+    () => store.expiredBatch({ now: 'invalid', limit: 1 }),
+    () => store.pruneEvents({ before: now, limit: Number.NaN }),
+    () => store.pruneEvents({ before: 'invalid', limit: 1 }),
+  ])
+    await assert.rejects(operation, 'Masquerade is unavailable')
+  await assert.rejects(
+    () => store.readForUpdate(owner, {}),
+    InvalidArgumentsException,
+    'MemoryControlStore does not support host transactions'
+  )
+})
+
+test('memory excludes expired rows whose updated time is still ahead of the pruning clock', async ({
+  assert,
+}) => {
+  const { store } = fixture()
+  const ahead = transition(1, 'bruce-wayne')
+  const healthy = transition(1, 'diana-prince')
+  ahead.next.updatedAt = '2028-01-01T00:00:00.000Z'
+  ahead.event.at = ahead.next.updatedAt
+  await store.compareAndSet(ahead)
+  await store.compareAndSet(healthy)
+  const rows = await store.expiredBatch({ now: '2027-01-01T00:00:00.000Z', limit: 2 })
+  assert.deepEqual(
+    rows.map(({ actorId }) => actorId),
+    [healthy.owner.actorId]
+  )
 })

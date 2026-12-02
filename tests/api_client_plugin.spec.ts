@@ -71,13 +71,39 @@ test.group('masqueradeApiClient', (group) => {
     })
   })
 
-  test('teardown tolerates an operator the request removed', async ({ assert }) => {
+  test('refuses preflight when a mode is already active without posting start', async ({
+    assert,
+  }) => {
     await withControlServer(async (server) => {
-      server.removeOperatorOnBusiness = true
-      await authed(new ApiClient(server.url).post('/business')).masquerading('7')
-      assert.equal(server.businessToken, 'started')
+      server.active = true
+      server.currentToken = 'existing'
+      await assert.rejects(
+        () => authed(new ApiClient(server.url).post('/business')).masquerading('peter-parker'),
+        'masquerading() requires an idle operator before start'
+      )
+      assert.isUndefined(server.startTargetId)
+      assert.equal(server.businessRequests, 0)
+      assert.equal(server.currentToken, 'existing')
     })
   })
+
+  for (const unauthorized of ['status', 'stop'] as const) {
+    test(`reports when teardown ${unauthorized} refuses the operator credential`, async ({
+      assert,
+    }) => {
+      await withControlServer(async (server) => {
+        if (unauthorized === 'status') server.removeOperatorOnBusiness = true
+        else server.rejectStop = true
+        await assert.rejects(
+          () => authed(new ApiClient(server.url).post('/business')).masquerading('diana-prince'),
+          'masquerading() could not verify cleanup: the operator credential returned 401'
+        )
+        assert.equal(server.businessToken, 'started')
+        assert.equal(server.stopRequests, unauthorized === 'stop' ? 1 : 0)
+        assert.isTrue(server.active)
+      })
+    })
+  }
 
   test('does not send the business request when start reports an idle mode', async ({ assert }) => {
     await withControlServer(async (server) => {
@@ -132,6 +158,7 @@ type ControlServer = {
   removeOperatorOnBusiness: boolean
   idleStartResponse?: boolean
   activeStopResponse?: boolean
+  rejectStop?: boolean
   businessRequests: number
   currentToken: string
   replaceOnBusiness?: boolean
@@ -185,6 +212,7 @@ async function withControlServer(run: (server: ControlServer) => Promise<void>) 
       }
       if (request.url === '/masquerade/stop') {
         state.stopRequests++
+        if (state.rejectStop) return json(401, { errors: [{ message: 'Unauthorized access' }] })
         if (request.headers['x-masquerade-context'] !== state.currentToken)
           return json(409, { errors: [{ message: 'Stale context' }] })
         state.active = false

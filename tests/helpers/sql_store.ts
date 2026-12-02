@@ -19,8 +19,11 @@ import type {
   TransitionEvent,
 } from '../../src/types.ts'
 
-export function transition(revision = 1): CompareAndSetInput & { next: ActiveModeRow } {
-  const owner = { namespace: 'sql', actorId: randomUUID(), actorIncarnation: 'original' }
+export function transition(
+  revision = 1,
+  actorId: string = randomUUID()
+): CompareAndSetInput & { next: ActiveModeRow } {
+  const owner = { namespace: 'sql', actorId, actorIncarnation: 'original' }
   const id = randomUUID()
   const next: ActiveModeRow = {
     ...owner,

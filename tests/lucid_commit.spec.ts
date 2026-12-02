@@ -4,7 +4,7 @@ import { fixture } from './helpers/core.ts'
 import { LucidControlStore } from '../src/stores/lucid.ts'
 import { endingTransition, sqlFixture, transition } from './helpers/sql_store.ts'
 
-test('a post-commit pool hook fault preserves the start and retires the store', async ({
+test('a post-commit pool hook fault retires the store and leaves the shared host pool available', async ({
   assert,
 }) => {
   // A second checkout lets a regressed service finish its denial write before cleanup.
@@ -51,6 +51,9 @@ test('a post-commit pool hook fault preserves the start and retires the store', 
     assert.deepEqual(core.diagnostics, [])
     assert.deepEqual(messages, [], 'the store must not log through Knex')
     await assert.rejects(() => service.status(request), 'Masquerade is unavailable')
+    assert.isFalse(pool.destroyed, 'a release-only failure must leave the host pool live')
+    const hostRows = await f.second.from('masquerade_modes').select('state')
+    assert.deepEqual(hostRows, [{ state: 'active' }])
   } finally {
     pool.removeListener('release', failRelease)
     knex.removeListener('query', installReleaseFault)

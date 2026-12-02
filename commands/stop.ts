@@ -82,18 +82,25 @@ export default class StopCommand extends BaseCommand {
       }
       throw error
     }
+    const completed =
+      `Stopped ${result.stopped} mode(s)` +
+      (result.expired ? ` and cleared ${result.expired} expired mode(s)` : '')
+    if (result.drained !== false) {
+      this.logger.info(`${completed}.`)
+      return
+    }
+    const reason = result.reason === 'batch_limit' ? 'reached the batch limit' : 'made no progress'
     this.logger.info(
-      result.drained === false
-        ? `Stopped ${result.stopped} mode(s); the scan made no progress. Run masquerade:stop --all again to retry remaining modes.`
-        : `Stopped ${result.stopped} mode(s).`
+      `${completed}; the scan ${reason}. Run masquerade:stop --all again to retry remaining modes.`
     )
   }
 
   completed(): boolean {
     if (!(this.error instanceof E_MASQUERADE_STOP_PROGRESS)) return false
     const { phase, stopped, indeterminate } = this.error
+    const operation = this.all ? 'Bulk stop' : 'Stop'
     this.logger.error(
-      `Bulk stop failed during ${phase}: confirmed stopped ${stopped} mode(s).${indeterminate ? ' The failed transition may also have committed.' : ''}`
+      `${operation} failed during ${phase}: confirmed stopped ${stopped} mode(s).${indeterminate ? ' The failed transition may also have committed.' : ''}`
     )
     return true
   }

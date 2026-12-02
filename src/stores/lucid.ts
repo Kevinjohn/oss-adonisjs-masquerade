@@ -2,10 +2,15 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { debug } from '../debug.ts'
 import type { LucidControlClient, LucidControlStoreOptions } from './types.ts'
 export type { LucidControlClient, LucidControlStoreOptions } from './types.ts'
-import { E_MASQUERADE_INVALID_CONFIGURATION, E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import {
+  E_MASQUERADE_INVALID_CONFIGURATION,
+  E_MASQUERADE_INVALID_MODE_ROW,
+  E_MASQUERADE_UNAVAILABLE,
+} from '../errors.ts'
 import { setTimeout } from 'node:timers/promises'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
-import { isValidInstant, requireValidModeRow } from '../row_validation.ts'
+import { requireValidModeRow } from '../row_validation.ts'
+import { assertBatchLimit, assertDatedBatch, MAX_PRUNE_BATCH_SIZE } from '../store_batch_input.ts'
 import { validateTransition } from '../transition_validation.ts'
 import { assertControlOutcome } from '../control_outcome_validation.ts'
 import type {
@@ -26,6 +31,19 @@ import {
 } from './lucid_row.ts'
 export { createMasqueradeModesTableV1 } from './lucid_modes_table.ts'
 export { createMasqueradeEventsTableV1 } from './lucid_events_table.ts'
+
+type WriteKnex = ReturnType<LucidControlClient['getWriteClient']>
+type Transaction = TransactionClientContract['knexClient']
+type Completion = { ok: true } | { ok: false; error: unknown }
+type CasAttemptState =
+  | { kind: 'checked_out' }
+  | {
+      kind: 'open' | 'committing' | 'rolling_back'
+      transaction: Transaction
+      completion: Promise<Completion>
+    }
+type CasAttemptOutcome =
+  { kind: 'settled'; outcome: CasOutcome } | { kind: 'retry'; cause: unknown }
 
 function isBusyError(error: unknown): boolean {
   return (
@@ -50,10 +68,6 @@ function isSerializationFailure(error: unknown): boolean {
     typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : ''
   return code === '40001' || code === '40P01'
 }
-function assertBatchInput(input: { limit: number }, instant: Instant): void {
-  if (!Number.isSafeInteger(input.limit) || input.limit < 1 || !isValidInstant(instant))
-    throw new E_MASQUERADE_UNAVAILABLE()
-}
 /**
  * Inject db.connection() in write mode; transaction clients and read replicas are unsupported.
  *
@@ -74,16 +88,24 @@ export class LucidControlStore implements ControlStore {
   readonly #client: LucidControlClient
   readonly #retries: number
   readonly #delay: number
-  #failed = false
+  #availability: 'available' | 'retired' | 'pool_retired' = 'available'
   #assertAvailable(): void {
-    if (this.#failed) throw new E_MASQUERADE_UNAVAILABLE()
+    if (this.#availability !== 'available') throw new E_MASQUERADE_UNAVAILABLE()
   }
-  #retireWritePool(knex: ReturnType<LucidControlClient['getWriteClient']>): void {
-    if (this.#failed) return
-    this.#failed = true
-    // Block new checkouts synchronously and let existing owners drain. Awaiting shutdown while
-    // this operation still owns a checkout can deadlock.
-    void knex.destroy().catch(() => {})
+  #retireStore(): void {
+    if (this.#availability !== 'available') return
+    this.#availability = 'retired'
+    debug('Masquerade retired its control store after a connection release failure')
+  }
+  #retireWritePool(knex: WriteKnex): void {
+    if (this.#availability === 'pool_retired') return
+    this.#availability = 'pool_retired'
+    debug(
+      'Masquerade retired its control store and quarantined the SQLite pool after a rollback failure'
+    )
+    // A dirty SQLite transaction can still hold its write lock. Block new checkouts and
+    // let existing owners drain without awaiting shutdown while we hold a checkout.
+    void knex.destroy().catch(() => debug('Masquerade could not shut down the dirty SQLite pool'))
   }
   constructor(client: LucidControlClient, options: LucidControlStoreOptions = {}) {
     this.#client = client
@@ -180,118 +202,120 @@ export class LucidControlStore implements ControlStore {
     requireValidModeRow(input.next, input.owner)
     const transitionInput = structuredClone(input)
     for (let attempt = 0; ; attempt++) {
-      const knex = this.#client.getWriteClient()
-      const connection = await knex.client.acquireConnection()
-      let transaction: TransactionClientContract['knexClient'] | undefined
-      let completion: Promise<{ ok: true } | { ok: false; error: unknown }> | undefined
-      let committing = false
-      let rollingBack = false
-      try {
-        transaction = await knex.transaction({ connection })
-        completion = transaction.executionPromise.then(
-          () => ({ ok: true as const }),
-          (error: unknown) => ({ ok: false as const, error })
-        )
-        const query = transaction.table('masquerade_modes')
-        const currentRaw = await transaction
-          .from('masquerade_modes')
-          .where(buildOwnerRecord(transitionInput.owner))
-          .forUpdate()
-          .first()
-        const current = currentRaw ? decodeRow(currentRaw, transitionInput.owner) : null
-        let changed: unknown[] = []
-        if ((current?.revision ?? null) === transitionInput.expected) {
-          const endedModeFingerprint = validateTransition(
-            transitionInput,
-            current,
-            currentRaw?.ended_mode_fingerprint
-          )
-          const record = buildModeRecord(transitionInput.next, endedModeFingerprint)
-          changed =
-            transitionInput.expected === null
-              ? await query.insert(record).onConflict(ownerColumns).ignore().returning('revision')
-              : await query
-                  .where(buildOwnerRecord(transitionInput.owner))
-                  .where('revision', transitionInput.expected)
-                  .update(record)
-                  .returning('revision')
-        }
-        if (changed.length === 0) {
-          rollingBack = true
-          await transaction.rollback()
-          const outcome = await completion
-          if (!outcome.ok) throw outcome.error
-          return { status: 'conflict' }
-        }
-        await transaction.table('masquerade_events').insert(buildAuditRecord(transitionInput.event))
-        committing = true
-        await transaction.commit()
-        const outcome = await completion
-        if (!outcome.ok) throw outcome.error
-        return { status: 'applied', transitionId: transitionInput.event.id }
-      } catch (error) {
-        const unknownCommit = committing && !isDefiniteCommitFailure(error)
-        try {
-          if (transaction && !transaction.isCompleted()) {
-            rollingBack = true
-            await transaction.rollback()
-          }
-          if (completion) {
-            const outcome = await completion
-            if (!outcome.ok && rollingBack) throw outcome.error
-          }
-          // A failed SQLite COMMIT can leave a native transaction open even
-          // though Knex considers it complete. We still own the pool checkout.
-          if (transaction && this.#client.dialect.name !== 'postgres') {
-            try {
-              await knex.raw('ROLLBACK').connection(connection)
-            } catch (cleanupError) {
-              if (
-                !(cleanupError instanceof Error) ||
-                !cleanupError.message.includes('no transaction is active')
-              )
-                throw cleanupError
-            }
-          }
-        } catch (cleanupError) {
-          if (this.#client.dialect.name === 'postgres') {
-            // PostgreSQL discards an open transaction with its session, so a failed ROLLBACK
-            // retires only this connection (Knex destroys a disposed connection on release).
-            // The shared pool and this store stay available.
-            ;(connection as { __knex__disposed?: unknown }).__knex__disposed ??= cleanupError
-            if (unknownCommit)
-              return { status: 'indeterminate', transitionId: transitionInput.event.id }
-            throw error
-          }
-          this.#retireWritePool(knex)
-          if (unknownCommit)
-            return { status: 'indeterminate', transitionId: transitionInput.event.id }
-          throw cleanupError
-        }
-        if (unknownCommit)
-          return { status: 'indeterminate', transitionId: transitionInput.event.id }
-        // Under REPEATABLE READ or SERIALIZABLE defaults, a lost race fails with 40001/40P01
-        // after a clean rollback; it is the same outcome as a revision mismatch.
-        if (this.#client.dialect.name === 'postgres' && isSerializationFailure(error))
-          return { status: 'conflict' }
-        if (!(
-          this.#client.dialect.name !== 'postgres' &&
-          isBusyError(error) &&
-          attempt < this.#retries
-        ))
-          throw error
-      } finally {
-        try {
-          await knex.client.releaseConnection(connection)
-        } catch {
-          this.#retireWritePool(knex)
-          // Report cleanup independently so it cannot change the transaction result.
-          debug('Masquerade could not release the control store connection')
-        }
-      }
+      this.#assertAvailable()
+      const result = await this.#runCasAttempt(transitionInput)
+      if (result.kind === 'settled') return result.outcome
+      if (attempt === this.#retries) throw result.cause
       this.#assertAvailable()
       await setTimeout(this.#delay)
     }
+  }
+
+  async #runCasAttempt(input: CompareAndSetInput): Promise<CasAttemptOutcome> {
+    const knex = this.#client.getWriteClient()
+    const connection = await knex.client.acquireConnection()
+    let state: CasAttemptState = { kind: 'checked_out' }
+    try {
+      const transaction = await knex.transaction({ connection })
+      const completion = transaction.executionPromise.then(
+        (): Completion => ({ ok: true }),
+        (error: unknown): Completion => ({ ok: false, error })
+      )
+      state = { kind: 'open', transaction, completion }
+      const changed = await this.#writeMode(transaction, input)
+      if (!changed) {
+        state = { ...state, kind: 'rolling_back' }
+        await transaction.rollback()
+        const outcome = await completion
+        if (!outcome.ok) throw outcome.error
+        return { kind: 'settled', outcome: { status: 'conflict' } }
+      }
+      await transaction.table('masquerade_events').insert(buildAuditRecord(input.event))
+      state = { ...state, kind: 'committing' }
+      await transaction.commit()
+      const outcome = await completion
+      if (!outcome.ok) throw outcome.error
+      return { kind: 'settled', outcome: { status: 'applied', transitionId: input.event.id } }
+    } catch (error) {
+      return await this.#recoverCasAttempt(knex, connection, state, input.event.id, error)
+    } finally {
+      try {
+        await knex.client.releaseConnection(connection)
+      } catch {
+        // Releasing the checkout cannot change an acknowledged result. Leave the host's
+        // pool intact and stop further operations through this adapter.
+        this.#retireStore()
+      }
+    }
+  }
+
+  async #writeMode(transaction: Transaction, input: CompareAndSetInput): Promise<boolean> {
+    const owner = buildOwnerRecord(input.owner)
+    const raw = await transaction.from('masquerade_modes').where(owner).forUpdate().first()
+    const current = raw ? decodeRow(raw, input.owner) : null
+    if ((current?.revision ?? null) !== input.expected) return false
+    const endedModeFingerprint = validateTransition(input, current, raw?.ended_mode_fingerprint)
+    const record = buildModeRecord(input.next, endedModeFingerprint)
+    const query = transaction.table('masquerade_modes')
+    const changed =
+      input.expected === null
+        ? await query.insert(record).onConflict(ownerColumns).ignore().returning('revision')
+        : await query
+            .where(owner)
+            .where('revision', input.expected)
+            .update(record)
+            .returning('revision')
+    return changed.length > 0
+  }
+
+  async #recoverCasAttempt(
+    knex: WriteKnex,
+    connection: Awaited<ReturnType<WriteKnex['client']['acquireConnection']>>,
+    state: CasAttemptState,
+    transitionId: string,
+    error: unknown
+  ): Promise<CasAttemptOutcome> {
+    const postgres = this.#client.dialect.name === 'postgres'
+    const indeterminate = state.kind === 'committing' && !isDefiniteCommitFailure(error)
+    let definiteFailure = error
+    try {
+      if (state.kind !== 'checked_out') {
+        const { transaction, completion } = state
+        if (!transaction.isCompleted()) {
+          state = { ...state, kind: 'rolling_back' }
+          await transaction.rollback()
+        }
+        const outcome = await completion
+        if (!outcome.ok && state.kind === 'rolling_back') throw outcome.error
+        if (!postgres) {
+          // A failed SQLite COMMIT can leave a transaction open after Knex marks it complete.
+          try {
+            await knex.raw('ROLLBACK').connection(connection)
+          } catch (cleanupError) {
+            if (
+              !(cleanupError instanceof Error) ||
+              !cleanupError.message.includes('no transaction is active')
+            )
+              throw cleanupError
+          }
+        }
+      }
+    } catch (cleanupError) {
+      if (postgres) {
+        // Losing a PostgreSQL session discards its transaction. Quarantine only its connection.
+        ;(connection as { __knex__disposed?: unknown }).__knex__disposed ??= cleanupError
+      } else {
+        this.#retireWritePool(knex)
+        definiteFailure = cleanupError
+      }
+      if (!indeterminate) throw definiteFailure
+    }
+    if (indeterminate)
+      return { kind: 'settled', outcome: { status: 'indeterminate', transitionId } }
+    if (postgres && isSerializationFailure(error))
+      return { kind: 'settled', outcome: { status: 'conflict' } }
+    if (!postgres && isBusyError(error)) return { kind: 'retry', cause: error }
+    throw error
   }
   /**
    * Append a control outcome without changing the mode row.
@@ -316,16 +340,40 @@ export class LucidControlStore implements ControlStore {
    */
   async expiredBatch(input: { now: Instant; limit: number }): Promise<ModeRow[]> {
     this.#assertAvailable()
-    assertBatchInput(input, input.now)
-    const rows = await this.#client
+    assertDatedBatch(input.limit, input.now)
+    const columns = ['updated_at', ...ownerColumns]
+    const source = this.#client
       .knexQuery()
       .from('masquerade_modes')
       .where('state', 'active')
       .where('expires_at', '<=', input.now)
-      .orderBy('updated_at')
-      .orderBy(ownerColumns)
-      .limit(input.limit)
-    return rows.map((row: Record<string, unknown>) => decodeRow(row))
+      .where('updated_at', '<=', input.now)
+      .where('revision', '<', Number.MAX_SAFE_INTEGER)
+      .orderBy(columns)
+    const expired: ModeRow[] = []
+    let budget = MAX_PRUNE_BATCH_SIZE
+    let after: string[] | undefined
+    while (budget > 0) {
+      // Start with the requested size. Only a full page with malformed rows needs lookahead.
+      const pageSize = after ? budget : Math.min(input.limit, budget)
+      const query = source.clone().limit(pageSize)
+      if (after) query.whereRaw('(??, ??, ??, ??) > (?, ?, ?, ?)', [...columns, ...after])
+      const rows: Record<string, string>[] = await query
+      for (const raw of rows) {
+        try {
+          expired.push(decodeRow(raw))
+          if (expired.length === input.limit) return expired
+        } catch (error) {
+          if (!(error instanceof E_MASQUERADE_INVALID_MODE_ROW)) throw error
+          debug('Masquerade skipped a malformed expired mode row')
+        }
+      }
+      if (rows.length < pageSize) break
+      budget -= rows.length
+      const last = rows.at(-1)!
+      after = columns.map((column) => last[column])
+    }
+    return expired
   }
   /**
    * Fetch one bounded batch of active mode rows.
@@ -337,7 +385,7 @@ export class LucidControlStore implements ControlStore {
    */
   async activeBatch(input: { limit: number }): Promise<ModeRow[]> {
     this.#assertAvailable()
-    if (!Number.isSafeInteger(input.limit) || input.limit < 1) throw new E_MASQUERADE_UNAVAILABLE()
+    assertBatchLimit(input.limit)
     const rows = await this.#client
       .knexQuery()
       .from('masquerade_modes')
@@ -357,7 +405,7 @@ export class LucidControlStore implements ControlStore {
    */
   async pruneEvents(input: { before: Instant; limit: number }): Promise<number> {
     this.#assertAvailable()
-    assertBatchInput(input, input.before)
+    assertDatedBatch(input.limit, input.before)
     // One statement avoids double-counting events deleted by a concurrent pruner.
     const selected = this.#client
       .knexQuery()

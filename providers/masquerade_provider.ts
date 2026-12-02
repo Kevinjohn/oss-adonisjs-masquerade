@@ -18,7 +18,10 @@ export default class MasqueradeProvider {
    * from the registered callbacks when the application has not bound an adapter itself.
    */
   register(): void {
-    this.app.container.singleton(MasqueradeFakes, () => new MasqueradeFakes())
+    this.app.container.singleton(
+      MasqueradeFakes,
+      () => new MasqueradeFakes(this.app.nodeEnvironment)
+    )
     this.app.container.singleton(
       MasqueradeCallbackRegistration,
       () => new MasqueradeCallbackRegistration()
