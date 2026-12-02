@@ -2,8 +2,17 @@
 
 ## Unreleased
 
-- Filter lapsed rows before the `masquerade:status` listing limit in the built-in stores. Report
-  malformed and revision-exhausted Lucid rows skipped by status and bulk stop.
+## 0.12.2 - 2026-12-02
+
+- Filter lapsed rows before the `masquerade:status` listing limit in both the Lucid and memory
+  stores. Older expired modes no longer hide newer live modes or their limit notice.
+- Continue Lucid active scans past malformed and revision-exhausted rows. Status and bulk stop
+  report skipped owner keys once per command, preserving the bytes of SQLite binary keys as
+  hexadecimal so they remain distinct from text keys.
+- Keep `masquerade:stop --all` able to clear lapsed active rows and count expired clears
+  separately. Earlier skipped-row warnings remain visible if a later batch fails.
+- Add optional `activeAt` and `onSkipped` inputs to `activeBatch`, retaining its array result.
+  Custom stores can apply the cutoff before their limit and report skipped owners.
 
 ## 0.12.1 - 2026-12-02
 
