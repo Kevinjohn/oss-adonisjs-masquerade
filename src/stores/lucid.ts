@@ -22,6 +22,7 @@ import type {
   Instant,
   ModeRow,
   OwnerKey,
+  SkippedModeOwner,
 } from '../types.ts'
 import {
   decodeRow,
@@ -399,7 +400,7 @@ export class LucidControlStore implements ControlStore {
 
     const pageSize = Math.min(Math.max(limit, 100), 1000)
     const active: ModeRow[] = []
-    let through: string[] | undefined
+    let through: (string | Buffer)[] | undefined
     const candidates = source.clone().where('revision', '<', Number.MAX_SAFE_INTEGER)
     for await (const raw of this.#activeBatchRows(candidates, columns, pageSize)) {
       let row: ModeRow
@@ -435,12 +436,12 @@ export class LucidControlStore implements ControlStore {
     source: ReturnType<LucidControlClient['knexQuery']>,
     columns: string[],
     pageSize: number
-  ): AsyncGenerator<Record<string, string>> {
-    let after: string[] | undefined
+  ): AsyncGenerator<Record<string, string | Buffer>> {
+    let after: (string | Buffer)[] | undefined
     while (true) {
       const query = source.clone().limit(pageSize)
       if (after) query.whereRaw('(??, ??, ??, ??) > (?, ?, ?, ?)', [...columns, ...after])
-      const rows: Record<string, string>[] = await query
+      const rows: Record<string, string | Buffer>[] = await query
       yield* rows
       if (rows.length < pageSize) return
       const last = rows.at(-1)!
@@ -448,11 +449,13 @@ export class LucidControlStore implements ControlStore {
     }
   }
 
-  #rawOwner(raw: Record<string, string>): OwnerKey {
+  #rawOwner(raw: Record<string, string | Buffer>): SkippedModeOwner {
+    const component = (value: string | Buffer) =>
+      Buffer.isBuffer(value) ? { blobHex: value.toString('hex') } : value
     return {
-      namespace: String(raw.authority_namespace),
-      actorId: String(raw.actor_id),
-      actorIncarnation: String(raw.actor_incarnation),
+      namespace: component(raw.authority_namespace),
+      actorId: component(raw.actor_id),
+      actorIncarnation: component(raw.actor_incarnation),
     }
   }
   /**

@@ -233,6 +233,45 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     }
   })
 
+  test('operator warnings distinguish SQLite text and blob keys with the same bytes', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const sql = await sqlFixture()
+    try {
+      const now = Date.now()
+      const corrupt = transition(1, 'alice')
+      corrupt.next.startedAt = corrupt.next.updatedAt = new Date(now - 1000).toISOString()
+      corrupt.next.expiresAt = new Date(now + 899_000).toISOString()
+      const text = buildModeRecord({ ...corrupt.next, revisionNonce: 'malformed' }, null)
+      await sql.client
+        .knexQuery()
+        .table('masquerade_modes')
+        .insert([text, { ...text, actor_id: Buffer.from('alice') }])
+
+      const live = transition(1, 'healthy')
+      live.next.startedAt = live.next.updatedAt = live.event.at = new Date(now).toISOString()
+      live.next.expiresAt = new Date(now + 900_000).toISOString()
+      const outcome = await sql.store.compareAndSet(live)
+      assert.equal(outcome.status, 'applied')
+      const config = { ...f.config, store: async () => sql.store }
+      for (const [argv, success] of [
+        [['masquerade:status', '--limit=1'], 'healthy'],
+        [['masquerade:stop', '--all', '--force'], 'Stopped 1 mode(s).'],
+      ] as const) {
+        const output: string[] = []
+        assert.equal(await ace(config, [...argv], undefined, undefined, output), 0)
+        assert.include(output.join('\n'), success)
+        const warnings = output.filter((line) => line.includes('Skipped active mode'))
+        assert.lengthOf(warnings, 2)
+        assert.include(warnings.join('\n'), '["sql","alice","original"]')
+        assert.include(warnings.join('\n'), '["sql",{"blobHex":"616c696365"},"original"]')
+      }
+    } finally {
+      await sql.cleanup()
+    }
+  }).skip(process.env.DB_CLIENT === 'pg', 'requires SQLite storage classes in a text column')
+
   test('stop uses the runtime authority when the config leaves it to the native adapter', async ({
     assert,
   }) => {

@@ -245,6 +245,10 @@ interface OwnerKey {
   actorIncarnation: string
 }
 
+type SkippedModeOwner = {
+  readonly [Field in keyof OwnerKey]: string | { readonly blobHex: string }
+}
+
 type CasOutcome =
   | { status: 'applied'; transitionId: string }
   | { status: 'conflict' }
@@ -265,7 +269,7 @@ interface ControlStore {
   activeBatch(input: {
     limit: number
     activeAt?: Instant
-    onSkipped?: (owner: OwnerKey) => void
+    onSkipped?: (owner: SkippedModeOwner) => void
   }): Promise<ModeRow[]>
   pruneEvents(input: { before: Instant; limit: number }): Promise<number>
 }

@@ -16,7 +16,8 @@ The owner key is the complete tuple `(namespace, actorId, actorIncarnation)`. Tr
 `activeAt` is a canonical UTC instant. Existing adapters that only accept `limit` still work,
 but expired rows can consume their listing slots. When an adapter skips a malformed or
 revision-exhausted row during a scan, it can call `onSkipped(owner)` so the operator sees
-the affected owner. Operational failures should reject the batch.
+the affected owner. Use quoted-text components as strings and pass binary components as
+`{ blobHex: string }` to preserve their values. Operational failures should reject the batch.
 
 An active mode row has a mode ID and `'view'` or `'edit'` access. An idle row uses `null` for both.
 Transition events carry the active mode ID, target, target incarnation, and access. A denied start

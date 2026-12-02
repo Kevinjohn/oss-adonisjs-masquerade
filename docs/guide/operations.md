@@ -124,7 +124,8 @@ node ace masquerade:stop --all
   reports the failure phase and the number of confirmed stops. A transition that may have
   committed is reported separately for both single-actor and bulk stops and excluded from that count.
 - With Lucid, status and bulk stop warn with the namespace, actor ID and incarnation for skipped
-  malformed or revision-exhausted rows. Inspect those rows in the control store. They remain
+  malformed or revision-exhausted rows. A binary key component is shown as a `blobHex` value.
+  Inspect those rows in the control store. They remain
   active in storage and are excluded from the stopped and expired counts.
 - Each stop re-reads the row and uses a conditional transition, and writes one `invalidated`
   event with the outcome code `operator_stopped`. If the operator stops the mode at the same time,

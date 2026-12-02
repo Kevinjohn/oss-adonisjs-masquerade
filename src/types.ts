@@ -106,13 +106,18 @@ interface RowBase extends OwnerKey {
   lastTransitionId: string
   updatedAt: Instant
 }
+/** Owner components from a skipped row. Binary values preserve their bytes as hexadecimal. */
+export type SkippedModeOwner = {
+  readonly [Field in keyof OwnerKey]: string | { readonly blobHex: string }
+}
+
 /** Options for reading active mode snapshots for operator commands. */
 export interface ActiveBatchOptions {
   limit: number
   /** When supplied, only include modes expiring strictly after this instant. */
   activeAt?: Instant
   /** Report the owner of each malformed or unadvanceable active row encountered. */
-  onSkipped?: (owner: OwnerKey) => void
+  onSkipped?: (owner: SkippedModeOwner) => void
 }
 
 /** A persisted mode row with no active target. */
