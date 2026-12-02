@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.0 - 2026-12-02
+
+- Require Account Kit `0.15.0` exactly when using its integration. The demo and compatibility
+  hosts install Account Admission `0.7.0` with the matching Kit peer.
+
 - Apply test fakes to runtime admission, actor and active-mode checks in test environments.
   The API client helper refuses a pre-existing mode and reports lost credentials during cleanup.
 - Bound operator stop-all scans, report expired clears separately and warn when a single stop's
