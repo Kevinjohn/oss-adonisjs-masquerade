@@ -138,7 +138,8 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
             candidate.event.at =
               new Date(start).toISOString()
           candidate.next.expiresAt = new Date(start + 900_000).toISOString()
-          assert.equal((await store.compareAndSet(candidate)).status, 'applied')
+          const outcome = await store.compareAndSet(candidate)
+          assert.equal(outcome.status, 'applied')
         }
 
         const output: string[] = []
@@ -197,7 +198,8 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
       const live = transition(1, 'healthy-row')
       live.next.startedAt = live.next.updatedAt = live.event.at = new Date(now).toISOString()
       live.next.expiresAt = new Date(now + 900_000).toISOString()
-      assert.equal((await sql.store.compareAndSet(live)).status, 'applied')
+      const outcome = await sql.store.compareAndSet(live)
+      assert.equal(outcome.status, 'applied')
       const config = { ...f.config, store: async () => sql.store }
       const output: string[] = []
 
@@ -224,7 +226,8 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
         const skipped = await sql.client.from('masquerade_modes').where('actor_id', actorId).first()
         assert.equal(skipped?.state, 'active')
       }
-      assert.equal((await sql.store.read(live.owner))?.state, 'idle')
+      const cleared = await sql.store.read(live.owner)
+      assert.equal(cleared?.state, 'idle')
     } finally {
       await sql.cleanup()
     }
