@@ -1,25 +1,25 @@
 # Account Kit integration
 
-Masquerade 0.11.0 ships adapters for the Account Kit `0.14.0` GitHub release. Install the Account
+Masquerade 0.12.0 ships adapters for the Account Kit `0.15.0` GitHub release. Install the Account
 Kit archive with pnpm:
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.14.0/kevinjohn-adonisjs-account-kit-0.14.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.15.0/kevinjohn-adonisjs-account-kit-0.15.0.tgz
 ```
 
 Verify the downloaded archive against the SHA-256 published in the
-[Account Kit 0.14.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.14.0)
+[Account Kit 0.15.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.15.0)
 before installing it.
 
-If the host uses admission, install Account Admission `0.5.0`, then run its configure command and
+If the host uses admission, install Account Admission `0.7.0`, then run its configure command and
 review `config/admission.ts` before applying migrations. If migrating an existing admission
 installation, keep the existing `account_admissions` migration and data. Replace the old provider
 and command loader in `adonisrc.ts`, then update the admission config and middleware. The
-[Account Admission upgrade instructions](https://github.com/Kevinjohn/oss-adonisjs-account-admission/blob/v0.5.0/docs/guide/migrate-from-account-kit.md)
+[Account Admission upgrade instructions](https://github.com/Kevinjohn/oss-adonisjs-account-admission/blob/v0.7.0/docs/guide/migrate-from-account-kit.md)
 cover the config keys and error codes.
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.5.0/kevinjohn-adonisjs-account-admission-0.5.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.7.0/kevinjohn-adonisjs-account-admission-0.7.0.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 ```
 
@@ -314,7 +314,7 @@ when verification is deferred. Import `managedRoutes` from
 commit the routes as `<group>.accountKit.*`, which the blocker does not match, so startup fails with
 `is not mounted`.
 
-This prerelease targets Account Kit `0.14.0` (optional peer `0.14.0`). Historical matrix results cover the unscoped release for both strategies, with session
+This prerelease targets Account Kit `0.15.0` (optional peer `0.15.0`). Historical matrix results cover the unscoped release for both strategies, with session
 management on and off, on SQLite and PostgreSQL at the declared floor and latest compatible peers.
 The scoped release is validated separately in the pull request that updates this dependency. Other Account Kit versions and MySQL are not tested; a second composed Masquerade transport is unsupported. The declared release resolves `configProvider` through
 `@adonisjs/core`, so Ace starts under Core `7.0.0`.

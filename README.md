@@ -4,7 +4,7 @@
 [![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
-> Pre-release (`0.11.0`). Installed from GitHub releases; not published to npm.
+> Pre-release (`0.12.0`). Installed from GitHub releases; not published to npm.
 
 Server-side account masquerade (support impersonation) for AdonisJS 7: let an authorised operator
 inspect or act as another account for a fixed window while remaining authenticated as themselves.
@@ -29,11 +29,11 @@ defaults to read-only access and hard-blocks sensitive endpoints.
 
 ## Install
 
-Requires Node.js 24+, AdonisJS 7, Lucid 22 and (when used with Account Kit) Account Kit `0.14.0`
-([0.11.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/tag/v0.11.0)):
+Requires Node.js 24+, AdonisJS 7, Lucid 22 and (when used with Account Kit) Account Kit `0.15.0`
+([0.12.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/tag/v0.12.0)):
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/download/v0.11.0/kevinjohn-adonisjs-masquerade-0.11.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/download/v0.12.0/kevinjohn-adonisjs-masquerade-0.12.0.tgz
 node ace configure @kevinjohn/adonisjs-masquerade --namespace=my_app --guard=web
 node ace migration:run
 ```
@@ -77,7 +77,7 @@ before `@kevinjohn/adonisjs-masquerade/masquerade_provider` in `adonisrc.ts`). S
 
 | Package                                                                                                | Role                                                                                |
 | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (optional peer `0.14.0`; integrates via `AccountKitBlocker`) |
+| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (optional peer `0.15.0`; integrates via `AccountKitBlocker`) |
 | [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission)                       | Domain allowlists, invitation evidence and approval queues                          |
 | [Access Control](https://github.com/Kevinjohn/oss-adonisjs-access-control)                             | Team memberships, ranked roles and Bouncer abilities                                |
 | [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations                              |
