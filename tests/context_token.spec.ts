@@ -24,6 +24,8 @@ test('bounded malformed tokens require context while valid wrong owner tokens ar
   for (const token of [
     '',
     'x',
+    '0.' + 'a'.repeat(32),
+    '1.' + 'a'.repeat(64),
     '01.' + 'a'.repeat(32),
     '-1.' + 'a'.repeat(32),
     '9007199254740992.' + 'a'.repeat(32),

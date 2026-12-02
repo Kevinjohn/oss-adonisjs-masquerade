@@ -11,8 +11,16 @@ export default class AuthManagerProvider {
 
   register(): void {
     const rawFactory = (() => ({})) as never
-    const effectiveFactory = guardRegistration.markEffectiveFactory((() => ({})) as never)
-    const aliasFactory = guardRegistration.markEffectiveFactory((() => ({})) as never)
+    const effectiveFactory = guardRegistration.markEffectiveFactory(
+      (() => ({})) as never,
+      'web',
+      'session'
+    )
+    const aliasFactory = guardRegistration.markEffectiveFactory(
+      (() => ({})) as never,
+      'web',
+      'session'
+    )
     this.#app.container.bindValue(
       'auth.manager',
       new AuthManager({

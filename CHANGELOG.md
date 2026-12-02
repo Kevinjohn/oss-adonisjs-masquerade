@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Validate control routes when they are mounted and use the same guard selection in
+  `masquerade:routes` and request handling. Retry transient callback factory failures.
+- Validate absent and persisted context-token formats separately. Generated HTML controls
+  negotiate an explicit HTML media type, and the generated banner shares admitted status with
+  private, no-store caching.
+- Preserve literal configure flags and environment connection names. Refuse migration paths
+  that contain non-static entries.
+
 ## 0.11.0 - 2026-12-01
 
 - **Breaking:** The optional integration requires Account Kit `0.14.0` exactly. Use Account

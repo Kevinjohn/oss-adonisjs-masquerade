@@ -276,7 +276,7 @@ export default defineConfig({
       )
       assert.include(
         await readFile(join(host, 'app/middleware/share_masquerade_status_middleware.ts'), 'utf8'),
-        'runtime.selectGuard(ctx).kind'
+        'masqueradeEdge.shareEffective(ctx)'
       )
       assert.include(
         await readFile(join(host, 'resources/views/components/masquerade/banner.edge'), 'utf8'),

@@ -28,7 +28,9 @@ async function checkManagedBlockerCoverage(
         continue
       }
       if (typeof reference !== 'function') continue
-      if (/^class\s/.test(Function.prototype.toString.call(reference))) continue
+      // Native class constructors have an immutable prototype property. Ordinary and
+      // async import factories remain callable without constructing middleware.
+      if (Object.getOwnPropertyDescriptor(reference, 'prototype')?.writable === false) continue
       try {
         const loaded = await (reference as () => Promise<{ default?: unknown }>)()
         if (loaded?.default === AccountKitBlocker) found = true

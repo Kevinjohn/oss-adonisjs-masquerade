@@ -29,9 +29,10 @@ export function controlInput(
     return { __invalidHttpInput: true } as unknown as StartInput
   }
   const hidden = body._masqueradeContext
+  // Use a canonical token for the audited conflict. The terminal revision cannot transition.
   const expectedContext =
     header !== undefined && hidden !== undefined && header !== hidden
-      ? `0.${'0'.repeat(32)}`
+      ? `${Number.MAX_SAFE_INTEGER}.${'0'.repeat(32)}`
       : (header ?? hidden)
   if (action === 'stop')
     return { expectedContext: typeof expectedContext === 'string' ? expectedContext : '' }

@@ -52,10 +52,10 @@ middleware manually. The label confirms registration; review execution order and
   markers against the operations it performs. `allowMutation()` identifies routes that may accept
   ordinary writes in edit mode; it does not grant edit access or target authorisation. View mode
   blocks unsafe actions before route configuration is disclosed.
-- `UNCLASSIFIED` covers routes without recognised auth guard metadata and Account Kit managed
-  routes whose blocker is missing or unverified. For routes without recognised auth guard metadata,
-  decide whether they should be public, authenticated with the effective guard, or an intentional
-  raw-guard control. There the effective guard returns the actor and no mode checks run. See
+- `UNCLASSIFIED` covers routes without a recognised guard selection and Account Kit managed
+  routes whose blocker is missing or unverified. A route without named auth middleware can be
+  intentionally public. When named auth selects no usable guards or names an unregistered
+  guard, the runtime refuses the route and the report gives the reason. See
   [security](security.md#authorisation-and-route-coverage).
 
 The `unresolved handler` flag means a possible controller reference could not be loaded or resolved
@@ -101,8 +101,9 @@ suggest intent and still require an explicit exclusion if the route is outside t
 The verification mode accepts recognised Masquerade controls on one raw guard with a registered
 native adapter and Account Kit routes after blocker verification. The report resolves string
 controller registrations through the application importer. A business marker outside compatible
-effective auth, mixed effective/non-effective guards, distinct credential transports, an invalid package
-control guard or unverified Account Kit coverage fails even when listed as an exclusion. The check
+effective auth, mixed effective/non-effective guards, distinct credential transports, empty or
+unregistered named auth, an invalid package control guard or unverified Account Kit coverage fails
+even when listed as an exclusion. The check
 reads the committed router for the current environment. Review any environment-dependent route
 registration in the environment you deploy. Host handler behaviour and middleware ordering still
 require review.

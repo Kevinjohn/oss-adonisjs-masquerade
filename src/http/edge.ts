@@ -1,3 +1,4 @@
+import { errors as authErrors } from '@adonisjs/auth'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { ModeView } from '../types.ts'
 import { resolveRuntime } from '../integration/runtime.ts'
@@ -17,12 +18,43 @@ class MasqueradeEdge {
    */
   async share(ctx: HttpContext): Promise<ModeView> {
     const runtime = await resolveRuntime(ctx)
-    let mode: ModeView
     if (runtime.selectGuard(ctx).kind === 'effective') {
-      const admitted = await runtime.admit(ctx)
-      mode = admitted.view
-    } else mode = await runtime.service.status(ctx)
+      const { view } = await runtime.admit(ctx)
+      return this.#shareMode(ctx, view)
+    }
+    const mode = await runtime.service.status(ctx)
+    // Raw status retains the persisted token until a control or admission clears the mode.
+    return this.#shareMode(
+      ctx,
+      mode.isMasquerading && Date.parse(mode.expiresAt) <= Date.now()
+        ? { isMasquerading: false, contextToken: mode.contextToken }
+        : mode
+    )
+  }
+
+  /**
+   * Share only authenticated effective-route status. Use in global presentation middleware
+   * after the context middleware, where native auth still owns unauthenticated responses.
+   *
+   * @example
+   * ```ts
+   * await masqueradeEdge.shareEffective(ctx)
+   * return next()
+   * ```
+   */
+  async shareEffective(ctx: HttpContext): Promise<ModeView | undefined> {
+    const runtime = await resolveRuntime(ctx)
+    if (runtime.selectGuard(ctx).kind !== 'effective') return
+    const admitted = await runtime.admit(ctx).catch((error: unknown) => {
+      if (error instanceof authErrors.E_UNAUTHORIZED_ACCESS) return undefined
+      throw error
+    })
+    if (admitted) return this.#shareMode(ctx, admitted.view)
+  }
+
+  #shareMode(ctx: HttpContext, mode: ModeView): ModeView {
     ctx.response.header('Cache-Control', 'private, no-store')
+    ctx.response.vary(['Accept', 'X-Masquerade-Context'])
     const edge = ctx as HttpContext & {
       view?: { share(values: Record<string, unknown>): unknown }
     }

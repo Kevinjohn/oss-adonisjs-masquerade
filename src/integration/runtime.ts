@@ -4,13 +4,6 @@ import type { OwnerKey } from '../types.ts'
 import type { RequestAdmission, RouteGuardSelection } from '../types.ts'
 
 /**
- * Internal key for the guards `registerRoutes` mounted control routes on; deliberately absent from
- * the public API.
- * @internal
- */
-export const controlRouteGuards = Symbol('controlRouteGuards')
-
-/**
  * Resolve the registered runtime through the Masquerade container service.
  *
  * @example
@@ -67,7 +60,7 @@ export abstract class MasqueradeRuntime<User = unknown> {
   /**
    * Mount `GET /`, `POST /start` and `POST /stop` on the package controller behind the raw guard,
    * with separate start and stop limiters. Returns the group so the host can add middleware. The
-   * provider checks at ready that the guard is a raw guard with a native adapter.
+   * runtime requires a raw guard with a native adapter before mounting the group.
    *
    * @example
    * ```ts
@@ -83,8 +76,6 @@ export abstract class MasqueradeRuntime<User = unknown> {
     router: Router,
     options: MasqueradeRoutesOptions<Guard>
   ): RouteGroup
-  /** @internal The guards `registerRoutes` mounted control routes on. */
-  abstract [controlRouteGuards](): readonly string[]
 }
 
 export function resolveRuntime(ctx: HttpContext): Promise<MasqueradeRuntime> {

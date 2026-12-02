@@ -1,10 +1,7 @@
 import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
 import type { HttpContext } from '@adonisjs/core/http'
 import { resolveRuntime } from '../integration/runtime.ts'
-import {
-  parseStartControlOrInvalidMarker,
-  parseStopControlOrInvalidMarker,
-} from './control_input.ts'
+import { parseStartControl, parseStopControl } from './control_input.ts'
 import type { MasqueradeService, ModeView } from '../types.ts'
 
 // The concrete core implements start/stop with unknown inputs; the host-facing service
@@ -40,14 +37,14 @@ export default class MasqueradeController {
   /** `POST /start`: pass the raw control input to the service for validation and audit. */
   async start(ctx: HttpContext): Promise<void> {
     await this.#control(ctx, async (runtime) =>
-      (runtime.service as RawControlService).start(ctx, parseStartControlOrInvalidMarker(ctx))
+      (runtime.service as RawControlService).start(ctx, parseStartControl(ctx))
     )
   }
 
   /** `POST /stop`: pass the raw control input to the service for validation and audit. */
   async stop(ctx: HttpContext): Promise<void> {
     await this.#control(ctx, async (runtime) =>
-      (runtime.service as RawControlService).stop(ctx, parseStopControlOrInvalidMarker(ctx))
+      (runtime.service as RawControlService).stop(ctx, parseStopControl(ctx))
     )
   }
 
@@ -56,8 +53,8 @@ export default class MasqueradeController {
     const runtime = await this.#requireRawRuntime(ctx)
     const service = runtime.service as RawControlService
     return action === 'start'
-      ? service.start(ctx, parseStartControlOrInvalidMarker(ctx, { formOnly: true }))
-      : service.stop(ctx, parseStopControlOrInvalidMarker(ctx, { formOnly: true }))
+      ? service.start(ctx, parseStartControl(ctx, { formOnly: true }))
+      : service.stop(ctx, parseStopControl(ctx, { formOnly: true }))
   }
 
   async #requireRawRuntime(ctx: HttpContext) {

@@ -12,11 +12,11 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { completeConfig, validateConfig } from './define_config.ts'
 import type { CompleteMasqueradeConfig } from './define_config.ts'
-import { buildContextToken, requireContext } from './context_token.ts'
+import { buildContextToken } from './context_token.ts'
 import { buildAdmittedProjection, buildModeView } from './mode_projection.ts'
 import { openControlStore } from './control_store.ts'
 import { requireStartSelection } from './start_input.ts'
-import { requireControlFields } from './control_fields.ts'
+import { requireControlFields, requireControlToken } from './control_fields.ts'
 import { hashSecurityStamp } from './security_stamp.ts'
 import { isBoundedString } from './bounded_string.ts'
 import { requireValidModeRow } from './row_validation.ts'
@@ -438,7 +438,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       // §6.4 Any: an unavailable store or malformed row is 503.
       row = await this.#read(owner)
       // §7.1 step 1: input shape, then the expected context (§6.4 Any: mismatch is 409).
-      const fields = requireControlFields(input, [
+      const { fields, token } = requireControlFields(input, [
         'targetId',
         'reason',
         'durationSeconds',
@@ -458,7 +458,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
             : {}),
         }
       }
-      requireContext(fields.expectedContext, buildContextToken(owner, row))
+      requireControlToken(token, buildContextToken(owner, row))
       // §6.4 Any: a revision at Number.MAX_SAFE_INTEGER fails closed.
       advanceRevision(row)
       // §7.1 step 1, I06: an expired row resolves to idle first, then 409; never start from it.
@@ -565,9 +565,9 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       // §6.4 Any: an unavailable store or malformed row is 503.
       row = await this.#read(owner)
       // §7.3: stop accepts only the expected context.
-      const fields = requireControlFields(input, ['expectedContext'])
+      const { token } = requireControlFields(input, ['expectedContext'])
       // §7.3: a stale stop never clears a newer mode (§6.4 Any: mismatch is 409).
-      requireContext(fields.expectedContext, buildContextToken(owner, row))
+      requireControlToken(token, buildContextToken(owner, row))
       // §6.4 Any: a revision at Number.MAX_SAFE_INTEGER fails closed.
       advanceRevision(row)
       // §6.4 Idle/absent: 200 idle, no revision change, one control_noop record.

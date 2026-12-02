@@ -5,13 +5,13 @@ import { createRuntime, resolveRuntimeConfiguration } from '../src/integration/r
 import type { RuntimeConfiguration } from '../src/integration/runtime_builder.ts'
 import { MasqueradeCallbackRegistration, resolveCallbacks } from '../src/callback_registration.ts'
 import { MasqueradeFakes } from '../src/masquerade_fakes.ts'
-import { controlRouteGuards } from '../src/integration/runtime.ts'
 import type { MasqueradeRuntime } from '../src/integration/runtime.ts'
 import type { ObserverEvent } from '../src/types.ts'
 
 /** Validate the complete configured runtime at boot; request auth never reads state on raw routes. */
 export default class MasqueradeProvider {
   #wiring?: Promise<RuntimeConfiguration>
+  #runtime?: Promise<MasqueradeRuntime>
   constructor(protected app: ApplicationService) {}
   /**
    * Bind the test fake registry, callback registration and runtime. Resolve the native adapter
@@ -24,7 +24,7 @@ export default class MasqueradeProvider {
       () => new MasqueradeCallbackRegistration()
     )
     if (!this.app.container.hasBinding(NativeAdapter))
-      this.app.container.singleton(NativeAdapter, async (resolver) => {
+      this.app.container.bind(NativeAdapter, async (resolver) => {
         const registry = await resolver.make(MasqueradeCallbackRegistration)
         const callbacks = await registry[resolveCallbacks]()
         if (!callbacks?.native)
@@ -33,10 +33,13 @@ export default class MasqueradeProvider {
           )
         return callbacks.native
       })
-    this.app.container.singleton('masquerade.runtime', async () => {
-      this.#wiring ??= resolveRuntimeConfiguration(this.app)
-      const fakes = await this.app.container.make(MasqueradeFakes)
-      return createRuntime(this.app, await this.#wiring, fakes)
+    // Fold caches rejected singletons. Keep the successful runtime shared while allowing a
+    // transient callback failure to be retried by a subsequent resolution.
+    this.app.container.bind('masquerade.runtime', () => {
+      return (this.#runtime ??= this.#createRuntime().catch((error: unknown) => {
+        this.#runtime = undefined
+        throw error
+      }))
     })
   }
   /**
@@ -47,24 +50,25 @@ export default class MasqueradeProvider {
    */
   async boot(): Promise<void> {
     if (this.app.config.get('masquerade') === undefined) return
-    this.#wiring ??= resolveRuntimeConfiguration(this.app)
-    await this.#wiring
+    await this.#resolveWiring()
   }
-  /** Refuse control routes mounted on an effective guard: every control request would fail. */
+  /** Initialise the control store after booted application services are available. */
   async ready(): Promise<void> {
     if (this.app.config.get('masquerade') === undefined) return
-    const runtime = await this.app.container.make('masquerade.runtime')
-    const guards = runtime[controlRouteGuards]()
-    if (guards.length === 0) return
-    const native = await this.app.container.make(NativeAdapter)
-    const rawAdapters = native.adapters ?? { [native.guard ?? native.authority.guard]: native }
-    for (const guard of guards)
-      if (runtime.effectiveGuardNames.includes(guard))
-        throw new InvalidArgumentsException(
-          `registerRoutes guard ${guard} is an effective guard; use the raw guard it wraps`
-        )
-      else if (!Object.hasOwn(rawAdapters, guard))
-        throw new InvalidArgumentsException(`registerRoutes guard ${guard} has no native adapter`)
+    await this.app.container.make('masquerade.runtime')
+  }
+
+  async #createRuntime(): Promise<MasqueradeRuntime> {
+    const wiring = await this.#resolveWiring()
+    const fakes = await this.app.container.make(MasqueradeFakes)
+    return createRuntime(this.app, wiring, fakes)
+  }
+
+  #resolveWiring(): Promise<RuntimeConfiguration> {
+    return (this.#wiring ??= resolveRuntimeConfiguration(this.app).catch((error: unknown) => {
+      this.#wiring = undefined
+      throw error
+    }))
   }
 }
 export { MasqueradeRuntime } from '../src/integration/runtime.ts'

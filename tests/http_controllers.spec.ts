@@ -96,6 +96,33 @@ test.group('masquerade HTTP boundary', () => {
     assert.equal(f.state.inspectCount, 0)
   })
 
+  test('audits a wrong-length absent token as malformed and a disagreement as conflicting', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const service = await f.create()
+    const { contextToken: current } = await service.status({})
+    const malformed = `0.${'a'.repeat(32)}`
+    for (const [body, status, code] of [
+      [{ targetId: 'matt-murdock' }, 428, 'E_MASQUERADE_CONTEXT_REQUIRED'],
+      [
+        { targetId: 'matt-murdock', _masqueradeContext: current },
+        409,
+        'E_MASQUERADE_CONTEXT_CHANGED',
+      ],
+    ] as const) {
+      const { ctx, responseState } = requestContext(f, { body, header: malformed })
+      await handleWithDefaultExceptionHandler(ctx, () => new MasqueradeController().start(ctx))
+      assert.equal(responseState.status, status)
+      assert.equal(f.store.events.at(-1)?.outcomeCode, code)
+    }
+    assert.deepEqual(
+      f.store.events.map((event) => event.kind),
+      ['start_denied', 'start_denied']
+    )
+    assert.equal(f.state.inspectCount, 0)
+  })
+
   test('passes control errors to the host handler and keeps a safe default JSON renderer', async ({
     assert,
   }) => {

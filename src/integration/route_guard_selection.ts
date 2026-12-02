@@ -4,27 +4,49 @@ import type { RouteGuardSelection } from '../types.ts'
 
 type RouteMetadata = { middleware: { all(): Iterable<unknown> } }
 
-type RouteGuardInput = {
-  route: RouteMetadata | undefined
+export type RouteGuardConfiguration = {
   defaultGuard: string
   effectiveRawGuards: Readonly<Record<string, string>>
   registeredRawGuards: readonly string[]
   primaryRawGuard?: string
 }
 
+type RouteGuardInput = RouteGuardConfiguration & { route: RouteMetadata | undefined }
+
+type InvalidSelection = {
+  kind: 'invalid'
+  reason: 'empty' | 'unregistered' | 'mixed' | 'distinct_transports' | 'missing_primary'
+}
+
+type ClassifiedRouteGuard = {
+  guards: readonly string[]
+  selection: RouteGuardSelection | InvalidSelection
+}
+
 /** Resolve a route to one credential transport before authenticating or reading mode state. */
-export function selectRouteGuard({
+export function selectRouteGuard(input: RouteGuardInput): RouteGuardSelection {
+  const { selection } = classifyRouteGuard(input)
+  if (selection.kind === 'invalid') throw new E_MASQUERADE_UNAVAILABLE()
+  return selection
+}
+
+/** Inspect the same selection used by runtime, with a reason when auth metadata is invalid. */
+export function classifyRouteGuard({
   route,
   defaultGuard,
   effectiveRawGuards,
   registeredRawGuards,
   primaryRawGuard = effectiveRawGuards[defaultGuard],
-}: RouteGuardInput): RouteGuardSelection {
+}: RouteGuardInput): ClassifiedRouteGuard {
   const guards = routeGuards(route, defaultGuard)
+  const invalid = (reason: InvalidSelection['reason']): ClassifiedRouteGuard => ({
+    guards,
+    selection: { kind: 'invalid', reason },
+  })
   if (guards.length === 0) {
-    if (hasAuthMiddleware(route)) throw new E_MASQUERADE_UNAVAILABLE()
-    if (!primaryRawGuard) throw new E_MASQUERADE_UNAVAILABLE()
-    return { kind: 'none', raw: primaryRawGuard }
+    if (hasAuthMiddleware(route)) return invalid('empty')
+    if (!primaryRawGuard) return invalid('missing_primary')
+    return { guards, selection: { kind: 'none', raw: primaryRawGuard } }
   }
   let selection: RouteGuardSelection | undefined
   for (const guard of guards) {
@@ -33,13 +55,15 @@ export function selectRouteGuard({
       : undefined
     const kind = effectiveRaw ? 'effective' : 'raw'
     const raw = effectiveRaw ?? guard
-    if (!registeredRawGuards.includes(raw)) throw new E_MASQUERADE_UNAVAILABLE()
+    if (!registeredRawGuards.includes(raw)) return invalid('unregistered')
     if (!selection || (selection.kind === kind && 'raw' in selection && selection.raw === raw)) {
       selection = { kind, raw }
       continue
     }
-    if (kind !== 'raw' || selection.kind === 'effective') throw new E_MASQUERADE_UNAVAILABLE()
+    if (kind === 'effective' && selection.kind === 'effective')
+      return invalid('distinct_transports')
+    if (kind === 'effective' || selection.kind === 'effective') return invalid('mixed')
     selection = { kind: 'ambiguous' }
   }
-  return selection!
+  return { guards, selection: selection! }
 }

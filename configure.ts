@@ -1,6 +1,8 @@
 import type Configure from '@adonisjs/core/commands/configure'
+import { EnvLoader } from '@adonisjs/core/env'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { access, lstat, readFile, stat } from 'node:fs/promises'
-import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseEnv } from 'node:util'
 import type * as TypeScript from 'typescript'
@@ -10,7 +12,6 @@ import type * as TypeScript from 'typescript'
  */
 export async function configure(command: Configure): Promise<void> {
   const namespace = await readOption(command, 'namespace', 'Masquerade namespace')
-  const guard = await readOption(command, 'guard', 'Raw session guard name')
   const directories = command.app.rcFile.directories
   const authFile = join(directories.config, 'auth.ts')
   const kernelFile = join(directories.start, 'kernel.ts')
@@ -22,6 +23,7 @@ export async function configure(command: Configure): Promise<void> {
     command.exitCode = 1
     return
   }
+  const guard = await readOption(command, 'guard', 'Raw session guard name')
   if (!isGuardName(guard)) {
     command.logger.error(
       'Invalid guard name. Use 1–128 ASCII letters, numbers, _, or -; start with a letter.'
@@ -279,22 +281,31 @@ export async function configure(command: Configure): Promise<void> {
   steps.forEach((step, index) => command.logger.info(`${index + 1}. ${step}`))
 }
 
-async function readOption(command: Configure, key: 'namespace' | 'guard', label: string) {
+async function readOption(
+  command: Configure,
+  key: 'namespace' | 'guard',
+  label: string
+): Promise<string | undefined> {
   const value = command.parsedFlags[key]
-  if (typeof value === 'string') return value
-  // Ace parses numeric flag values: --namespace=2024 arrives as 2024, and --namespace=1e3 as 1000.
-  if (typeof value === 'number') return readRawFlag(key) ?? String(value)
-  return command.prompt.ask(label)
+  if (value === undefined) return command.prompt.ask(label)
+  if (typeof value !== 'string' && typeof value !== 'number') return undefined
+  // Ace converts numeric-looking flags before configure sees them. Preserve the supplied text.
+  const values = readRawFlags(key, process.argv.slice(2))
+  if (values.length > 1 || (values.length === 1 && values[0] === undefined)) return undefined
+  return values[0] ?? String(value)
 }
 
-/** A flag's value as typed on the command line. */
-function readRawFlag(name: string): string | undefined {
-  const argv = process.argv
+function readRawFlags(name: string, argv: readonly string[]): (string | undefined)[] {
+  const flag = `--${name}`
+  const values: (string | undefined)[] = []
   for (const [index, argument] of argv.entries()) {
-    if (argument === `--${name}`) return argv[index + 1]
-    if (argument.startsWith(`--${name}=`)) return argument.slice(name.length + 3)
+    if (argument === '--') break
+    if (argument === flag) {
+      const value = argv[index + 1]
+      values.push(value?.startsWith('-') ? undefined : value)
+    } else if (argument.startsWith(`${flag}=`)) values.push(argument.slice(flag.length + 1))
   }
-  return undefined
+  return values
 }
 
 type DatabaseConfig = {
@@ -363,7 +374,7 @@ async function loadDatabaseConfig(command: Configure): Promise<DatabaseConfig | 
     reportDiagnostics: true,
   }).diagnostics
   if (diagnostics?.some((item) => item.category === ts.DiagnosticCategory.Error))
-    throw new Error('Could not parse config/database.ts')
+    throw new InvalidArgumentsException('Could not parse config/database.ts')
   const file = ts.createSourceFile('database.ts', source, ts.ScriptTarget.Latest, true)
   const fields = extractDatabaseConfigFields(ts, file)
   if (!fields) return undefined
@@ -378,10 +389,22 @@ async function loadDatabaseConfig(command: Configure): Promise<DatabaseConfig | 
   const settings = connections && literalProperties(ts, connections.get(selected))
   const migrations = settings && literalProperties(ts, settings.get('migrations'))
   const pathsNode = migrations && unwrapExpression(ts, migrations.get('paths'))
-  if (!pathsNode || !ts.isArrayLiteralExpression(pathsNode)) return undefined
-  const paths = pathsNode.elements
-    .map((entry) => literalString(ts, entry))
-    .filter((entry): entry is string => entry !== undefined && entry.length > 0)
+  if (!pathsNode) return undefined
+  if (!ts.isArrayLiteralExpression(pathsNode)) {
+    throw new InvalidArgumentsException(
+      'Could not resolve migrations.paths in config/database.ts. Use static paths before running configure.'
+    )
+  }
+  const paths: string[] = []
+  for (const entry of pathsNode.elements) {
+    const directory = literalString(ts, entry)
+    if (!directory) {
+      throw new InvalidArgumentsException(
+        'Could not resolve migrations.paths in config/database.ts. Use non-empty static paths before running configure.'
+      )
+    }
+    paths.push(directory)
+  }
   return {
     connection: selected,
     connections: { [selected]: { migrations: { paths } } },
@@ -454,17 +477,26 @@ function defaultExportExpression(
   const expression = unwrapExpression(ts, exports[0].expression)
   if (!expression || !ts.isIdentifier(expression)) return expression
   const binding = expression.text
-  const declaration = file.statements
+  const match = file.statements
     .filter(ts.isVariableStatement)
-    .filter(
-      (statement) =>
-        statement.pos < exports[0].pos &&
-        statement.declarationList.flags & ts.NodeFlags.Const &&
-        !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    .flatMap((statement) =>
+      statement.declarationList.declarations.map((declaration) => ({ statement, declaration }))
     )
-    .flatMap((statement) => [...statement.declarationList.declarations])
-    .find((item) => ts.isIdentifier(item.name) && item.name.text === binding)
-  if (!declaration?.initializer) return undefined
+    .find(
+      ({ declaration }) => ts.isIdentifier(declaration.name) && declaration.name.text === binding
+    )
+  if (!match) return undefined
+  const { statement, declaration } = match
+  if (
+    statement.pos >= exports[0].pos ||
+    !(statement.declarationList.flags & ts.NodeFlags.Const) ||
+    statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ||
+    !declaration.initializer
+  ) {
+    throw new InvalidArgumentsException(
+      'Could not resolve the default export of config/database.ts. Declare it as a local const before exporting it.'
+    )
+  }
   const { name, initializer } = declaration
   function hasOtherReference(node: TypeScript.Node): boolean {
     if (node === name || node === expression || ts.isTypeQueryNode(node)) return false
@@ -490,7 +522,11 @@ function extractDatabaseConfigFields(
             )?.name.text
           : undefined
       target =
-        define && ts.isIdentifier(target.expression) && target.expression.text === define
+        define &&
+        !target.questionDotToken &&
+        target.arguments.length === 1 &&
+        ts.isIdentifier(target.expression) &&
+        target.expression.text === define
           ? target.arguments[0]
           : undefined
     }
@@ -503,6 +539,7 @@ function extractDatabaseConfigFields(
   for (const statement of file.statements) {
     if (
       !ts.isVariableStatement(statement) ||
+      !(statement.declarationList.flags & ts.NodeFlags.Const) ||
       !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
     )
       continue
@@ -537,35 +574,35 @@ async function resolveSelectedConnection(
   )
     return undefined
   const [nameNode, defaultNode] = call.arguments
-  if (literalString(ts, nameNode) !== 'DB_CONNECTION') return undefined
-  return (await readEnvironmentConnection(root, process.env)) ?? literalString(ts, defaultNode)
+  if (
+    call.questionDotToken ||
+    call.expression.questionDotToken ||
+    call.arguments.length > 2 ||
+    literalString(ts, nameNode) !== 'DB_CONNECTION'
+  )
+    return undefined
+  return (await readEnvironmentConnection(root)) ?? literalString(ts, defaultNode)
 }
 
-async function readEnvironmentConnection(
-  root: string,
-  env: NodeJS.ProcessEnv
-): Promise<string | undefined> {
-  if (Object.hasOwn(env, 'DB_CONNECTION')) return env.DB_CONNECTION
-  const base = resolve(root, env.ENV_PATH || '.')
-  const mode = env.NODE_ENV
-  const filenames = [
-    ...(mode ? [`.env.${mode}.local`] : []),
-    ...(!mode || !['test', 'testing'].includes(mode) ? ['.env.local'] : []),
-    ...(mode ? [`.env.${mode}`] : []),
-    '.env',
-  ]
-  for (const filename of filenames) {
+async function readEnvironmentConnection(root: string): Promise<string | undefined> {
+  if (Object.hasOwn(process.env, 'DB_CONNECTION')) return process.env.DB_CONNECTION
+  for (const path of new EnvLoader(root).getPaths()) {
     let content: string
     try {
-      content = await readFile(join(base, filename), 'utf8')
+      content = await readFile(path, 'utf8')
     } catch (error) {
       if (isNotFound(error)) continue
       throw error
     }
     const value = parseEnv(content).DB_CONNECTION
     if (value === undefined) continue
-    const assignments = content.match(/^\s*(?:export\s+)?DB_CONNECTION\s*=/gm)
-    return assignments?.length === 1 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value) ? value : undefined
+    // Resolve only static settings. The application's environment parser can interpolate values
+    // and invoke custom identifiers, which configure must not execute to choose a migration path.
+    if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(value))
+      throw new InvalidArgumentsException(
+        'Could not resolve DB_CONNECTION from the environment files. Set a literal DB_CONNECTION before running configure.'
+      )
+    return value
   }
   return undefined
 }
@@ -574,12 +611,20 @@ function isNotFound(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
-function isNamespace(value: string): boolean {
-  return Buffer.byteLength(value) <= 128 && /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(value)
+function isNamespace(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    Buffer.byteLength(value) <= 128 &&
+    /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(value)
+  )
 }
 
-function isGuardName(value: string): boolean {
-  return Buffer.byteLength(value) <= 128 && /^[A-Za-z][A-Za-z0-9_-]*$/.test(value)
+function isGuardName(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    Buffer.byteLength(value) <= 128 &&
+    /^[A-Za-z][A-Za-z0-9_-]*$/.test(value)
+  )
 }
 
 async function fileExists(path: string): Promise<boolean> {

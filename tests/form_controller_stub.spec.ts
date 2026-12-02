@@ -2,6 +2,9 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from '@japa/runner'
+import { RequestFactory } from '@adonisjs/core/factories/http'
+import { IncomingMessage } from 'node:http'
+import { Socket } from 'node:net'
 import { errors } from '../index.ts'
 import { fixture } from './helpers/core.ts'
 import { controlRequestContext } from './helpers/http_context.ts'
@@ -36,35 +39,40 @@ async function loadStub(directory: string, broken = false) {
   return module.default
 }
 
-function formRequest(runtime: unknown, body: Record<string, unknown>) {
-  const state: { flash?: unknown; redirect?: string } = {}
+function formRequest(
+  runtime: unknown,
+  body: Record<string, unknown>,
+  accept: string | null = 'text/html'
+) {
+  const state: { flash?: unknown; redirect?: string; status?: number } = {}
   const raw = new URLSearchParams(
     Object.entries(body).map(([key, value]): [string, string] => [
       key,
       value === null ? '' : String(value),
     ])
   ).toString()
-  const headers: Record<string, string> = {
-    'accept': 'text/html',
+  const incoming = new IncomingMessage(new Socket())
+  incoming.headers = {
     'content-type': 'application/x-www-form-urlencoded',
+    ...(accept === null ? {} : { accept }),
+  }
+  const request = new RequestFactory().merge({ req: incoming, method: 'POST' }).create()
+  request.updateBody(body)
+  request.updateRawBody(raw)
+  const response = {
+    header() {},
+    vary() {},
+    redirect: () => ({ toPath: (path: string) => (state.redirect = path) }),
+    status(code: number) {
+      state.status = code
+      return response
+    },
+    json() {},
   }
   const ctx = {
     containerResolver: { make: async () => runtime },
-    request: {
-      header: (name: string) => headers[name.toLowerCase()],
-      accepts: () => 'html',
-      body: () => body,
-      updateBody: (value: Record<string, unknown>) => {
-        body = value
-      },
-      raw: () => raw,
-      hasBody: () => true,
-    },
-    response: {
-      header() {},
-      vary() {},
-      redirect: () => ({ toPath: (path: string) => (state.redirect = path) }),
-    },
+    request,
+    response,
     session: { flash: (value: unknown) => (state.flash = value) },
   }
   return { ctx, state }
@@ -98,25 +106,46 @@ test.group('generated form controller', (group) => {
 
   test('treats blank optional fields as absent so their defaults apply', async ({ assert }) => {
     const Controller = await loadStub(directory)
-    const inputs: unknown[] = []
-    const runtime = {
-      selectGuard: () => ({ kind: 'raw', raw: 'web' }),
-      service: {
-        async start(_ctx: unknown, input: unknown) {
-          inputs.push(input)
-        },
-      },
-    }
+    const f = fixture()
+    const service = await f.create()
+    const current = await service.status({})
+    const runtime = { service, selectGuard: () => ({ kind: 'raw', raw: 'web' }) }
     const { ctx, state } = formRequest(runtime, {
       targetId: 'b',
       reason: null,
       durationSeconds: null,
       access: null,
-      _masqueradeContext: 't',
+      _masqueradeContext: current.contextToken,
     })
     await new Controller().start(ctx)
-    assert.deepEqual(inputs, [{ targetId: 'b', reason: null, expectedContext: 't' }])
+    const active = await service.status({})
+    assert.isTrue(active.isMasquerading)
+    if (active.isMasquerading) assert.equal(active.access, 'view')
     assert.deepEqual(state.flash, { masquerade: { type: 'success', action: 'started' } })
+  })
+
+  test('uses the HTML adapter only for explicitly accepted and preferred HTML media types', async ({
+    assert,
+  }) => {
+    const Controller = await loadStub(directory)
+    const runtime = {
+      selectGuard: () => ({ kind: 'raw', raw: 'web' }),
+      service: { start: async () => ({ isMasquerading: true }) },
+    }
+    for (const [accept, redirects] of [
+      ['application/xhtml+xml', true],
+      ['application/json;q=0.3, application/xhtml+xml;q=0.9', true],
+      ['text/html;q=0.3, application/json;q=0.9', false],
+      ['text/html;q=0, */*;q=0.8', false],
+      ['text/*, application/json;q=0.2', false],
+      ['*/*', false],
+      [null, false],
+    ] as const) {
+      const { ctx, state } = formRequest(runtime, { targetId: 'matt-murdock' }, accept)
+      await new Controller().start(ctx)
+      assert.equal(state.redirect, redirects ? '/' : undefined, String(accept))
+      assert.equal(state.status, redirects ? undefined : 200, String(accept))
+    }
   })
 
   test('the recipe form-token mutant removes the captured token at the generated host boundary', async ({
@@ -200,7 +229,7 @@ test.group('generated form controller', (group) => {
           ...(scenario.token === 'current'
             ? { _masqueradeContext: mode.contextToken }
             : scenario.token === 'stale'
-              ? { _masqueradeContext: '0.' + '0'.repeat(32) }
+              ? { _masqueradeContext: '0.' + '0'.repeat(64) }
               : {}),
         }
         if (transport === 'html') {
@@ -251,7 +280,7 @@ test.group('generated form controller', (group) => {
           ...(scenario.token === 'current'
             ? { _masqueradeContext: active.contextToken }
             : scenario.token === 'stale'
-              ? { _masqueradeContext: '0.' + '0'.repeat(32) }
+              ? { _masqueradeContext: '0.' + '0'.repeat(64) }
               : {}),
         }
         if (transport === 'html') {

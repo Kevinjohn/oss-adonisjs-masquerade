@@ -165,7 +165,9 @@ await fetch('/business/mutate', {
 })
 ```
 
-If a request sends both header and form tokens, they must match. GET/HEAD/OPTIONS requests do not
+An absent-row token has revision `0` and a 64-digit lowercase hexadecimal nonce. A persisted
+row uses a positive revision and a 32-digit lowercase hexadecimal nonce. If a request sends both
+header and form tokens, they must match. GET/HEAD/OPTIONS requests do not
 need the token, though active-mode policy still applies. A GET/HEAD/OPTIONS request that does send
 `X-Masquerade-Context` has that value checked like an unsafe request's token.
 
@@ -205,8 +207,9 @@ Expiry cleanup is lazy. `status()` is a read-only projection of the persisted ro
 the deadline, clear the row, advance its revision, or emit an expiry event. Until business admission
 or expiry cleanup performs the durable compare-and-swap transition, status can therefore return
 `isMasquerading: true` after `expiresAt`. For presentation, treat the mode as usable only when
-`isMasquerading` is true **and** `expiresAt` is strictly later than the current time. The boolean
-alone reports persisted state, not whether a new business request can still be admitted.
+`isMasquerading` is true **and** `expiresAt` is strictly later than the current time.
+`masqueradeEdge.share(ctx)` applies that presentation rule when it reads owner status on a
+non-effective route. It retains the persisted context token for recovery.
 
 When a business request is rejected with context changed because expiry was discovered, refresh
 status and the rendered context before presenting the current state. Do not automatically replay the
