@@ -16,8 +16,8 @@ As a Masquerade operator, I want to list active support modes so that I can see 
 | `--limit` | Number flag | Defaults to 50 (`DEFAULT_ACTIVE_MODE_LIMIT`); safe integer from 1 through 1000 (`MAX_ACTIVE_MODE_LIMIT`) |
 
 - The command renders namespace, actor, actor incarnation, target, access and expiry for each returned mode.
-- The built-in stores filter lapsed rows before applying the listing limit. Candidates are ordered oldest update first within the store's visible scope. The command reports an empty result or shows a limit notice when the result reaches the limit.
-- Lucid reports the owner of each malformed or revision-exhausted row skipped during the scan. Status leaves all rows and audit events untouched.
+- Status supplies the same time cutoff for the store scan and the final expiry filter. Built-in stores filter lapsed rows before the limit and order candidates oldest update first. The command shows an empty result or a first-page notice when the returned count reaches the limit.
+- Lucid skips malformed or revision-exhausted rows within its scan range. The command warns once per owner, with binary owner components rendered as hexadecimal. The limit caps results, and Lucid may inspect extra rows to fill the page. Status leaves mode rows and audit events untouched.
 - Invalid limits or missing Masquerade configuration fail rather than silently returning an empty result.
 
 ## User flow
@@ -44,7 +44,7 @@ flowchart TD
     C --> D["activeBatch with limit, activeAt and onSkipped"]
     B -->|Invalid input or setup| X["Propagate error"]
     C -->|Store opening or clock fails| X
-    D -->|Skipped malformed or exhausted row| S["Warn once for owner and continue scan"]
+    D -.->|Lucid reports skipped owner| S["SkippedModeReporter warns once per owner"]
     D -->|Read fails| X
     D --> D2["Validate bounded candidates and filter any expired rows using the same time"]
     D2 -->|Invalid batch or candidate| X
@@ -56,4 +56,4 @@ flowchart TD
     H -->|No| J["Finish without limit notice"]
 ```
 
-**Code references:** [StatusCommand](../../commands/status.ts), [active mode query](../../src/active_modes.ts), [operations guide](../../docs/guide/operations.md#see-and-end-active-modes).
+**Code references:** [StatusCommand](../../commands/status.ts), [active mode query](../../src/active_modes.ts), [Lucid activeBatch](../../src/stores/lucid.ts), [warning formatter](../../src/skipped_mode_reporter.ts), [operations guide](../../docs/guide/operations.md#see-and-end-active-modes).

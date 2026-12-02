@@ -37,9 +37,9 @@ Scope: raw-guarded status read. It presents expired rows as idle without clearin
 flowchart TD
  A["runtime.registerRoutes mounts GET / with raw-auth route middleware"] --> B["MasqueradeController.status"]
  B --> C["MasqueradeController.#control checks selected guard kind is raw"]
- C --> D["MasqueradeService.status resolves actor including native token ability, then reads stored row"]
+ C --> D["MasqueradeService.status resolves actor including native token ability, then reads stored row and rejects an exhausted revision"]
  C -->|Non-raw selection| X["Propagate unavailable"]
- D -->|Authentication, ability or store failure| Y["Propagate refusal"]
+ D -->|Authentication, ability, read or revision failure| Y["Propagate refusal"]
  D --> Q1{"Active row has expired?"}
  Q1 -->|Yes| E1["Return idle view with persisted context token"]
  Q1 -->|No| E["buildModeView projects idle/active fields and context token"]

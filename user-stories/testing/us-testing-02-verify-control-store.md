@@ -37,7 +37,7 @@ flowchart TD
     A["controlStoreConformance.assert(createStore)"] --> B["createStore()"]
     B --> C["store.read, compareAndSet and conflict checks"]
     C --> D["recordControlOutcome never creates or changes a row"]
-    D --> E["pruneEvents, expiredBatch and activeBatch bounds and order"]
+    D --> E["pruneEvents and expiredBatch checks; activeBatch bounds and order without an activeAt cutoff"]
     E --> F{"All remaining checks pass?"}
     C -->|Unexpected failure| G["Reject test"]
     D -->|Unexpected failure| G
