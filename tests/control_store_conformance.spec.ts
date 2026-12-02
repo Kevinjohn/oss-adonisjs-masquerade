@@ -1,3 +1,4 @@
+import { transition } from './helpers/sql_store.ts'
 // The exported conformance suite must reject stores that break the documented contract.
 // Each broken store wraps the memory store and changes one behaviour.
 import { test } from '@japa/runner'
@@ -61,29 +62,14 @@ class OutcomeCreatesRow extends DelegatingStore {
   override async recordControlOutcome(event: ControlOutcomeEvent) {
     await super.recordControlOutcome(event)
     if ((await this.read(event)) !== null) return
+    const start = transition()
+    const { namespace, actorId, actorIncarnation } = event
+    const owner = { namespace, actorId, actorIncarnation }
     await super.compareAndSet({
-      owner: event,
-      expected: null,
-      next: {
-        namespace: event.namespace,
-        actorId: event.actorId,
-        actorIncarnation: event.actorIncarnation,
-        revision: 1,
-        revisionNonce: 'a'.repeat(32),
-        modeId: event.id,
-        lastTransitionId: event.id,
-        updatedAt: event.at,
-        state: 'idle',
-        access: null,
-        targetId: null,
-        targetIncarnation: null,
-        actorStampHash: null,
-        targetStampHash: null,
-        reason: null,
-        startedAt: null,
-        expiresAt: null,
-      },
-      event: { ...event, modeId: event.id, kind: 'stopped', revision: 1 },
+      ...start,
+      owner,
+      next: { ...start.next, ...owner },
+      event: { ...start.event, ...owner },
     })
   }
 }
@@ -137,6 +123,51 @@ class ReachableTransitionsOnly extends DelegatingStore {
     })
   }
 }
+
+class AcceptsAbsentStop extends DelegatingStore {
+  override async compareAndSet(input: CompareAndSetInput) {
+    if (input.expected === null && input.next.state === 'idle')
+      return { status: 'applied' as const, transitionId: input.event.id }
+    return super.compareAndSet(input)
+  }
+}
+
+class ForgetsModeIdAfterPruning extends DelegatingStore {
+  #ended = new Map<string, { eventId: string; modeId?: string }>()
+
+  override async compareAndSet(input: CompareAndSetInput) {
+    const ownerKey = key(input.owner)
+    const previous = this.#ended.get(ownerKey)
+    if (
+      input.event.kind === 'started' &&
+      previous &&
+      previous.modeId === input.event.modeId &&
+      !this.inner.events.some((event) => event.id === previous.eventId)
+    ) {
+      return { status: 'applied' as const, transitionId: input.event.id }
+    }
+    const result = await super.compareAndSet(input)
+    if (result.status === 'applied' && input.next.state === 'idle')
+      this.#ended.set(ownerKey, { eventId: input.event.id, modeId: input.event.modeId })
+    return result
+  }
+}
+
+for (const [name, Store, reason] of [
+  [
+    'accepts an absent-to-idle transition',
+    AcceptsAbsentStop,
+    /CAS rejects an absent-to-idle transition/,
+  ],
+  [
+    'forgets the prior mode ID after pruning',
+    ForgetsModeIdAfterPruning,
+    /CAS rejects a reused mode ID after pruning audit records/,
+  ],
+] as const)
+  test(`conformance detects a store that ${name}`, async ({ assert }) => {
+    await assert.rejects(() => controlStoreConformance.assert(async () => new Store()), reason)
+  })
 
 class IgnoresStoppedTargetProjection extends DelegatingStore {
   override async compareAndSet(input: CompareAndSetInput) {

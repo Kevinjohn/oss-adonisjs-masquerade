@@ -74,6 +74,10 @@ test('malformed store rows fail closed across status, controls and admission', a
     () => requireValidModeRow({ ...idleRow, reason: 'retained' } as never, f.owner),
     'Masquerade is unavailable'
   )
+  assert.throws(
+    () => requireValidModeRow({ ...idleRow, modeId: row.modeId } as never, f.owner),
+    'Masquerade is unavailable'
+  )
   assert.isFalse(idle.isMasquerading)
 })
 

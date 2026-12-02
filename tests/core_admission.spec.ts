@@ -26,8 +26,7 @@ test('exact expiry clears durably without stamp access and rejects the triggerin
   for (const now of [expiresAt, expiresAt + 1]) {
     f.state.now = now
     const view = await service.status({})
-    if (!view.isMasquerading) throw new Error('Expected persisted active status')
-    assert.equal(view.expiresAt, active.expiresAt)
+    assert.isFalse(view.isMasquerading)
     assert.equal(view.contextToken, active.contextToken)
     stored = await f.store.read(f.owner)
     assert.deepEqual(stored, storedActive)
@@ -47,6 +46,23 @@ test('exact expiry clears durably without stamp access and rejects the triggerin
   assert.equal(actorAfterExactExpiry.effectiveId, 'a')
   const statusAfterExactExpiry = await service.status({})
   assert.isFalse(statusAfterExactExpiry.isMasquerading)
+})
+
+test('admission that reaches the deadline during policy checks rejects and records expiry', async ({
+  assert,
+}) => {
+  const f = fixture()
+  const active = await f.start(await f.create())
+  if (!active.isMasquerading) throw new Error('Expected an active mode')
+  f.config.permissions.canUseRequest = () => {
+    f.state.now = Date.parse(active.expiresAt)
+    return true
+  }
+  const service = await f.create()
+  assert.equal(await errorCode(() => service.resolve({})), 'E_MASQUERADE_CONTEXT_CHANGED')
+  assert.equal(f.store.events.at(-1)?.kind, 'expired')
+  const ended = await f.store.read(f.owner)
+  assert.equal(ended?.state, 'idle')
 })
 
 for (const invalidation of [
@@ -272,7 +288,8 @@ for (const cause of ['expiry', 'permissions'] as const) {
     else f.state.permissions = false
     const request = {}
     const raw = await service.status({})
-    assert.isTrue(raw.isMasquerading)
+    assert.equal(raw.isMasquerading, cause !== 'expiry')
+    assert.equal(raw.contextToken, active.contextToken)
     const idle = await service.resolveView(request)
     assert.isFalse(idle.isMasquerading)
     assert.notEqual(idle.contextToken, active.contextToken)

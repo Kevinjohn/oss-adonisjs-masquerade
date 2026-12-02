@@ -203,13 +203,12 @@ is fixed and does not slide with activity. At the deadline, a business request t
 expiry or global invalidity is rejected and never continues as the actor. A fresh request sees the
 current state. A local tenant denial does not clear the shared mode.
 
-Expiry cleanup is lazy. `status()` is a read-only projection of the persisted row; it does not check
-the deadline, clear the row, advance its revision, or emit an expiry event. Until business admission
-or expiry cleanup performs the durable compare-and-swap transition, status can therefore return
-`isMasquerading: true` after `expiresAt`. For presentation, treat the mode as usable only when
-`isMasquerading` is true **and** `expiresAt` is strictly later than the current time.
-`masqueradeEdge.share(ctx)` applies that presentation rule when it reads owner status on a
-non-effective route. It retains the persisted context token for recovery.
+Expiry cleanup is lazy. `status()` reports an expired mode as idle and retains the current
+context token for recovery. `masquerade:status` omits expired candidates from its bounded store
+batch. These reads leave the row, revision and audit untouched. Business admission, stop and
+expiry cleanup can still record the durable expiry transition. Raw status and the operator listing
+read persisted state and the deadline. Account eligibility, stamps and application policy are
+checked during business admission.
 
 When a business request is rejected with context changed because expiry was discovered, refresh
 status and the rendered context before presenting the current state. Do not automatically replay the
@@ -264,7 +263,8 @@ carry the safe `ResolvedContext` projection and apply the host's own authorisati
 Committed starts, stops, expiry and global invalidation have durable audit events. After native
 authentication, CSRF and the control limiter succeed, admitted start/stop denials, invalid controls,
 context conflicts and idle-stop no-ops are also recorded when the store is available. A start
-denial records the requested target ID and access, never an incarnation the authority returned. Authentication
+denial records bounded target ID and access fields from the request when available. It omits the
+target incarnation. After a mode ends, subsequent idle controls omit the ended mode ID. Authentication
 failures, pre-boundary CSRF/limiter rejections, status/business denials and local tenant denials use
 host diagnostics instead. A successful start audit stores its normalised reason, or none when the reason requirement is optional
 and no reason was given. Set `reason: 'required'` when compliance needs a justification for every

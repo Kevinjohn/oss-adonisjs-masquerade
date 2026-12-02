@@ -13,7 +13,9 @@ An application that serves requests through a separate store can implement `Requ
 
 The owner key is the complete tuple `(namespace, actorId, actorIncarnation)`. Treat all three values as part of every read, uniqueness constraint, comparison, and event projection. An account ID reused for a new account lifetime has a different owner key when its incarnation changes.
 
-Each mode row stores `access` as nullable `string(8)`: active rows use `'view'` or `'edit'`, while idle rows use `null`. Audit events also store a nullable `access` column. An event written from an active row must carry that row's access level; events without an active row omit the field and persist `NULL`. Validate this projection alongside the event's target and transition identity.
+An active mode row has a mode ID and `'view'` or `'edit'` access. An idle row uses `null` for both.
+Transition events carry the active mode ID, target, target incarnation, and access. A denied start
+can carry the bounded target ID and access from the request. An idle control outcome carries no mode ID.
 
 | Operation                        | Required behaviour                                                                                                                                                                    |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -35,7 +37,13 @@ that row until the transaction ends. Return `null` if there is no row and reject
 transactions or lock failures. The host owns the transaction and the store performs no transition
 or audit write during this read. Ordinary request admission requires only `read`.
 
-For a successful CAS, `next.revision` and the event revision agree and advance exactly once from the expected revision (an absent owner starts at revision 1). The event must describe the same owner and the transition represented by the row: transition ID, mode ID, state, target and incarnation, access, outcome, and reason where applicable. An end transition retains the active row's mode ID and omits reason from the event. An active row's reason is null, and its `started` event has no reason, when the reason requirement is optional and none was given. Validate persisted rows and incoming transition/event pairs canonically, including revision progression and event projection. Malformed persisted state must fail closed; do not return a row that the service could interpret as valid.
+A start creates an active row from absence or idle. A stop, expiry or invalidation takes an active
+row to idle. The row and event advance one revision from the expected revision, rotate the nonce,
+and share the same timestamp and transition ID. The timestamp may equal the previous update time.
+A new start uses a new mode ID and cannot reuse the immediately preceding mode ID. Keep a
+private fingerprint in idle storage so this check survives audit retention. The end event keeps
+the active row's ID and target projection. The public idle row clears those fields and does not expose the fingerprint. Only a start can carry a reason. Validate each incoming
+row and event and reject malformed stored rows before using them.
 
 `applied` means the row and event committed together. `conflict` means the expected revision did not match and this attempt did not commit. `indeterminate` means the commit acknowledgement was lost and the transaction may have committed; preserve and return its transition ID. The caller reports the operation as unavailable and recovers through status. Never turn an uncertain result into a definite failure or retry it as if nothing committed.
 

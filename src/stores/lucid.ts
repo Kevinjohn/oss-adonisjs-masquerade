@@ -5,7 +5,7 @@ import { E_MASQUERADE_INVALID_CONFIGURATION, E_MASQUERADE_UNAVAILABLE } from '..
 import { setTimeout } from 'node:timers/promises'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { isValidInstant, requireValidModeRow } from '../row_validation.ts'
-import { assertValidTransition } from '../transition_validation.ts'
+import { validateTransition } from '../transition_validation.ts'
 import { assertControlOutcome } from '../control_outcome_validation.ts'
 import type {
   CasOutcome,
@@ -196,20 +196,23 @@ export class LucidControlStore implements ControlStore {
           .forUpdate()
           .first()
         const current = currentRaw ? decodeRow(currentRaw, transitionInput.owner) : null
-        if ((current?.revision ?? null) === transitionInput.expected)
-          assertValidTransition(transitionInput, current)
-        const changed =
-          transitionInput.expected === null
-            ? await query
-                .insert(buildModeRecord(transitionInput.next))
-                .onConflict(ownerColumns)
-                .ignore()
-                .returning('revision')
-            : await query
-                .where(buildOwnerRecord(transitionInput.owner))
-                .where('revision', transitionInput.expected)
-                .update(buildModeRecord(transitionInput.next))
-                .returning('revision')
+        let changed: unknown[] = []
+        if ((current?.revision ?? null) === transitionInput.expected) {
+          const endedModeFingerprint = validateTransition(
+            transitionInput,
+            current,
+            currentRaw?.ended_mode_fingerprint
+          )
+          const record = buildModeRecord(transitionInput.next, endedModeFingerprint)
+          changed =
+            transitionInput.expected === null
+              ? await query.insert(record).onConflict(ownerColumns).ignore().returning('revision')
+              : await query
+                  .where(buildOwnerRecord(transitionInput.owner))
+                  .where('revision', transitionInput.expected)
+                  .update(record)
+                  .returning('revision')
+        }
         if (changed.length === 0) {
           rollingBack = true
           await transaction.rollback()

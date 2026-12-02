@@ -97,6 +97,26 @@ test.group('Account Kit managed route coverage', () => {
     assert.deepEqual(f.store.events, events)
   })
 
+  test('checks stored account stamps and eligibility before reporting an active mode', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const service = await f.create()
+    const check = () =>
+      (service as typeof service & { [checkActiveMode](owner: typeof f.owner): Promise<boolean> })[
+        checkActiveMode
+      ](f.owner)
+    await f.start(service)
+    const before = await f.store.read(f.owner)
+    f.users.get('a')!.stamp = 'changed'
+    assert.isFalse(await check())
+    f.users.get('a')!.stamp = 'secret-a'
+    f.users.get('b')!.incarnation = 'new-incarnation'
+    assert.isFalse(await check())
+    assert.deepEqual(await f.store.read(f.owner), before)
+    assert.lengthOf(f.store.events, 1)
+  })
+
   test('treats a persisted idle row as inactive without changing it', async ({ assert }) => {
     const f = fixture()
     const service = await f.create()

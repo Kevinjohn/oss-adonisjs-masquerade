@@ -4,7 +4,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { controlStoreConformance } from '../src/testing/main.ts'
 import { LucidControlStore } from '../src/stores/lucid.ts'
 import { requireRevision } from '../src/stores/lucid_row.ts'
-import { sqlFixture, transition } from './helpers/sql_store.ts'
+import { endingTransition, sqlFixture, transition } from './helpers/sql_store.ts'
 
 test.group('Lucid control store', () => {
   test('exports the complete store conformance on a real database', async () => {
@@ -71,19 +71,9 @@ test.group('Lucid control store', () => {
         results[0].status === 'applied' ? a.event.id : b.event.id
       )
       assert.lengthOf(await f.client.from('masquerade_events'), 1)
-      const update = {
-        ...a,
-        expected: 1,
-        next: { ...winner, revision: 2, lastTransitionId: randomUUID() },
-        event: { ...a.event, revision: 2, id: randomUUID() },
-      }
-      update.next.lastTransitionId = update.event.id
-      const loser = {
-        ...update,
-        next: { ...update.next, revisionNonce: 'c'.repeat(32), lastTransitionId: randomUUID() },
-        event: { ...update.event, id: randomUUID() },
-      }
-      loser.next.lastTransitionId = loser.event.id
+      if (winner.state !== 'active') throw new Error('Expected the winning active row')
+      const update = endingTransition(winner)
+      const loser = endingTransition(winner)
       const updatedResults = await Promise.all([
         f.store.compareAndSet(update),
         f.other.compareAndSet(loser),
@@ -139,20 +129,7 @@ test.group('Lucid control store', () => {
         for (const candidate of candidates) {
           const current = await f.store.read(candidate)
           if (current?.state !== 'active' || current.revision !== candidate.revision) continue
-          const end = transition(current.revision + 1)
-          end.owner = initial.owner
-          end.expected = current.revision
-          end.next = { ...end.next, ...initial.owner, modeId: current.modeId }
-          end.event = {
-            ...end.event,
-            ...initial.owner,
-            modeId: current.modeId,
-            kind: 'expired',
-            outcomeCode: 'expired',
-            targetId: current.targetId,
-            targetIncarnation: current.targetIncarnation,
-            access: current.access,
-          }
+          const end = endingTransition(current, 'expired', '2026-01-01T00:20:00.000Z')
           const result = await f.store.compareAndSet(end)
           if (result.status === 'applied') expired++
         }
@@ -160,19 +137,8 @@ test.group('Lucid control store', () => {
       })()
       await ready
       const previous = (await f.other.read(initial.owner))!
-      assert.equal(previous.state, 'active')
-      const stop = transition(2)
-      stop.owner = initial.owner
-      stop.expected = 1
-      stop.next = { ...stop.next, ...initial.owner, modeId: previous.modeId }
-      stop.event = {
-        ...stop.event,
-        ...initial.owner,
-        modeId: previous.modeId,
-        targetId: 'old-target',
-        targetIncarnation: 'old-v1',
-        access: 'view',
-      }
+      if (previous.state !== 'active') throw new Error('Expected an active row')
+      const stop = endingTransition(previous)
       const stopped = await f.other.compareAndSet(stop)
       assert.equal(stopped.status, 'applied')
       const restart = transition(3)
@@ -265,12 +231,12 @@ test.group('Lucid control store', () => {
       other.next.lastTransitionId = a.event.id
       await assert.rejects(() => f.other.compareAndSet(other))
       assert.isNull(await f.store.read(other.owner))
+      const end = endingTransition(a.next)
       await assert.rejects(() =>
         f.other.compareAndSet({
-          ...a,
-          expected: 1,
-          next: { ...a.next, revision: 2 },
-          event: { ...a.event, revision: 2 },
+          ...end,
+          next: { ...end.next, lastTransitionId: a.event.id },
+          event: { ...end.event, id: a.event.id },
         })
       )
       assert.deepEqual(await f.store.read(a.owner), a.next)
@@ -309,27 +275,12 @@ test.group('Lucid control store', () => {
         reason: 'case',
       }
       await f.store.compareAndSet(start)
-      const end = transition(2)
-      end.owner = start.owner
-      end.expected = 1
-      end.next = { ...end.next, ...start.owner, modeId: start.next.modeId }
-      end.event = {
-        ...end.event,
-        ...start.owner,
-        modeId: start.next.modeId,
-        targetId: 'target',
-        targetIncarnation: 'target-v1',
-        access: 'view',
-      }
-      for (const malformed of [
-        {
-          next: { ...end.next, modeId: randomUUID() },
-          event: { ...end.event, modeId: randomUUID() },
-        },
-        { next: end.next, event: { ...end.event, reason: 'start-only' } },
+      const end = endingTransition(start.next)
+      for (const event of [
+        { ...end.event, modeId: randomUUID() },
+        { ...end.event, reason: 'start-only' },
       ]) {
-        const command = { ...end, ...malformed }
-        if (command.next.modeId !== end.next.modeId) command.event.modeId = command.next.modeId
+        const command = { ...end, event }
         await assert.rejects(() => f.other.compareAndSet(command))
         assert.deepEqual(await f.store.read(start.owner), start.next)
         assert.lengthOf(await f.client.from('masquerade_events'), 1)
@@ -346,11 +297,12 @@ test.group('Lucid control store', () => {
       const a = transition()
       await f.store.compareAndSet(a)
       const outcome = {
-        ...a.event,
+        ...a.owner,
         id: randomUUID(),
         kind: 'start_denied' as const,
         outcomeCode: 'context_changed',
         at: '2026-01-02T00:00:00.000Z',
+        revision: 1,
       }
       await f.store.recordControlOutcome(outcome)
       assert.equal(await f.store.pruneEvents({ before: outcome.at, limit: 1 }), 1)
@@ -376,8 +328,6 @@ test.group('Lucid control store', () => {
         { revision: '9007199254740992' },
         { revision_nonce: 'invalid' },
         { updated_at: '2026-01-01' },
-        { state: 'other' },
-        { target_id: 'leak' },
       ]) {
         await f.client.from('masquerade_modes').update(change)
         await assert.rejects(() => f.store.read(a.owner))
@@ -385,8 +335,6 @@ test.group('Lucid control store', () => {
           revision: 1,
           revision_nonce: a.next.revisionNonce,
           updated_at: a.next.updatedAt,
-          state: 'idle',
-          target_id: null,
         })
       }
       await f.client.from('masquerade_modes').update({ revision: String(Number.MAX_SAFE_INTEGER) })

@@ -13,6 +13,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { completeConfig, validateConfig } from './define_config.ts'
 import type { CompleteMasqueradeConfig } from './define_config.ts'
 import { buildContextToken } from './context_token.ts'
+import { isModeExpired, readModeTimestamp } from './mode_lifecycle.ts'
 import { buildAdmittedProjection, buildModeView } from './mode_projection.ts'
 import { openControlStore } from './control_store.ts'
 import { requireStartSelection } from './start_input.ts'
@@ -124,21 +125,27 @@ type TransactionScope<User> = {
   transaction: unknown
   inspectAccount: (id: string) => Promise<AccountSnapshot<User> | null>
 }
-type AdmissionInvalidation =
-  | 'expired'
-  | 'actor_ineligible'
-  | 'target_ineligible'
-  | 'actor_stamp'
-  | 'target_stamp'
-  | 'policy_denied'
-  | 'edit_denied'
+type AccountInvalidation = 'actor_ineligible' | 'target_ineligible' | 'actor_stamp' | 'target_stamp'
+type AdmissionInvalidation = AccountInvalidation | 'expired' | 'policy_denied' | 'edit_denied'
+type ActiveAssessment<User> =
+  | { kind: 'expired' }
+  | { kind: 'invalidated_pending'; code: AccountInvalidation }
+  | { kind: 'verified'; actor: Subject<User>; target: Subject<User> }
+
+type AttemptedStart = Pick<AuditEvent, 'targetId' | 'access'>
+type ControlReadPhase = { kind: 'reading' } | { kind: 'read'; row: ModeRow | null }
+type StartPhase =
+  | ControlReadPhase
+  | { kind: 'parsed'; row: ModeRow | null; attempted: AttemptedStart }
+  | { kind: 'expired'; row: IdleModeRow; attempted: AttemptedStart }
+type StopPhase = ControlReadPhase | { kind: 'no_op' }
 
 type ControlOutcomeInput = {
   owner: OwnerKey
   row: ModeRow | null
   kind: ControlOutcomeKind
   outcomeCode: string
-  attempted?: Pick<AuditEvent, 'targetId' | 'access'>
+  attempted?: AttemptedStart
 }
 
 /**
@@ -166,14 +173,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     this.#store = store
   }
   #readCurrentTimestamp(): string {
-    try {
-      const date = (this.#dependencies.clock ?? (() => new Date()))()
-      const value = date.toISOString()
-      if (!/^\d{4}-/.test(value)) throw new E_MASQUERADE_UNAVAILABLE()
-      return value
-    } catch {
-      throw new E_MASQUERADE_UNAVAILABLE()
-    }
+    return readModeTimestamp(this.#dependencies.clock)
   }
   #hashStamp(stamp: unknown): string {
     try {
@@ -220,7 +220,13 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     )
       throw new E_MASQUERADE_UNAVAILABLE()
     const row = await this.#read(owner)
-    return row?.state === 'active' && this.#readCurrentTimestamp() < row.expiresAt
+    if (row?.state !== 'active') return false
+    advanceRevision(row)
+    const assessment = await this.#assessActiveMode(row, {
+      id: owner.actorId,
+      incarnation: owner.actorIncarnation,
+    })
+    return assessment.kind === 'verified' && !isModeExpired(row, this.#readCurrentTimestamp())
   }
   /** The authenticated actor alone: no row read, host callback or invalidation. */
   async [authenticateActorIdentity](
@@ -239,9 +245,13 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     return {
       ...owner,
       id: randomUUID(),
-      ...(row ? { modeId: row.modeId } : {}),
       ...(row?.state === 'active'
-        ? { targetId: row.targetId, targetIncarnation: row.targetIncarnation, access: row.access }
+        ? {
+            modeId: row.modeId,
+            targetId: row.targetId,
+            targetIncarnation: row.targetIncarnation,
+            access: row.access,
+          }
         : {}),
       at: this.#readCurrentTimestamp(),
       kind,
@@ -334,7 +344,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
   }
   #isEligibleActor(
     current: AccountSnapshot<User> | null,
-    actor: Subject<User>
+    actor: Pick<Subject<User>, 'id' | 'incarnation'>
   ): current is AccountSnapshot<User> {
     return Boolean(
       current?.active &&
@@ -426,17 +436,18 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     const owner = this.#buildOwnerKey(actor)
     const row = await this.#read(owner)
     advanceRevision(row)
+    if (row?.state === 'active' && isModeExpired(row, this.#readCurrentTimestamp()))
+      return Object.freeze({ isMasquerading: false, contextToken: buildContextToken(owner, row) })
     return buildModeView(owner, row)
   }
   async start(request: Request, input: unknown): Promise<ModeView> {
     const actor = await this.#authenticateActor(request)
     const owner = this.#buildOwnerKey(actor)
-    let row: ModeRow | null = null
-    // FR-27: a denial after input parsing records the requested target and access.
-    let attempted: Pick<AuditEvent, 'targetId' | 'access'> | undefined
+    let phase: StartPhase = { kind: 'reading' }
     try {
       // §6.4 Any: an unavailable store or malformed row is 503.
-      row = await this.#read(owner)
+      const row = await this.#read(owner)
+      phase = { kind: 'read', row }
       // §7.1 step 1: input shape, then the expected context (§6.4 Any: mismatch is 409).
       const { fields, token } = requireControlFields(input, [
         'targetId',
@@ -445,26 +456,30 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         'expectedContext',
         'access',
       ])
-      if (row?.state === 'active') {
-        // Project only bounded request fields before checks that may reject an active mode.
-        const projectedTargetId =
-          typeof fields.targetId === 'number' && Number.isSafeInteger(fields.targetId)
-            ? String(fields.targetId)
-            : fields.targetId
-        attempted = {
-          ...(isBoundedString(projectedTargetId, 255) ? { targetId: projectedTargetId } : {}),
-          ...(fields.access === undefined || fields.access === 'view' || fields.access === 'edit'
-            ? { access: fields.access ?? 'view' }
-            : {}),
-        }
-      }
+      // FR-27: record bounded selection fields before freshness or policy checks in every state.
+      const targetIdForAudit =
+        typeof fields.targetId === 'number' && Number.isSafeInteger(fields.targetId)
+          ? String(fields.targetId)
+          : fields.targetId
+      const attempted: AttemptedStart =
+        targetIdForAudit === actor.id
+          ? {}
+          : {
+              ...(isBoundedString(targetIdForAudit, 255) ? { targetId: targetIdForAudit } : {}),
+              ...(fields.access === undefined ||
+              fields.access === 'view' ||
+              fields.access === 'edit'
+                ? { access: fields.access ?? 'view' }
+                : {}),
+            }
+      phase = { kind: 'parsed', row, attempted }
       requireControlToken(token, buildContextToken(owner, row))
       // §6.4 Any: a revision at Number.MAX_SAFE_INTEGER fails closed.
       advanceRevision(row)
       // §7.1 step 1, I06: an expired row resolves to idle first, then 409; never start from it.
-      if (row?.state === 'active' && this.#readCurrentTimestamp() >= row.expiresAt) {
-        // The denial is recorded against the idle row this request committed.
-        row = await this.#clear(owner, row, 'expired', 'expired')
+      if (row?.state === 'active' && isModeExpired(row, this.#readCurrentTimestamp())) {
+        const idle = await this.#clear(owner, row, 'expired', 'expired')
+        phase = { kind: 'expired', row: idle, attempted }
         throw new E_MASQUERADE_CONTEXT_CHANGED()
       }
       // §6.4 Active: any second start is 409 with no replacement or extension (I02).
@@ -476,8 +491,6 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         maxDuration: this.#config.maxDurationSeconds!,
         reasonRequirement: this.#config.reason!,
       })
-      // Only the requested values: an inspected incarnation would reveal that the account exists.
-      attempted = { targetId, access }
       // §7.1 step 2: both accounts come from inspectAccount; a throw is 503.
       const currentActor = await this.#inspect(actor.id)
       const target = await this.#inspect(targetId)
@@ -538,32 +551,23 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     } catch (error) {
       // I09: an indeterminate commit may have applied, so it records no denial.
       if (error instanceof E_MASQUERADE_UNKNOWN_COMMIT) throw error
-      // §6.4: every refused start records one start_denied outcome; I07: other errors are 503.
-      reportDiagnostic(
-        this.#dependencies,
-        'control',
+      return this.#denyControl(
         'start',
-        error instanceof MasqueradeRequestException ? error.code : 'E_MASQUERADE_UNAVAILABLE'
-      )
-      await this.#recordControlOutcome({
         owner,
-        row,
-        kind: 'start_denied',
-        outcomeCode:
-          error instanceof MasqueradeRequestException ? error.code : 'E_MASQUERADE_UNAVAILABLE',
-        attempted,
-      })
-      throw error instanceof MasqueradeRequestException ? error : new E_MASQUERADE_UNAVAILABLE()
+        phase.kind === 'reading' ? null : phase.row,
+        error,
+        phase.kind === 'parsed' || phase.kind === 'expired' ? phase.attempted : undefined
+      )
     }
   }
   async stop(request: Request, input: unknown): Promise<ModeView> {
     const actor = await this.#authenticateActor(request)
     const owner = this.#buildOwnerKey(actor)
-    let row: ModeRow | null = null
-    let idleOutcomeAttempted = false
+    let phase: StopPhase = { kind: 'reading' }
     try {
       // §6.4 Any: an unavailable store or malformed row is 503.
-      row = await this.#read(owner)
+      const row = await this.#read(owner)
+      phase = { kind: 'read', row }
       // §7.3: stop accepts only the expected context.
       const { token } = requireControlFields(input, ['expectedContext'])
       // §7.3: a stale stop never clears a newer mode (§6.4 Any: mismatch is 409).
@@ -572,37 +576,42 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       advanceRevision(row)
       // §6.4 Idle/absent: 200 idle, no revision change, one control_noop record.
       if (!row || row.state === 'idle') {
-        idleOutcomeAttempted = true
+        phase = { kind: 'no_op' }
         await this.#recordControlOutcome({ owner, row, kind: 'control_noop', outcomeCode: 'idle' })
         return buildModeView(owner, row)
       }
       // I06: a lapsed mode is recorded as expired, as admission, prune and the CLI record it.
-      if (this.#readCurrentTimestamp() >= row.expiresAt)
+      if (isModeExpired(row, this.#readCurrentTimestamp()))
         return buildModeView(owner, await this.#clear(owner, row, 'expired', 'expired'))
       // §6.4 Active: idle with one stopped event; I08: no target load or host callback.
       return buildModeView(owner, await this.#clear(owner, row, 'stopped', 'stopped'))
     } catch (error) {
-      // I09: an indeterminate commit may have applied, so it records no denial.
-      if (error instanceof E_MASQUERADE_UNKNOWN_COMMIT) throw error
-      // A failed control_noop record is not also a denial.
-      if (idleOutcomeAttempted) throw error
-      // §6.4: every refused stop records one stop_denied outcome; I07: other errors are 503.
-      reportDiagnostic(
-        this.#dependencies,
-        'control',
-        'stop',
-        error instanceof MasqueradeRequestException ? error.code : 'E_MASQUERADE_UNAVAILABLE'
-      )
-      await this.#recordControlOutcome({
-        owner,
-        row,
-        kind: 'stop_denied',
-        outcomeCode:
-          error instanceof MasqueradeRequestException ? error.code : 'E_MASQUERADE_UNAVAILABLE',
-      })
-      throw error instanceof MasqueradeRequestException ? error : new E_MASQUERADE_UNAVAILABLE()
+      // A failed control_noop record is not also a denial; an unknown commit may have applied.
+      if (phase.kind === 'no_op' || error instanceof E_MASQUERADE_UNKNOWN_COMMIT) throw error
+      return this.#denyControl('stop', owner, phase.kind === 'reading' ? null : phase.row, error)
     }
   }
+
+  async #denyControl(
+    operation: 'start' | 'stop',
+    owner: OwnerKey,
+    row: ModeRow | null,
+    error: unknown,
+    attempted?: AttemptedStart
+  ): Promise<never> {
+    const denial =
+      error instanceof MasqueradeRequestException ? error : new E_MASQUERADE_UNAVAILABLE()
+    reportDiagnostic(this.#dependencies, 'control', operation, denial.code)
+    await this.#recordControlOutcome({
+      owner,
+      row,
+      kind: operation === 'start' ? 'start_denied' : 'stop_denied',
+      outcomeCode: denial.code,
+      attempted,
+    })
+    throw denial
+  }
+
   /** §7.2 business admission through admit(), once per request (I10). */
   async resolve(request: Request): Promise<ResolvedContext> {
     const admitted = await this[admitOnce](request)
@@ -660,7 +669,6 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       },
       { transaction, inspectAccount: (id) => inspect(id, transaction) }
     )
-    if (this.#readCurrentTimestamp() >= row.expiresAt) throw new E_MASQUERADE_CONTEXT_CHANGED()
   }
   async #readForUpdate(owner: OwnerKey, transaction: unknown): Promise<ModeRow | null> {
     try {
@@ -714,40 +722,48 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     invalidate: (code: AdmissionInvalidation) => Promise<never>,
     scope?: TransactionScope<User>
   ): Promise<Subject<User>> {
-    // §7.2 step 3, I06: expiry is checked before any account read; the request gets 409.
-    if (this.#readCurrentTimestamp() >= row.expiresAt) return invalidate('expired')
-    const currentActor = await this.#inspect(actor.id, scope?.inspectAccount)
-    const target = await this.#inspect(row.targetId, scope?.inspectAccount)
-    if (!this.#isEligibleActor(currentActor, actor)) {
-      return invalidate('actor_ineligible')
-    }
-    if (
-      !target?.active ||
-      target.subject.id !== row.targetId ||
-      target.subject.incarnation !== row.targetIncarnation
-    ) {
-      return invalidate('target_ineligible')
-    }
-    if (this.#hashStamp(currentActor.securityStamp) !== row.actorStampHash) {
-      return invalidate('actor_stamp')
-    }
-    if (this.#hashStamp(target.securityStamp) !== row.targetStampHash) {
-      return invalidate('target_stamp')
-    }
+    const assessment = await this.#assessActiveMode(row, actor, scope)
+    if (assessment.kind === 'expired') return invalidate('expired')
+    if (assessment.kind === 'invalidated_pending') return invalidate(assessment.code)
+    const { actor: currentActor, target } = assessment
     const details = scope && { transaction: scope.transaction }
-    if (!(await this.#checkMasqueradePermission(currentActor.subject, target.subject, details))) {
+    if (!(await this.#checkMasqueradePermission(currentActor, target, details))) {
       return invalidate('policy_denied')
     }
     // §14.1: an edit mode also needs canEdit true; it is never downgraded to view.
     if (
       row.access === 'edit' &&
-      !(await this.#checkEditPermission(currentActor.subject, target.subject, details))
+      !(await this.#checkEditPermission(currentActor, target, details))
     ) {
       return invalidate('edit_denied')
     }
-    const effective = target.subject
     // §6.4 Active: canUseRequest false rejects this request only; the mode is unchanged.
-    await this.#assertRequestPermission(currentActor.subject, effective, request, details)
-    return effective
+    await this.#assertRequestPermission(currentActor, target, request, details)
+    if (isModeExpired(row, this.#readCurrentTimestamp())) return invalidate('expired')
+    return target
+  }
+
+  async #assessActiveMode(
+    row: ActiveModeRow,
+    actor: Pick<Subject<User>, 'id' | 'incarnation'>,
+    scope?: TransactionScope<User>
+  ): Promise<ActiveAssessment<User>> {
+    // §7.2 step 3, I06: do not inspect accounts once the deadline has been reached.
+    if (isModeExpired(row, this.#readCurrentTimestamp())) return { kind: 'expired' }
+    const currentActor = await this.#inspect(actor.id, scope?.inspectAccount)
+    const target = await this.#inspect(row.targetId, scope?.inspectAccount)
+    if (!this.#isEligibleActor(currentActor, actor))
+      return { kind: 'invalidated_pending', code: 'actor_ineligible' }
+    if (
+      !target?.active ||
+      target.subject.id !== row.targetId ||
+      target.subject.incarnation !== row.targetIncarnation
+    )
+      return { kind: 'invalidated_pending', code: 'target_ineligible' }
+    if (this.#hashStamp(currentActor.securityStamp) !== row.actorStampHash)
+      return { kind: 'invalidated_pending', code: 'actor_stamp' }
+    if (this.#hashStamp(target.securityStamp) !== row.targetStampHash)
+      return { kind: 'invalidated_pending', code: 'target_stamp' }
+    return { kind: 'verified', actor: currentActor.subject, target: target.subject }
   }
 }

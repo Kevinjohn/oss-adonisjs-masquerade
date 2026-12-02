@@ -103,13 +103,13 @@ export interface OwnerKey {
 interface RowBase extends OwnerKey {
   revision: Revision
   revisionNonce: string
-  modeId: string
   lastTransitionId: string
   updatedAt: Instant
 }
 /** A persisted mode row with no active target. */
 export interface IdleModeRow extends RowBase {
   state: 'idle'
+  modeId: null
   access: null
   targetId: null
   targetIncarnation: null
@@ -122,6 +122,7 @@ export interface IdleModeRow extends RowBase {
 /** A persisted mode row with an active target, access level and fixed expiry. */
 export interface ActiveModeRow extends RowBase {
   state: 'active'
+  modeId: string
   access: ModeAccess
   targetId: SubjectId
   targetIncarnation: string

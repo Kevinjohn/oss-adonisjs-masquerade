@@ -2,6 +2,7 @@ import { E_MASQUERADE_UNAVAILABLE } from './errors.ts'
 import { validateConfig } from './define_config.ts'
 import { isBoundedString } from './bounded_string.ts'
 import { openControlStore } from './control_store.ts'
+import { isModeExpired, readModeTimestamp } from './mode_lifecycle.ts'
 import { requireValidModeRow } from './row_validation.ts'
 import type {
   ActiveModeRow,
@@ -66,10 +67,10 @@ export async function openOperatorStore<User, Request, K extends keyof ControlSt
   }
 }
 
-/** Read at most limit active modes visible through the configured store, oldest update first. */
+/** List unexpired candidates in the bounded store batch, oldest update first. */
 export async function listActiveModes<User, Request>(
   config: MasqueradeConfig<User, Request, RequestControlStore>,
-  dependencies: { environment: string },
+  dependencies: { environment: string; clock?: () => Date },
   options: { limit?: number } = {}
 ): Promise<ActiveModeSummary[]> {
   const limit = options.limit ?? DEFAULT_ACTIVE_MODE_LIMIT
@@ -84,17 +85,21 @@ export async function listActiveModes<User, Request>(
   } catch {
     throw new E_MASQUERADE_UNAVAILABLE()
   }
-  return candidates.map((candidate) => {
-    const row = requireActiveCandidate(candidate)
-    return {
-      namespace: row.namespace,
-      actorId: row.actorId,
-      actorIncarnation: row.actorIncarnation,
-      targetId: row.targetId,
-      access: row.access,
-      startedAt: row.startedAt,
-      expiresAt: row.expiresAt,
-      revision: row.revision,
-    }
-  })
+  if (candidates.length === 0) return []
+  const now = readModeTimestamp(dependencies.clock)
+  return candidates
+    .map(requireActiveCandidate)
+    .filter((row) => !isModeExpired(row, now))
+    .map((row) => {
+      return {
+        namespace: row.namespace,
+        actorId: row.actorId,
+        actorIncarnation: row.actorIncarnation,
+        targetId: row.targetId,
+        access: row.access,
+        startedAt: row.startedAt,
+        expiresAt: row.expiresAt,
+        revision: row.revision,
+      }
+    })
 }

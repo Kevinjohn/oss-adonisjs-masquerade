@@ -322,14 +322,15 @@ With an active mode, the global blocker prevents Account Kit's own password, ide
 session and other managed account operations from changing the operator's account while the UI
 shows a target. It returns `403 E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: 'sensitive'` before the
 handler. This also applies to an authenticated raw-guard actor whose token lacks the Masquerade
-ability. The blocker reads the existing Masquerade row; a store failure returns 503.
+ability. The blocker reads the existing Masquerade row and checks both accounts before blocking.
 
 `accountKit.account.credential.revoke` and `accountKit.auth.csrf` are exempt. Credential revocation remains available so
 the operator can end their native session or revoke the current access token. The CSRF endpoint remains available so a session client can
 fetch a token and stop the mode. These two exemptions and unauthenticated managed requests pass
-without a Masquerade store read. An authenticated request to another managed route reads the actor's mode row:
-an active, unexpired mode is blocked; no row, an idle or expired row, or no active mode for that
-actor passes after the read. A store failure returns 503.
+without a Masquerade store read. An authenticated request to another managed route reads the
+actor's mode row. An unexpired mode blocks the request when both accounts remain eligible and
+their security stamps match. Absent, idle, expired and invalidated modes pass. This check leaves
+the row unchanged. A store or account inspection failure returns 503.
 
 ## Block host-owned account routes
 

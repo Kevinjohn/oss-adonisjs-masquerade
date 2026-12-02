@@ -11,7 +11,7 @@ export function buildOwnerRecord(owner: OwnerKey) {
     actor_incarnation: owner.actorIncarnation,
   }
 }
-export function buildModeRecord(row: ModeRow) {
+export function buildModeRecord(row: ModeRow, endedModeFingerprint: string | null) {
   return {
     ...buildOwnerRecord(row),
     revision: row.revision,
@@ -19,6 +19,7 @@ export function buildModeRecord(row: ModeRow) {
     state: row.state,
     access: row.access,
     mode_id: row.modeId,
+    ended_mode_fingerprint: endedModeFingerprint,
     last_transition_id: row.lastTransitionId,
     target_id: row.targetId,
     target_incarnation: row.targetIncarnation,
