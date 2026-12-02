@@ -14,6 +14,7 @@ import { assertBatchLimit, assertDatedBatch, MAX_PRUNE_BATCH_SIZE } from '../sto
 import { validateTransition } from '../transition_validation.ts'
 import { assertControlOutcome } from '../control_outcome_validation.ts'
 import type {
+  ActiveBatchOptions,
   CasOutcome,
   CompareAndSetInput,
   ControlOutcomeEvent,
@@ -21,6 +22,7 @@ import type {
   Instant,
   ModeRow,
   OwnerKey,
+  SkippedModeOwner,
 } from '../types.ts'
 import {
   decodeRow,
@@ -376,24 +378,85 @@ export class LucidControlStore implements ControlStore {
     return expired
   }
   /**
-   * Fetch one bounded batch of active mode rows.
+   * Fetch active mode snapshots, including lapsed rows when activeAt is omitted.
    *
    * @example
    * ```ts
    * const active = await store.activeBatch({ limit: 100 })
    * ```
    */
-  async activeBatch(input: { limit: number }): Promise<ModeRow[]> {
+  async activeBatch({ limit, activeAt, onSkipped }: ActiveBatchOptions): Promise<ModeRow[]> {
     this.#assertAvailable()
-    assertBatchLimit(input.limit)
-    const rows = await this.#client
+    if (activeAt === undefined) assertBatchLimit(limit)
+    else assertDatedBatch(limit, activeAt)
+
+    const columns = ['updated_at', ...ownerColumns]
+    const source = this.#client
       .knexQuery()
       .from('masquerade_modes')
       .where('state', 'active')
-      .orderBy('updated_at')
-      .orderBy(ownerColumns)
-      .limit(input.limit)
-    return rows.map((row: Record<string, unknown>) => decodeRow(row))
+      .orderBy(columns)
+    if (activeAt !== undefined) source.where('expires_at', '>', activeAt)
+
+    const pageSize = Math.min(Math.max(limit, 100), 1000)
+    const active: ModeRow[] = []
+    let through: (string | Buffer)[] | undefined
+    const candidates = source.clone().where('revision', '<', Number.MAX_SAFE_INTEGER)
+    for await (const raw of this.#activeBatchRows(candidates, columns, pageSize)) {
+      let row: ModeRow
+      try {
+        row = decodeRow(raw)
+      } catch (error) {
+        if (!(error instanceof E_MASQUERADE_INVALID_MODE_ROW)) throw error
+        onSkipped?.(this.#rawOwner(raw))
+        continue
+      }
+      active.push(row)
+      if (active.length === limit) {
+        through = columns.map((column) => raw[column])
+        break
+      }
+    }
+
+    if (onSkipped) {
+      // Saturated revisions do not consume candidate slots. Report them within the scanned range.
+      const exhausted = source
+        .clone()
+        .select(columns)
+        .where('revision', '>=', Number.MAX_SAFE_INTEGER)
+      if (through) exhausted.whereRaw('(??, ??, ??, ??) <= (?, ?, ?, ?)', [...columns, ...through])
+      for await (const raw of this.#activeBatchRows(exhausted, columns, pageSize)) {
+        onSkipped(this.#rawOwner(raw))
+      }
+    }
+    return active
+  }
+
+  async *#activeBatchRows(
+    source: ReturnType<LucidControlClient['knexQuery']>,
+    columns: string[],
+    pageSize: number
+  ): AsyncGenerator<Record<string, string | Buffer>> {
+    let after: (string | Buffer)[] | undefined
+    while (true) {
+      const query = source.clone().limit(pageSize)
+      if (after) query.whereRaw('(??, ??, ??, ??) > (?, ?, ?, ?)', [...columns, ...after])
+      const rows: Record<string, string | Buffer>[] = await query
+      yield* rows
+      if (rows.length < pageSize) return
+      const last = rows.at(-1)!
+      after = columns.map((column) => last[column])
+    }
+  }
+
+  #rawOwner(raw: Record<string, string | Buffer>): SkippedModeOwner {
+    const component = (value: string | Buffer) =>
+      Buffer.isBuffer(value) ? { blobHex: value.toString('hex') } : value
+    return {
+      namespace: component(raw.authority_namespace),
+      actorId: component(raw.actor_id),
+      actorIncarnation: component(raw.actor_incarnation),
+    }
   }
   /**
    * Delete a bounded batch of old audit events.

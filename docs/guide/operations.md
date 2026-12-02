@@ -99,7 +99,8 @@ owner rows as routine pruning.
 
 `masquerade:status` lists the active modes visible through the configured store: namespace,
 operator ID and incarnation, target, access level and deadline. The start reason stays in the
-audit ledger and is not printed.
+audit ledger and is not printed. The built-in stores apply the limit after filtering out expired
+rows at the time the scan starts.
 
 ```sh
 node ace masquerade:status --limit=50
@@ -122,6 +123,10 @@ node ace masquerade:stop --all
   modes were stopped. If the store fails during the scan, the command exits unsuccessfully and
   reports the failure phase and the number of confirmed stops. A transition that may have
   committed is reported separately for both single-actor and bulk stops and excluded from that count.
+- With Lucid, status and bulk stop warn with the namespace, actor ID and incarnation for skipped
+  malformed or revision-exhausted rows. A binary key component is shown as a `blobHex` value.
+  Inspect those rows in the control store. They remain
+  active in storage and are excluded from the stopped and expired counts.
 - Each stop re-reads the row and uses a conditional transition, and writes one `invalidated`
   event with the outcome code `operator_stopped`. If the operator stops the mode at the same time,
   one transition wins and one event is written. A mode already past its deadline is recorded as

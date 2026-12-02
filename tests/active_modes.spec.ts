@@ -45,6 +45,27 @@ test.group('active mode listing', () => {
     assert.lengthOf(f.store.events, 2)
   })
 
+  test('uses the same cutoff for the store and a legacy adapter result', async ({ assert }) => {
+    const f = fixture()
+    await f.start(await f.create())
+    const lapsed = (await f.store.read(f.owner))!
+    assert.equal(lapsed.state, 'active')
+    if (lapsed.state !== 'active') throw new Error('Expected an active mode')
+    const cutoff = lapsed.expiresAt
+    let reads = 0
+
+    f.store.activeBatch = async (input) => {
+      assert.equal(input.activeAt, cutoff)
+      return [lapsed]
+    }
+    const result = await listActiveModes(f.config, {
+      environment: 'test',
+      clock: () => new Date(Date.parse(cutoff) - reads++),
+    })
+    assert.deepEqual(result, [])
+    assert.equal(reads, 1)
+  })
+
   test('bounds the listing and passes the limit to the store', async ({ assert }) => {
     const f = fixture()
     const service = await f.create()

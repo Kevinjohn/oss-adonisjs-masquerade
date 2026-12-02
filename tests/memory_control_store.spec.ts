@@ -148,6 +148,7 @@ test('memory validates batch arguments and refuses unsupported host transactions
   const now = '2026-01-01T00:00:00.000Z'
   for (const operation of [
     () => store.activeBatch({ limit: 0 }),
+    () => store.activeBatch({ limit: 1, activeAt: '2026-01-01T01:00:00.000+01:00' }),
     () => store.expiredBatch({ now, limit: 1.5 }),
     () => store.expiredBatch({ now: 'invalid', limit: 1 }),
     () => store.pruneEvents({ before: now, limit: Number.NaN }),

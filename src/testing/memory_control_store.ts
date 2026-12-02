@@ -1,5 +1,6 @@
 import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 import type {
+  ActiveBatchOptions,
   AuditEvent,
   ControlOutcomeEvent,
   CompareAndSetInput,
@@ -130,21 +131,24 @@ export class MemoryControlStore implements ControlStore {
     )
   }
   /**
-   * Fetch one bounded batch of active mode rows.
+   * Fetch active mode snapshots, including lapsed rows when activeAt is omitted.
    *
    * @example
    * ```ts
    * const active = await store.activeBatch({ limit: 100 })
    * ```
    */
-  async activeBatch(input: { limit: number }): Promise<ModeRow[]> {
-    assertBatchLimit(input.limit)
+  async activeBatch({ limit, activeAt }: ActiveBatchOptions): Promise<ModeRow[]> {
+    if (activeAt === undefined) assertBatchLimit(limit)
+    else assertDatedBatch(limit, activeAt)
     return structuredClone(
       [...this.#rows.values()]
         .map(({ row }) => row)
-        .filter((row) => row.state === 'active')
+        .filter(
+          (row) => row.state === 'active' && (activeAt === undefined || row.expiresAt > activeAt)
+        )
         .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
-        .slice(0, input.limit)
+        .slice(0, limit)
     )
   }
   /**

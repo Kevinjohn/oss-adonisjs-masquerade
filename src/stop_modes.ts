@@ -12,6 +12,7 @@ import { requireValidModeRow } from './row_validation.ts'
 import { requireActiveCandidate, openOperatorStore } from './active_modes.ts'
 import type { ObserverDependencies } from './observers.ts'
 import type {
+  ActiveBatchOptions,
   ActiveModeRow,
   RequestControlStore,
   MasqueradeConfig,
@@ -30,6 +31,7 @@ export const MAX_STOP_BATCHES = 100
 export interface StopModesDependencies extends ObserverDependencies {
   environment: string
   clock?: () => Date
+  onSkipped?: ActiveBatchOptions['onSkipped']
 }
 
 export type StopModesSelection =
@@ -175,7 +177,7 @@ export async function stopActiveModes<User, Request>(
   for (let batch = 0; batch < MAX_STOP_BATCHES; batch++) {
     let candidates: ModeRow[]
     try {
-      candidates = await store.activeBatch({ limit: batchSize })
+      candidates = await store.activeBatch({ limit: batchSize, onSkipped: dependencies.onSkipped })
       if (!Array.isArray(candidates) || candidates.length > batchSize)
         throw new E_MASQUERADE_UNAVAILABLE()
     } catch (error) {

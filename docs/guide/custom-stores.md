@@ -13,18 +13,24 @@ An application that serves requests through a separate store can implement `Requ
 
 The owner key is the complete tuple `(namespace, actorId, actorIncarnation)`. Treat all three values as part of every read, uniqueness constraint, comparison, and event projection. An account ID reused for a new account lifetime has a different owner key when its incarnation changes.
 
+`activeAt` is a canonical UTC instant. Existing adapters that only accept `limit` still work,
+but expired rows can consume their listing slots. When an adapter skips a malformed or
+revision-exhausted row during a scan, it can call `onSkipped(owner)` so the operator sees
+the affected owner. Use quoted-text components as strings and pass binary components as
+`{ blobHex: string }` to preserve their values. Operational failures should reject the batch.
+
 An active mode row has a mode ID and `'view'` or `'edit'` access. An idle row uses `null` for both.
 Transition events carry the active mode ID, target, target incarnation, and access. A denied start
 can carry the bounded target ID and access from the request. An idle control outcome carries no mode ID.
 
-| Operation                        | Required behaviour                                                                                                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read(owner)`                    | Return an independent snapshot for the complete owner key, or `null` as authoritative absence. Mutating a returned object must not mutate stored state.                               |
-| `compareAndSet(input)`           | Compare `expected` with the current revision (`null` means no row), and atomically commit `next` plus its matching event. A failed comparison returns `conflict` and changes neither. |
-| `recordControlOutcome(event)`    | Append a required denial or no-op event without creating, replacing, or changing the revision of a mode row. A write failure rejects.                                                 |
-| `expiredBatch({ now, limit })`   | Return at most `limit` expired active row snapshots. Expiry cleanup re-reads each candidate and uses CAS, so a stale batch cannot clear a newer mode.                                 |
-| `activeBatch({ limit })`         | Return at most `limit` active row snapshots, oldest `updatedAt` first, regardless of expiry. Operator commands re-read each candidate and use CAS before ending it.                   |
-| `pruneEvents({ before, limit })` | Delete at most `limit` events strictly older than `before`; do not delete mode rows, including idle rows.                                                                             |
+| Operation                                     | Required behaviour                                                                                                                                                                                        |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read(owner)`                                 | Return an independent snapshot for the complete owner key, or `null` as authoritative absence. Mutating a returned object must not mutate stored state.                                                   |
+| `compareAndSet(input)`                        | Compare `expected` with the current revision (`null` means no row), and atomically commit `next` plus its matching event. A failed comparison returns `conflict` and changes neither.                     |
+| `recordControlOutcome(event)`                 | Append a required denial or no-op event without creating, replacing, or changing the revision of a mode row. A write failure rejects.                                                                     |
+| `expiredBatch({ now, limit })`                | Return at most `limit` expired active row snapshots. Expiry cleanup re-reads each candidate and uses CAS, so a stale batch cannot clear a newer mode.                                                     |
+| `activeBatch({ limit, activeAt, onSkipped })` | Return at most `limit` active row snapshots, oldest `updatedAt` first. With `activeAt`, filter for `expiresAt > activeAt` before limiting. Bulk stop omits `activeAt` so it can clear lapsed active rows. |
+| `pruneEvents({ before, limit })`              | Delete at most `limit` events strictly older than `before`; do not delete mode rows, including idle rows.                                                                                                 |
 
 `compareAndSet` accepts a `TransitionEvent` (`started`, `stopped`, `expired`, or `invalidated`).
 `recordControlOutcome` accepts a `ControlOutcomeEvent` (`start_denied`, `stop_denied`, or `control_noop`).
@@ -82,7 +88,9 @@ export class DatabaseControlStore implements ControlStore {
     // Return at most limit detached expired-active snapshots.
   }
 
-  async activeBatch({ limit }) {
+  async activeBatch({ limit, activeAt, onSkipped }) {
+    // When activeAt is provided, filter for expiresAt > activeAt before limiting.
+    // Report skipped owners with onSkipped?.(owner).
     // Return at most limit detached active snapshots, oldest update first.
   }
 

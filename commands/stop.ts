@@ -7,6 +7,7 @@ import {
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { stopActiveModes } from '../src/stop_modes.ts'
 import { resolveMasqueradeConfig } from '../src/define_config.ts'
+import { SkippedModeReporter } from '../src/skipped_mode_reporter.ts'
 
 /** End one operator's active mode, or every active mode, from the server. */
 export default class StopCommand extends BaseCommand {
@@ -58,6 +59,7 @@ export default class StopCommand extends BaseCommand {
     const emitter = emitterService as unknown as {
       emit(name: string, event: unknown): unknown
     }
+    const skipped = new SkippedModeReporter(this.logger)
     let result
     try {
       result = await stopActiveModes(
@@ -67,6 +69,7 @@ export default class StopCommand extends BaseCommand {
           emitter: { emit: (name, event) => emitter.emit(name, event) },
           logger: config.logger ?? debugLogger,
           observerErrorHandler: reportObserverError,
+          onSkipped: this.all ? skipped.report : undefined,
         },
         this.all ? { all: true } : { actorId: this.actor, actorIncarnation: this.incarnation }
       )

@@ -106,6 +106,20 @@ interface RowBase extends OwnerKey {
   lastTransitionId: string
   updatedAt: Instant
 }
+/** Owner components from a skipped row. Binary values preserve their bytes as hexadecimal. */
+export type SkippedModeOwner = {
+  readonly [Field in keyof OwnerKey]: string | { readonly blobHex: string }
+}
+
+/** Options for reading active mode snapshots for operator commands. */
+export interface ActiveBatchOptions {
+  limit: number
+  /** When supplied, only include modes expiring strictly after this instant. */
+  activeAt?: Instant
+  /** Report the owner of each malformed or unadvanceable active row encountered. */
+  onSkipped?: (owner: SkippedModeOwner) => void
+}
+
 /** A persisted mode row with no active target. */
 export interface IdleModeRow extends RowBase {
   state: 'idle'
@@ -262,14 +276,14 @@ export interface ControlStore {
    */
   expiredBatch(input: { now: Instant; limit: number }): Promise<ModeRow[]>
   /**
-   * At most limit active snapshots, oldest update first; operator commands re-read and use CAS.
+   * At most limit active snapshots, oldest update first. Without activeAt, include lapsed rows.
    *
    * @example
    * ```ts
    * const active = await store.activeBatch({ limit: 100 })
    * ```
    */
-  activeBatch(input: { limit: number }): Promise<ModeRow[]>
+  activeBatch(input: ActiveBatchOptions): Promise<ModeRow[]>
   /**
    * Delete at most limit events older than before. Never delete mode rows, including idle rows.
    *
