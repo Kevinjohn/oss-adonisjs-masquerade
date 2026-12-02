@@ -58,10 +58,13 @@ Scope: Ace native-session scaffolding and provider registration; host-specific p
 
 ```mermaid
 flowchart TD
-    A["configure(command)"] --> B["readOption namespace and guard; prompt when omitted"]
-    B --> N{"isNamespace and isGuardName valid?"}
+    A["configure(command)"] --> B["readOption namespace; prompt when omitted"]
+    B --> N{"isNamespace valid?"}
     N -->|No| E["Log setup error and set exitCode"]
-    N -->|Yes| C["Check prerequisites. resolveUserModelPath reads package.json."]
+    N -->|Yes| B2["readOption guard; prompt when omitted"]
+    B2 --> N2{"isGuardName valid?"}
+    N2 -->|No| E
+    N2 -->|Yes| C["Check prerequisites. resolveUserModelPath reads package.json."]
     C -->|"package.json read/parse throws"| R["Error propagates before generation"]
     C --> D{"Prerequisites available?"}
     D -->|No| E
@@ -69,7 +72,9 @@ flowchart TD
     L -->|loadDatabaseConfig throws| R
     L --> M{"resolveMigrationPathsOrReport resolves an unambiguous destination?"}
     M -->|No| E
-    M -->|Yes| X{"Destinations exist and no force?"}
+    M -->|Yes| L2{"Control routes requested without limiter config?"}
+    L2 -->|Yes| E
+    L2 -->|No| X{"Destinations exist and no force?"}
     X -->|Yes| Y["Log existing-files error, exitCode 1, stop"]
     X -->|No| F["codemods.makeUsingStub generates config with contextEnforcement enforce"]
     F --> P["For modes and events separately, preserve discovered migrations"]

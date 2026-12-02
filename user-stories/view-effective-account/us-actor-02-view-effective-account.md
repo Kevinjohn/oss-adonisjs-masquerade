@@ -16,7 +16,7 @@ As an authorised support actor with an active mode, I want covered business rout
 - Expired or invalidated mode rejects the triggering request with context-changed behaviour; it does not silently retry that request as the actor. A later new idle request uses the actor.
 - A host `canUseRequest` refusal rejects only the current request and keeps the active mode unchanged.
 - The effective access-token user type does not promise `currentAccessToken`; this is a type-level `Omit` only, and in idle state the facade returns the raw actor object unchanged. Read the actor's token through the raw guard, never through the effective user. Host wiring selects the effective token guard explicitly.
-- Each `authenticate()` resets the guard’s `context`. Successful effective-route authentication supplies actor and effective IDs and incarnations, plus the mode ID and access while masquerading. Raw fallback leaves it undefined. [Effective guard context](../../docs/guide/account-kit.md#read-the-view-as-context-from-the-effective-guard)
+- A new `authenticate()` attempt clears the guard’s exposed user and `context` while it is pending; concurrent pending calls share the same attempt. Successful effective-route authentication supplies actor and effective IDs and incarnations, plus the mode ID and access while masquerading. Raw fallback leaves it undefined. [Effective guard context](../../docs/guide/account-kit.md#read-the-view-as-context-from-the-effective-guard)
 - The package never logs in as the target, mints a target credential, or combines actor and target permissions.
 
 ## User flow
@@ -41,7 +41,7 @@ Scope: effective session or access-token guard through cached service admission;
 
 ```mermaid
 flowchart TD
-    A["EffectiveSessionGuard or EffectiveAccessTokensGuard.authenticate clears context and user"] --> B["resolveRuntime(ctx) and runtime.selectGuard(ctx)"]
+    A["EffectiveSessionGuard or EffectiveAccessTokensGuard.authenticate starts or joins a pending attempt"] --> B["resolveRuntime(ctx) and runtime.selectGuard(ctx)"]
     B --> C{"Effective alias selected?"}
     C -->|No| D["Authenticate raw guard; context stays undefined"]
     C -->|Yes| E["runtime.admit(ctx) calls MasqueradeService admission"]
@@ -51,14 +51,15 @@ flowchart TD
     F -->|Active valid| I["local checks canUseRequest"]
     I --> J{"Request permitted?"}
     J -->|No| K["Reject request without clearing mode"]
-    J -->|Yes| L["buildAdmittedProjection uses target as effective subject"]
-    G --> E2{"assertContextEnforced: active mode without enforced context middleware?"}
+    J -->|Yes| J2{"Still unexpired after policy checks?"}
+    J2 -->|No| H
+    J2 -->|Yes| L["buildAdmittedProjection uses target as effective subject"]
+    G --> E2{"assertContextEnforced: missing middleware for active mode, unsafe request or supplied context header?"}
     L --> E2
     E2 -->|Yes| Z["Throw E_MASQUERADE_UNAVAILABLE"]
-    E2 -->|No, session| P{"Selected raw guard still authenticated?"}
+    E2 -->|No, either transport| P{"Selected raw guard still authenticated?"}
     P -->|No| W["Throw native unauthorised"]
     P -->|Yes| M["Expose admitted effective user and context"]
-    E2 -->|No, access token| M
 ```
 
-**Code references:** [Session facade](../../src/auth/effective_session_guard.ts), [access-token facade](../../src/auth/effective_access_tokens_guard.ts), [service admission and local policy](../../src/service.ts), [native access-token wiring](../../docs/guide/access-tokens.md), [effective user type (type-only Omit)](../../src/auth/effective_access_tokens_guard.ts), [security contract](../../docs/guide/security.md#actor-target-and-scope), [token guard tests](../../tests/effective_access_tokens_guard.spec.ts).
+**Code references:** [Session facade](../../src/auth/effective_session_guard.ts), [access-token facade](../../src/auth/effective_access_tokens_guard.ts), [shared guard authentication](../../src/auth/effective_guard_authentication.ts), [service admission and local policy](../../src/service.ts), [native access-token wiring](../../docs/guide/access-tokens.md), [effective user type (type-only Omit)](../../src/auth/effective_access_tokens_guard.ts), [security contract](../../docs/guide/security.md#actor-target-and-scope), [token guard tests](../../tests/effective_access_tokens_guard.spec.ts).

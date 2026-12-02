@@ -40,12 +40,12 @@ Scope: router middleware on effective routes; context enforcement must run after
 
 ```mermaid
 flowchart TD
-    A["new MasqueradeContextMiddleware().handle(ctx, next)"] --> A2{"Route has Auth metadata?"}
+    A["new MasqueradeContextMiddleware().handle(ctx, next)"] --> A2{"Route has guards or named Auth?"}
     A2 -->|No| D
     A2 -->|Yes| B["Set no-store; runtime.selectGuard"]
     B --> C{"Selected guard is effective?"}
     C -->|No| D["next() without effective-mode admission"]
-    C -->|Yes| E["Mark context enforced; runtime.admit(ctx)"]
+    C -->|Yes| E["runtime.admit(ctx)"]
     E --> Q{"Admission succeeds?"}
     Q -->|Native unauthorised| D
     Q -->|Other failure| R["Propagate admission refusal"]
@@ -58,7 +58,8 @@ flowchart TD
     T -->|Yes| J["Throw E_MASQUERADE_CONTEXT_CHANGED or REQUIRED"]
     T -->|No| U["Log warning"]
     U --> G
-    G --> K["next() or throw route-policy error"]
+    G -->|Allowed| K["Mark context enforced; next()"]
+    G -->|Blocked| V["Throw route-policy error"]
 ```
 
 **Code references:** [middleware](../../src/http/context_middleware.ts), [requireContext](../../src/context_token.ts), [security contract](../../docs/guide/security.md#context-tokens-and-browser-clients), [middleware tests](../../tests/http_context_middleware.spec.ts).

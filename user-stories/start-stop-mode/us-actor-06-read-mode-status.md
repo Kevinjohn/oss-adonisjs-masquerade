@@ -11,7 +11,7 @@ As a signed-in actor, I want to read my current support mode and context token s
 
 ## Acceptance criteria
 
-- The response shows the stored idle or active `ModeView` and a context token. An active stored row remains displayed as active even after its expiry until admission or cleanup processes it; status itself does not expire the mode, recheck target admission policy, or write mode state.
+- The response shows the current idle or active `ModeView` and a context token. An expired active row is presented as idle with the persisted row's context token; status does not clear the row, recheck target admission policy, or write mode state. A later start can clear the expired row and refuse with changed context, requiring a fresh status read.
 - The context token identifies the current mode context for freshness checks; it does not authorise business access or replace route policy, context middleware, or the raw actor credential.
 
 - `ModeView` always contains `isMasquerading` and `contextToken`; active views additionally contain `targetId`, `access`, `startedAt` and `expiresAt`. It does not expose the start reason, target credentials or full user models.
@@ -23,7 +23,7 @@ As a signed-in actor, I want to read my current support mode and context token s
 flowchart TD
  A["Actor requests GET /masquerade with raw control credentials"] --> B{"Can the control route read stored mode state?"}
  B -->|No| C["Receive a refusal or unavailable response"]
- B -->|Yes| D["See idle or stored active mode and current context token"]
+ B -->|Yes| D["See idle or unexpired active mode and current context token"]
  D --> E{"Does a later covered business admission trigger expiry or policy invalidation?"}
  E -->|No| F["Use context token for the intended control or covered unsafe request"]
  E -->|Yes| G["Admission processes the mode and refuses stale context; read status again"]
@@ -31,7 +31,7 @@ flowchart TD
 
 ## Code flow
 
-Scope: raw-guarded status read. It projects the stored row without expiring or revalidating an active mode.
+Scope: raw-guarded status read. It presents expired rows as idle without clearing them or revalidating target policy.
 
 ```mermaid
 flowchart TD
@@ -40,7 +40,10 @@ flowchart TD
  C --> D["MasqueradeService.status resolves actor including native token ability, then reads stored row"]
  C -->|Non-raw selection| X["Propagate unavailable"]
  D -->|Authentication, ability or store failure| Y["Propagate refusal"]
- D --> E["buildModeView projects idle/active fields and context token"]
+ D --> Q1{"Active row has expired?"}
+ Q1 -->|Yes| E1["Return idle view with persisted context token"]
+ Q1 -->|No| E["buildModeView projects idle/active fields and context token"]
+ E1 --> F
  E --> F["Return ModeView without a mode write or target admission policy check"]
  P["Separate service.resolveView(request)"] --> Q["admitOnce memoises request admission"]
  Q -->|Admitted| R["Return admitted.view"]

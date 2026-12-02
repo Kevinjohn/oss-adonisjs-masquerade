@@ -48,17 +48,17 @@ flowchart TD
     A1 -->|Yes| A2["Set no-store headers; resolve runtime and call runtime.selectGuard(ctx)"]
     A2 -->|Selection refuses incompatible or invalid wiring| Z0["Propagate guard-selection refusal before admission"]
     A2 -->|Non-effective selection| V
-    A2 -->|Effective selection| B["Mark context enforced; runtime.admit(ctx)"]
+    A2 -->|Effective selection| B["runtime.admit(ctx)"]
     B --> C{"Admission succeeds, including canEdit recheck for active edit?"}
     C -->|Native unauthorised| K["next() hands off to named Auth"]
     C -->|Other failure| Z["Propagate admission refusal"]
     C -->|Yes| D["Check context for unsafe requests or supplied header under configured enforcement"]
     D --> X{"Context accepted or report mode?"}
     X -->|No| Y["Throw context error"]
-    X -->|Yes| E{"Active mode and routeMarkers(ctx).sensitive?"}
+    X -->|Yes| E{"Active mode and routeMarkers(ctx) is sensitive?"}
     E -->|Yes, any method| F["Throw E_MASQUERADE_ACTION_BLOCKED"]
     E -->|No| G{"Active mode and unsafe method?"}
-    G -->|No| H["next() to effective authentication and host handler"]
+    G -->|No| H["Mark context enforced; next() to effective authentication and host handler"]
     G -->|Yes| I{"Edit access and allowMutation marker?"}
     I -->|No| F
     I -->|Yes| H

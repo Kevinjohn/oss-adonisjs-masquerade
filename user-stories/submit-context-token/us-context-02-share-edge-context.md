@@ -12,17 +12,17 @@ As an application developer rendering Edge pages, I want the current mode status
 ## Acceptance criteria
 
 - `masqueradeEdge.share(ctx)` shares two Edge values: `masquerade` (the safe `ModeView`) and `masqueradeContextField()`, which renders `<input type="hidden" name="_masqueradeContext" value="...">` with the token HTML-escaped. It returns the `ModeView`.
-- On an effective-guard route it shares the request's memoised admission, so the view cannot show a mode newer than the one the handler ran under. On any other route it shares read-only status; it does not admit, invalidate or apply `canUseRequest`.
+- On an effective-guard route it shares the request's memoised admission, so the view cannot show a mode newer than the one the handler ran under. On any other route it shares read-only status; it does not admit, invalidate or apply `canUseRequest`. An expired raw status is presented as idle with the persisted context token; it does not clear the row.
 - When the context has no Edge `view`, the call still returns the mode and shares nothing.
 - The hidden field carries the context token only. Cookie-authenticated forms still need Shield's `csrfField()` alongside it.
-- The `--banner` scaffold's status middleware shares only `masquerade` (to Edge and Inertia) on effective, authenticated routes, and its banner reads `masquerade.contextToken` directly. It does not share `masqueradeContextField`.
+- The `--banner` scaffold calls `shareEffective`: on authenticated effective routes it shares both Edge values and shares `masquerade` with Inertia. On raw routes or native unauthorised admission it shares nothing and continues. The banner reads `masquerade.contextToken` directly.
 
 ## User flow
 
 ```mermaid
 flowchart TD
     A{"Setup?"} -->|masqueradeEdge before rendering| B["Page renders with masquerade and masqueradeContextField"]
-    A -->|Generated banner middleware| H["Page renders with masquerade only"]
+    A -->|Generated banner middleware| H["Page renders with shared effective mode"]
     B --> F["Form includes masqueradeContextField and csrfField"]
     H --> C{"Mode active?"}
     C -->|Yes| D["Banner Stop form includes csrfField and masquerade.contextToken"]
@@ -41,18 +41,19 @@ flowchart TD
     B --> C{"runtime.selectGuard(ctx).kind is effective?"}
     C -->|Yes| D["runtime.admit(ctx) and use admitted.view"]
     C -->|No| E["runtime.service.status(ctx)"]
-    D --> P["Set Cache-Control private, no-store"]
-    E --> P
+    D --> P["Set private no-store and Vary headers"]
+    E --> E2["Present expired raw status as idle with its existing token"]
+    E2 --> P
     P --> F["ctx.view?.share masquerade and masqueradeContextField"]
     F --> G["Return ModeView"]
-    H["ShareMasqueradeStatusMiddleware.handle"] --> I{"Effective route and ctx.auth.check?"}
-    I -->|No| J["next()"]
-    I -->|Yes| K["runtime.admit(ctx); share masquerade to view and inertia"]
+    H["ShareMasqueradeStatusMiddleware.handle"] --> I["masqueradeEdge.shareEffective(ctx)"]
+    I -->|Raw route or native unauthorised| J["next() without sharing"]
+    I -->|Effective admission succeeds| K["Share Edge values and returned mode with Inertia"]
     K --> J
     B -->|Runtime resolution failure| X["Propagate failure; no newly shared state"]
     D -->|Admission failure| X
     E -->|Authentication, ability or store failure| X
-    K -->|Admission failure| X
+    I -->|Other admission failure| X
 ```
 
 **Code references:** [Edge helpers](../../src/http/edge.ts), [status middleware stub](../../stubs/app/middleware/share_masquerade_status_middleware.stub), [banner stub](../../stubs/resources/views/components/masquerade/banner.stub), [banner option in configure](../../configure.ts), [security guide](../../docs/guide/security.md#context-tokens-and-browser-clients).

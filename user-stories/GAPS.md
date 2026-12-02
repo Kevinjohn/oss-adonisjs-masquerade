@@ -30,3 +30,11 @@ No additional package/decision mismatch was identified within this source-only s
 
 - **CAT-07 — Static migration discovery and deferred store construction: fixed.** US-SETUP-01 documents inspection of host database configuration without executing it. US-SETUP-03 identifies the first container runtime resolution as the store construction boundary.
 - **CAT-08 — Managed blocker and scoped fake: fixed.** US-ACCOUNT-02 documents the per-router registration cache and Account Kit 0.12.0. US-TESTING-03 documents the public scoped service override.
+
+## Guide discrepancy at dc408a5
+
+- **GAP-02 — Expired raw status presentation: unresolved.** The [usage guide](../docs/guide/usage.md#read-status-and-start) says an expired stored row can still appear active until admission or cleanup. [CoreService.status](../src/service.ts) instead returns an idle view with the persisted row's context token when the deadline has passed, without clearing the row. [US-ACTOR-06](start-stop-mode/us-actor-06-read-mode-status.md) records the current behavior. The [accepted specification](../docs/maintainers/design/spec-masquerade.md) and [security guide](../docs/guide/security.md#duration-transition-and-recovery-behaviour) agree with the implementation. The usage guide needs correction; this catalogue change does not alter it.
+
+## Retained host recipe
+
+[US-AUDIT-03](audit-business-work/us-audit-03-review-transition-history.md) is Hidden: the package provides a ledger but no history-query API or review screen. The example retains a [controller](../examples/native-session/app/controllers/masquerade_history_controller.ts) and query helpers, but has no mounted history route or corresponding view. The [guide](../docs/guide/audit.md) asks the host to provide these pieces; the retained story describes that intended integration without promising an existing entry.

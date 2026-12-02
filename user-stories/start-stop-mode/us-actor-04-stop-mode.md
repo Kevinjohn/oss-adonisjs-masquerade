@@ -6,7 +6,7 @@ As a signed-in actor, I want to stop my active support mode with the current con
 **Access:** Actor authenticated by the configured raw control guard; this story follows an active mode. An authorised idle/absent stop is also accepted as a no-op with unchanged context. API tokens also need the configured `masquerade` ability.
 **Entry:** `POST /masquerade/stop` mounted by `runtime.registerRoutes()`.
 **Documentation:** [Stop with the refreshed token](../../docs/guide/usage.md#stop-with-the-refreshed-token).
-**Source:** [MasqueradeController.stop](../../src/http/masquerade_controller.ts), [parseStopControlOrInvalidMarker](../../src/http/control_input.ts), [MasqueradeService.stop](../../src/service.ts).
+**Source:** [MasqueradeController.stop](../../src/http/masquerade_controller.ts), [parseStopControl](../../src/http/control_input.ts), [MasqueradeService.stop](../../src/service.ts).
 **Coverage:** [HTTP controller tests](../../tests/http_controllers.spec.ts), [service transition tests](../../tests/mode_transition.spec.ts).
 
 ## Acceptance criteria
@@ -42,9 +42,10 @@ Scope: active-mode scenario through the raw-guarded stop control, service transi
 flowchart TD
     A["MasqueradeController.stop"] --> B["MasqueradeController.#control"]
     B --> C["resolveRuntime and raw-guard check"]
-    C --> D["parseStopControlOrInvalidMarker(ctx)"]
+    C --> D["parseStopControl(ctx)"]
     D --> E["runtime.service.stop(ctx, input); authenticate actor and read row"]
-    E --> F{"Input and context valid?"}
+    E -->|Authentication failure| X["Propagate refusal before control audit"]
+    E -->|Authenticated| F{"Input and context valid?"}
     F -->|No| H["Record stop_denied, then propagate refusal; audit failure returns unavailable"]
     F -->|Yes| Q{"Row active?"}
     Q -->|No| K["Record control_noop; return unchanged idle context"]

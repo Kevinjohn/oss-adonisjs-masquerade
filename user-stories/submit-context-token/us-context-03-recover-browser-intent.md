@@ -1,10 +1,10 @@
 # US-CONTEXT-03 — Recover a stale or restored browser workspace
 
-**Refresh scope:** Excluded from the package-code reconciliation at `fde68f0`; retained unchanged in substance and not source-verified by this refresh. This story describes an example-owned journey, not a mounted package capability.
+**Scope:** Example-owned journey; the package does not mount this application capability.
 
 As a support actor, I want to revalidate the identity behind my open workspace so that a restored draft or delayed response cannot silently apply to another account.
 
-**Status:** Current under the stated integration.
+**Status:** Demo; available in the named example workspaces.
 **Access:** Signed-in example operator
 **Entry:** Native-session /support/json and the example Inertia React or Vue workspace.
 **Documentation:** [Same-origin JSON](../../docs/guide/clients/json.md), [React](../../docs/guide/clients/react.md), [Vue](../../docs/guide/clients/vue.md).
@@ -37,7 +37,13 @@ flowchart TD
     B --> Q{"Active, unexpired and loadCustomer confirms current context?"}
     Q -->|Yes| D["Render customer and permitted actions"]
     Q -->|No| E["Keep customer actions closed; raw stop when available"]
-    H["Inertia history restoration after support visit"] --> C["Return to raw support workspace"]
+    H["React history restoration after support visit"] --> H1["Mark identity pending and replace location with /support"]
+    V["Vue history restoration after customer visit"] --> V1["Visit /support with replacement"]
+    W["Vue workspace freshness check"] --> W1["Fetch raw identity; compare mode, target and context"]
+    W1 -->|Changed or deadline| V1
+    W1 -->|Matching| W2["Enable workspace actions"]
+    W1 -->|Failure| W3["Keep workspace closed; raw stop remains available"]
+    R["React visible or deadline check"] --> H1
 ```
 
-**Code references:** [JSON submission and refresh](../../examples/native-session/resources/js/demo_json.js#L127), [React history recovery](../../examples/inertia-react/inertia/support_history.ts), [Vue history recovery](../../examples/inertia-vue/inertia/support_history.ts).
+**Code references:** [JSON submission and refresh](../../examples/native-session/resources/js/demo_json.js#L127), [React history recovery](../../examples/inertia-react/inertia/support_history.ts), [Vue history recovery](../../examples/inertia-vue/inertia/support_history.ts), [React freshness](../../examples/inertia-react/inertia/pages/support/use_identity_freshness.ts), [Vue freshness](../../examples/inertia-vue/inertia/pages/support/use_workspace_freshness.ts).

@@ -12,7 +12,7 @@ As an application developer integrating Account Kit, I want account-management r
 ## Acceptance criteria
 
 - Host applies the blocker to account registration/management operations and authenticates them with the raw guard, not the effective target identity.
-- When unauthenticated, the blocker continues to the route's normal guest/auth handling. When authenticated and the actor has an unexpired active mode, it throws `E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: sensitive`.
+- When unauthenticated, the blocker continues to the route's normal guest/auth handling. When authenticated and the actor has an unexpired active mode with eligible account snapshots and matching stamps, it throws `E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: sensitive`.
 - Logout and CSRF routes remain outside the blocked group so the actor can end their native session.
 - The package cannot enforce this boundary on host routes where the middleware/guard is omitted. For host-owned account routes `masquerade:routes` can report `Account Kit blocker registered` for the recognised named middleware reference, as well as guard category and route markers; this is diagnostic, not enforcement. It classifies only `accountKit.*` route names as Account Kit managed.
 
@@ -23,7 +23,7 @@ flowchart TD
     A["Actor requests a native account action"] --> R{"Logout or CSRF?"}
     R -->|No| B{"Raw actor authenticated?"}
     B -->|No| C["Continue to normal guest or auth response"]
-    B -->|Yes| D{"Actor has unexpired active support mode?"}
+    B -->|Yes| D{"Mode unexpired with eligible accounts and matching stamps?"}
     D -->|Yes| E["Refuse managed account action"]
     D -->|No| F["Continue as raw actor"]
     R -->|Yes| H["Route stays outside the blocker"]
@@ -41,12 +41,12 @@ flowchart TD
     D -->|No| E["next()"]
     D -->|Yes| F["provider.createUserForGuard and resolveAccountOwner"]
     F --> G["resolveRuntime(ctx).activeMode"]
-    G --> H{"Mode active and not expired?"}
+    G --> H{"Mode unexpired with eligible accounts and matching stamps?"}
     H -->|Yes| I["Throw E_MASQUERADE_ACTION_BLOCKED"]
     H -->|No| E
     C -->|Guard failure| J["Return E_MASQUERADE_UNAVAILABLE"]
     F -->|Identity resolution failure| J
-    G -->|Store failure| J
+    G -->|Store or account inspection failure| J
 ```
 
-**Code references:** [blocker](../../src/account_kit/account_blocker_middleware.ts), [integration guide](../../docs/guide/account-kit.md#block-host-owned-account-routes), [route report classification](../../commands/routes.ts), [recognised markers](../../src/integration/route_markers.ts).
+**Code references:** [blocker](../../src/account_kit/account_blocker_middleware.ts), [active mode assessment](../../src/service.ts), [integration guide](../../docs/guide/account-kit.md#block-host-owned-account-routes), [route report classification](../../commands/routes.ts), [recognised markers](../../src/integration/route_markers.ts).
