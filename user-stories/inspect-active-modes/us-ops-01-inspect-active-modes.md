@@ -29,7 +29,8 @@ flowchart TD
     B -->|No| D["Review first page"]
     C --> E["Review output"]
     D --> E
-    E --> F["See active mode rows or no active modes"]
+    E -->|Success| F["See active mode rows or no active modes"]
+    E -->|Invalid limit, setup problem or read failure| X["Command fails with an error"]
     E -->|Skipped rows reported| G["See skipped owners for store inspection"]
 ```
 
