@@ -25,10 +25,11 @@ As a signed-in actor, I want to restart my support mode with a different access 
 ```mermaid
 flowchart TD
     A["Active mode has fixed view or edit access"] --> B["Stop with current context"]
-    B --> C["Refresh status after committed stop"]
+    B -->|Stop succeeds| C["Refresh status after stop"]
+    B -->|Stop refused or unconfirmed| R["Inspect current status before attempting another action"]
     C --> D["Start a new mode with selected access"]
     D --> Q{"Current context and common start checks pass?"}
-    Q -->|No| R["Refuse restart; inspect status"]
+    Q -->|No| R
     Q -->|Yes| E{"Requested access is edit?"}
     E -->|No| F["Request view mode because view was selected or omitted"]
     E -->|Yes| G{"Does canEdit return literal true?"}

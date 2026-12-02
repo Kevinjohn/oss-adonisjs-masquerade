@@ -21,8 +21,8 @@ As a host operator, I want to stop a selected actor's mode or confirm stopping a
 - Exactly one of `--actor` or `--all` is required; incarnation is allowed only with actor.
 - `--all` prompts “End every active masquerade mode?” unless `--force`; declining reports “Nothing stopped.”
 - The command uses the configured authority when supplied. If omitted, it reads the authority from the [configured runtime](../configure-masquerade/us-setup-03-register-integration-callbacks.md).
-- When Lucid skips a malformed or revision-exhausted row, `--all` warns once per owner and continues through eligible modes. Skips are excluded from the stopped and expired counts.
-- A well-formed explicit owner with no active matching row returns zero; resolving an omitted incarnation may fail if the actor cannot be found. Invalid input or unavailable storage returns an error. A successful operator stop records an `invalidated` event, not `stopped`; expired rows clear with `expired` without increasing the stopped count. Bulk stop scans batches of 100 until empty, a batch makes no progress, or 100 batches have been processed; single-actor stop retries a conflict up to three times. Contention can leave modes active after `--all`. Check status and retry remaining work. The command also reports cleared expired modes when nonzero. Bulk and uncertain single-actor failures report the confirmed stopped count and any indeterminate commit; `E_MASQUERADE_STOP_PROGRESS` is a class with public code `E_MASQUERADE_UNAVAILABLE`.
+- When Lucid skips a malformed or revision-exhausted row, `--all` warns once per owner and continues through eligible modes. Skipped rows are excluded from both counts and may remain even when the remaining eligible batch is empty. The warning identifies their owners for store inspection.
+- A well-formed explicit owner with no active matching row returns zero; resolving an omitted incarnation may fail if the actor cannot be found. Invalid input or unavailable storage returns an error. A successful operator stop records an `invalidated` event, not `stopped`; expired rows clear with `expired` without increasing the stopped count. Bulk stop scans batches of 100 until empty, a batch makes no progress, or 100 batches have been processed; single-actor stop allows three total attempts when transitions conflict. Contention can leave modes active after `--all`. Check status and retry remaining work. The command also reports cleared expired modes when nonzero. Failures during the bulk scan and uncertain single-actor commits report the confirmed stopped count and any indeterminate commit; `E_MASQUERADE_STOP_PROGRESS` is a class with public code `E_MASQUERADE_UNAVAILABLE`.
 
 ## User flow
 
@@ -55,20 +55,42 @@ flowchart TD
     D -->|Confirmed| P{"Masquerade config provides authority?"}
     C -->|No| P
     P -->|Config missing| Z["Throw InvalidArgumentsException"]
-    P -->|Authority supplied| F{"this.all?"}
+    P -->|Authority supplied| F["stopActiveModes opens operator store once"]
     P -->|Authority omitted| R["Resolve masquerade.runtime and use runtime.config.authority"]
     R --> F
-    F -->|Yes| G["stopActiveModes with selector all"]
-    F -->|No| H["stopActiveModes with actor and incarnation"]
-    G --> S["Fetch activeBatch without activeAt to include lapsed rows"]
-    S -->|Skipped malformed or exhausted row| T["Warn once for owner and continue scan"]
-    S -->|Batch read fails| Y
-    S --> I["Re-read and CAS invalidated or expired transitions; count confirmed changes"]
-    H --> I
-    I -->|Success| J["Log actual stopped count and report expired count and stalled or batch-limited scan"]
-    I -->|Invalid selection| X2["Log input error and set exitCode 1"]
-    I -->|Progress error| Y["completed reports phase, confirmed count and any indeterminate commit"]
-    I -->|Other failure| Z2["Propagate error"]
+    P -->|Setup resolution fails| Z2["Propagate ordinary failure"]
+    F -->|Store open fails| Z2
+    F -->|Store ready| M{"Selector?"}
+    M -->|Single owner| A1["Validate actor ID, resolve incarnation and validate it"]
+    A1 -->|Invalid selection| X2["Log input error and set exitCode 1"]
+    A1 -->|Authority failure| Z2
+    A1 -->|Owner resolved| A2["Read and validate current row"]
+    A2 -->|Missing or idle| J["Log confirmed stops and cleared expired modes"]
+    A2 -->|Read failure| Z2
+    A2 -->|Active| A3["CAS invalidation or expiry for current revision"]
+    A3 -->|Applied invalidation or expiry| J
+    A3 -->|Conflict and attempts remain| A2
+    A3 -->|Three conflicts or ordinary failure| Z2
+    A3 -->|Unknown commit| Y["completed reports phase, confirmed stopped count and any indeterminate commit"]
+    M -->|Bulk| B1["Validate batch size and initialize counts"]
+    B1 -->|Invalid| Z2
+    B1 -->|Valid| S["Fetch activeBatch without cutoff to include lapsed rows"]
+    S -.->|Lucid reports skipped owner| T["SkippedModeReporter warns once per owner"]
+    S -->|Empty| J
+    S -->|Read or batch validation fails| Y
+    S -->|Candidates| B2["Validate each candidate; reread owner row and compare active revision with snapshot"]
+    B2 -->|Invalid candidate or read fails| Y
+    B2 -->|Moved or inactive| B5["Skip candidate and track whether it moved forward"]
+    B2 -->|Matches| B3["CAS invalidation or expiry; count confirmed changes"]
+    B3 -->|Transition failure| Y
+    B3 -->|Conflict and no progress yet| B4["Reread once to assess progress"]
+    B4 -->|Read fails| Y
+    B4 --> B5
+    B3 -->|Invalidation or expiry applied, or conflict after progress| B6{"More candidates in this batch?"}
+    B5 --> B6
+    B6 -->|Yes| B2
+    B6 -->|No, progress and budget remains| S
+    B6 -->|No, stalled or batch cap| B7["Log confirmed counts, scan stop reason and retry instruction"]
 ```
 
-**Code references:** [StopCommand](../../commands/stop.ts), [stopActiveModes](../../src/stop_modes.ts), [operator guide](../../docs/guide/operations.md#see-and-end-active-modes).
+**Code references:** [StopCommand](../../commands/stop.ts), [stopActiveModes](../../src/stop_modes.ts), [Lucid activeBatch](../../src/stores/lucid.ts), [warning formatter](../../src/skipped_mode_reporter.ts), [operator guide](../../docs/guide/operations.md#see-and-end-active-modes).

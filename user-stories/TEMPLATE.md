@@ -29,14 +29,16 @@ As a signed-in actor, I want to read my current masquerade status so that I can 
 
 ## Acceptance criteria
 
-- The status response includes the actor's `ModeView` and current context token; it does not authenticate as the target. It presents an expired stored row as idle with the persisted context token, without admission or a mode write. Authentication, token ability and store failures propagate.
+- The status response includes the actor's `ModeView` and current context token; it does not authenticate as the target. It presents an expired stored row as idle with the persisted context token, without admission or a mode write. Authentication, token ability, store and exhausted-revision failures propagate.
 - The response is not cacheable and varies on `Accept` and `X-Masquerade-Context`.
 
 ## User flow
 
 ```mermaid
 flowchart TD
-    A["Signed-in actor requests GET /masquerade"] --> B["See idle or active mode status"]
+    A["Signed-in actor requests GET /masquerade"] --> R{"Status read succeeds?"}
+    R -->|No| X["Receive a refusal or unavailable response"]
+    R -->|Yes| B["See idle or unexpired active status"]
     B --> C["Keep current context token for covered unsafe requests"]
 ```
 
@@ -52,8 +54,12 @@ flowchart TD
     D --> R{"Selected guard is raw?"}
     R -->|No| X["Propagate unavailable"]
     R -->|Yes| E["runtime.service.status(ctx) resolves actor and native token ability before row read"]
-    E -->|Authentication, ability or store failure| Y["Propagate refusal"]
-    E --> F["ctx.response.status(200).json(result)"]
+    E -->|Authentication, ability, read or revision failure| Y["Propagate refusal"]
+    E --> P{"Stored active row expired?"}
+    P -->|Yes| I["Return idle view with existing token"]
+    P -->|No| V["Project stored status and token"]
+    I --> F["ctx.response.status(200).json(result)"]
+    V --> F
 ```
 
 **Code references:** [control route and controller](../../src/http/control_routes.ts), [status handler](../../src/http/masquerade_controller.ts), [status guide](../../docs/guide/usage.md#read-status-and-start).

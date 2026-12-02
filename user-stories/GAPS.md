@@ -35,6 +35,11 @@ No additional package/decision mismatch was identified within this source-only s
 
 - **GAP-02 — Expired raw status presentation: unresolved.** The [usage guide](../docs/guide/usage.md#read-status-and-start) says an expired stored row can still appear active until admission or cleanup. [CoreService.status](../src/service.ts) instead returns an idle view with the persisted row's context token when the deadline has passed, without clearing the row. [US-ACTOR-06](start-stop-mode/us-actor-06-read-mode-status.md) records the current behavior. The [accepted specification](../docs/maintainers/design/spec-masquerade.md) and [security guide](../docs/guide/security.md#duration-transition-and-recovery-behaviour) agree with the implementation. The usage guide needs correction; this catalogue change does not alter it.
 
+## Package refresh at 10812fb
+
+- **CAT-09 — Operator scan boundaries: reconciled.** [US-OPS-01](inspect-active-modes/us-ops-01-inspect-active-modes.md) records the current-time filter and the difference between the returned limit and SQL page size. [US-OPS-04](expire-retain-modes/us-ops-04-revoke-active-modes.md) distinguishes a single owner lookup from the bulk scan, which includes lapsed rows and can finish while malformed or exhausted rows remain. [Lucid store](../src/stores/lucid.ts), [operator warnings](../src/skipped_mode_reporter.ts).
+- **CAT-10 — Account Kit integration: reconciled.** [US-SETUP-02](configure-masquerade/us-setup-02-select-credential-transport.md) and [US-ACCOUNT-02](protect-native-account/us-account-02-install-account-kit-blocker.md) link the v0.16.0 guard and managed-route registration contracts. The host still needs to verify the configured guard and middleware placement.
+
 ## Retained host recipe
 
 [US-AUDIT-03](audit-business-work/us-audit-03-review-transition-history.md) is Hidden: the package provides a ledger but no history-query API or review screen. The example retains a [controller](../examples/native-session/app/controllers/masquerade_history_controller.ts) and query helpers, but has no mounted history route or corresponding view. The [guide](../docs/guide/audit.md) asks the host to provide these pieces; the retained story describes that intended integration without promising an existing entry.

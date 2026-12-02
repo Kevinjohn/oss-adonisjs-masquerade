@@ -47,7 +47,9 @@ flowchart TD
     C -->|Yes| E["runtime.admit(ctx) calls MasqueradeService admission"]
     E --> F{"Idle, active valid or expired/invalid?"}
     F -->|Idle| G["buildAdmittedProjection uses actor as effective subject"]
-    F -->|Expired/invalid| H["clear mode; throw E_MASQUERADE_CONTEXT_CHANGED"]
+    F -->|Expired or invalid| H["Attempt to clear the mode using compare-and-set"]
+    H -->|Applied| H1["Throw E_MASQUERADE_CONTEXT_CHANGED"]
+    H -->|Conflict or failure| H2["Propagate refusal; inspect authoritative status"]
     F -->|Active valid| I["local checks canUseRequest"]
     I --> J{"Request permitted?"}
     J -->|No| K["Reject request without clearing mode"]
