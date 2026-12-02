@@ -520,8 +520,8 @@ latest 7.6.0/10.1.0/4.0.1/22.4.2/8.3.0/6.0.3.
 
 ## V1.2 Account Kit acceptance (T-KIT and T-KIT-HTTP)
 
-**Matrix status:** The optional peer declares scoped `@kevinjohn/adonisjs-account-kit` `0.15.0`.
-The `0.15.0` compatibility matrix runs in the update pull request; the `compat` workflow runs on
+**Matrix status:** The optional peer declares scoped `@kevinjohn/adonisjs-account-kit` `0.16.0`.
+The `0.16.0` compatibility matrix runs in the update pull request; the `compat` workflow runs on
 every pull request that changes `package.json`. The `0.3.1` pin passed all 16 floor/latest cells
 against its GitHub release artifact in the
 hosted `compat` workflow ([run 42310704826](https://github.com/Kevinjohn/oss-adonisjs-masquerade/actions/runs/42310704826))
@@ -543,7 +543,12 @@ The six deliverables are implemented in open, unmerged PRs #100–#105 for issue
 The authority, blocker, consumer and documentation PRs remain drafts. Independent reviews are
 complete with reported findings resolved.
 
-Account Kit `0.15.0` is pinned to the GitHub release artifact with SHA-256
+Account Kit `0.16.0` is pinned to the GitHub release artifact with SHA-256
+`2efadc6c533a2d3de302ace7fbe7c25c9dc376b3e120b2d5b7b65772f0232a6d`, built from source commit
+`354d2c10ce6b8c2fb1125003dab86ccbacbc2328`. The compatibility fixture and demo install Account
+Admission `0.8.0`, which declares Account Kit `0.16.0` as its exact peer.
+
+Account Kit `0.15.0` was pinned to the GitHub release artifact with SHA-256
 `d757aac5645174cb6d8b3af4167b611138ee93b684d998d596921bf5923f9323`, built from source commit
 `508e387a369029ddfad1ed6bfe23eb45b9843a35`. The compatibility fixture and demo install Account
 Admission `0.7.0`, which declares Account Kit `0.15.0` as its exact peer.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.1 - 2026-12-02
+
+- Require Account Kit `0.16.0` exactly. Upgrade the packages together.
+- Align the compatibility hosts and demo with Account Admission `0.8.0` and its matching Kit peer.
+
 ## 0.12.0 - 2026-12-02
 
 - Require Account Kit `0.15.0` exactly when using its integration. The demo and compatibility
