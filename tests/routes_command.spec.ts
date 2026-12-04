@@ -327,7 +327,7 @@ test.group('masquerade:routes Ace command', () => {
         'root POST /preferences — business marker needs compatible effective auth',
         'root GET,HEAD /projects — incompatible effective guards',
         'root POST /masquerade/stop — package control needs one raw guard with a native adapter',
-        'root POST /account/managed — Account Kit blocker missing or unverified',
+        'root POST /account/managed — managed-route blocker (AccountKitBlocker) missing or unverified',
         'root POST /preferences — unused --allow-outside-effective entry',
       ])
     } finally {
@@ -420,8 +420,8 @@ test.group('masquerade:routes Ace command', () => {
           findings,
           coverage === 'missing'
             ? [
-                'Account Kit routes failed verification (blocker_missing): Account Kit blocker middleware is missing',
-                'root GET,HEAD /csrf — Account Kit blocker missing or unverified',
+                'Account Kit routes failed verification (blocker_missing): Account Kit managed-route blocker (AccountKitBlocker) is missing',
+                'root GET,HEAD /csrf — managed-route blocker (AccountKitBlocker) missing or unverified',
               ]
             : []
         )

@@ -24,12 +24,12 @@ Account Kit's `except` option omits endpoints from both mounting and registratio
 `accountKit.*` route absent from registration fails provider validation. See the
 [integration guide](account-kit.md).
 
-On a host-owned route, `(Account Kit blocker registered)` means the report resolved a named
+On a host-owned route, `(account blocker AccountKitAccountBlocker registered)` means the report resolved a named
 middleware entry to the package's exact `AccountKitAccountBlocker` class. Custom aliases are
 supported. For example:
 
 ```text
-  PATCH              /account/profile [RAW-GUARD BUSINESS MUTATION] (Account Kit blocker registered)
+  PATCH              /account/profile [RAW-GUARD BUSINESS MUTATION] (account blocker AccountKitAccountBlocker registered)
 ```
 
 Treat an unmarked host route as unverified for this blocker. Inspect wrappers and unresolved

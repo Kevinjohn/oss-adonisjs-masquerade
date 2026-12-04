@@ -337,7 +337,7 @@ test.group('Account Kit provider', () => {
     try {
       await assert.rejects(
         () => readyAfterServerBoot(host),
-        'Account Kit blocker middleware is missing'
+        'Account Kit managed-route blocker (AccountKitBlocker) is missing'
       )
     } finally {
       await host.app.terminate()
@@ -473,7 +473,7 @@ test.group('Account Kit provider', () => {
         assert.isString(pattern, `expected ${name} to be mounted`)
         const unclassified = `${pattern} [UNCLASSIFIED ${action}]`
         const unverifiedLabel = label
-          ? `${unclassified} (blocker missing or unverified)`
+          ? `${unclassified} (managed-route blocker AccountKitBlocker missing or unverified)`
           : unclassified
         assert.include(`${unverified.join('\n')}\n`, `${unverifiedLabel}\n`, name)
         if (label) {

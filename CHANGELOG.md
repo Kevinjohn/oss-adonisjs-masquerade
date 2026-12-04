@@ -19,6 +19,8 @@
   `blocker_missing` or `unexpected`. The response stays generic.
 - `masquerade:routes` verifies Account Kit coverage itself, in every environment; a coverage
   failure no longer blocks other commands such as `masquerade:stop`.
+- Name the Account Kit blocker class in route messages: the managed-route blocker
+  (`AccountKitBlocker`) and the account blocker (`AccountKitAccountBlocker`).
 
 ## 0.12.2 - 2026-12-02
 

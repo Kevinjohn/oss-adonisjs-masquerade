@@ -381,7 +381,11 @@ test.group('Account Kit integration lifecycle', () => {
           await server.boot()
         })
         if (covered) await started
-        else await assert.rejects(() => started, 'Account Kit blocker middleware is missing')
+        else
+          await assert.rejects(
+            () => started,
+            'Account Kit managed-route blocker (AccountKitBlocker) is missing'
+          )
         assert.isTrue(router.commited)
 
         const response = await dispatch(server, '/csrf')

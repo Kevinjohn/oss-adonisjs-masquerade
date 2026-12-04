@@ -158,7 +158,9 @@ async function analyzeRouteCoverage(
       const accountKitRoute = classifyAccountKitRoute(route.name)
       if (accountKitRoute !== 'host') {
         if (verification && !verifiedAccountKitBlocker)
-          findings.push(`${routeId} — Account Kit blocker missing or unverified`)
+          findings.push(
+            `${routeId} — managed-route blocker (AccountKitBlocker) missing or unverified`
+          )
         const action = route.methods.some((method) => !['GET', 'HEAD', 'OPTIONS'].includes(method))
           ? 'MUTATION'
           : 'READ'
@@ -167,7 +169,9 @@ async function analyzeRouteCoverage(
             ? 'Account Kit managed (exempt)'
             : 'Account Kit managed (blocked while active)'
           : 'UNCLASSIFIED'
-        const note = verifiedAccountKitBlocker ? '' : ' (blocker missing or unverified)'
+        const note = verifiedAccountKitBlocker
+          ? ''
+          : ' (managed-route blocker AccountKitBlocker missing or unverified)'
         const line = `  ${methods.padEnd(18)} ${route.pattern}${domain === 'root' ? '' : ` [${domain}]`} [${category} ${action}]${note}`
         const group = verifiedAccountKitBlocker ? 'Account Kit managed' : 'unprotected'
         const lines = grouped.get(group)
@@ -231,7 +235,7 @@ async function analyzeRouteCoverage(
           : 'READ'
         const notes = [
           policy === 'sensitive' ? 'sensitive' : '',
-          blockerRegistered ? 'Account Kit blocker registered' : '',
+          blockerRegistered ? 'account blocker AccountKitAccountBlocker registered' : '',
           policy === 'allow_mutation' ? 'allowMutation' : '',
           markedBusinessOutsideEffectiveGuard
             ? 'business marker needs compatible effective auth'

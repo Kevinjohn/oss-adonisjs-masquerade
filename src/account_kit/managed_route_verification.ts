@@ -86,7 +86,9 @@ async function runVerification(
   if (!(await checkManagedBlockerCoverage(domains)))
     return {
       reason: 'blocker_missing',
-      error: new InvalidArgumentsException('Account Kit blocker middleware is missing'),
+      error: new InvalidArgumentsException(
+        'Account Kit managed-route blocker (AccountKitBlocker) is missing'
+      ),
     }
   accountKitBlockerStatus.recordAccountKitBlocker(app)
 }
