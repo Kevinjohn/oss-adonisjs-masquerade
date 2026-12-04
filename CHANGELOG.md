@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Configure refuses to add a second control-route profile.
+
 ## 0.12.2 - 2026-12-02
 
 - Filter lapsed rows before the `masquerade:status` listing limit in both the Lucid and memory

@@ -361,6 +361,54 @@ test.group('Masquerade configure scaffold', (group) => {
     }
   })
 
+  test('refuses a second control-route profile and reruns the same profile', async ({
+    assert,
+    fs,
+  }) => {
+    const f = await configureFixture(fs)
+    try {
+      await f.fs.create('config/limiter.ts', 'export default {}')
+      const json = { 'namespace': 'support', 'guard': 'web', 'control-routes': true }
+      const first = await runCommand(f, json)
+      assert.equal(first.exitCode, 0)
+      const before = await snapshot(f.root)
+      for (const flags of [{ ...json, 'form-controller': true }, { 'form-controller': true }]) {
+        const switched = await runCommand(f, { namespace: 'support', guard: 'web', ...flags }, true)
+        assert.equal(switched.exitCode, 1)
+        assert.match(
+          switched.errors[0],
+          /^start\/masquerade_routes\.ts .*#start\/masquerade_routes/
+        )
+        assert.deepEqual(await snapshot(f.root), before)
+        assert.isFalse(await f.fs.exists('start/masquerade_form_routes.ts'))
+      }
+      assert.notInclude(f.registered, 'preload:#start/masquerade_form_routes')
+      const rerun = await runCommand(f, json, true)
+      assert.equal(rerun.exitCode, 0)
+    } finally {
+      await f.dispose()
+    }
+
+    const preloaded = await configureFixture(fs)
+    try {
+      await preloaded.fs.create('config/limiter.ts', 'export default {}')
+      await preloaded.fs.create(
+        'adonisrc.ts',
+        "export default { preloads: [() => import('#start/masquerade_form_routes')] }"
+      )
+      const refused = await runCommand(preloaded, {
+        'namespace': 'support',
+        'guard': 'web',
+        'control-routes': true,
+      })
+      assert.equal(refused.exitCode, 1)
+      assert.include(refused.errors[0], '#start/masquerade_form_routes')
+      assert.deepEqual(await listScaffoldPaths(preloaded.root), [])
+    } finally {
+      await preloaded.dispose()
+    }
+  })
+
   test('reads a numeric namespace as it was typed', async ({ assert, fs }) => {
     const f = await configureFixture(fs)
     const argv = process.argv
@@ -1190,6 +1238,16 @@ async function configureFixture(fs: FileSystem, boot = true) {
       await app.terminate()
     },
   }
+}
+
+async function runCommand(
+  f: Awaited<ReturnType<typeof configureFixture>>,
+  flags: Record<string, unknown>,
+  force = false
+) {
+  const command = f.command(flags, force)
+  await configure(command as never)
+  return command
 }
 
 async function listScaffoldPaths(root: string): Promise<string[]> {

@@ -108,6 +108,21 @@ export async function configure(command: Configure): Promise<void> {
     command.exitCode = 1
     return
   }
+  // Both profiles name their routes masquerade.status/start/stop, so a second one breaks boot.
+  if (controlRoutes || formController) {
+    const other = formController ? 'masquerade_routes' : 'masquerade_form_routes'
+    const otherFile = join(directories.start, `${other}.ts`)
+    const preloaded = await readRcFile(command).then((source) =>
+      new RegExp(`['"\`]#start/${other}['"\`]`).test(source)
+    )
+    if (preloaded || (await fileExists(command.app.makePath(otherFile)))) {
+      command.logger.error(
+        `${otherFile} and its adonisrc.ts preload #start/${other} already register the masquerade.status, masquerade.start and masquerade.stop routes. Remove that file and preload before switching the control-route profile, then rerun configure.`
+      )
+      command.exitCode = 1
+      return
+    }
+  }
   const destinations = [
     ...fileDestinations,
     ...(banner ? bannerDestinations : []),
@@ -605,6 +620,16 @@ async function readEnvironmentConnection(root: string): Promise<string | undefin
     return value
   }
   return undefined
+}
+
+/** The host's adonisrc.ts source, or an empty string when the file is absent. */
+async function readRcFile(command: Configure): Promise<string> {
+  try {
+    return await readFile(command.app.makePath('adonisrc.ts'), 'utf8')
+  } catch (error) {
+    if (isNotFound(error)) return ''
+    throw error
+  }
 }
 
 function isNotFound(error: unknown): boolean {
