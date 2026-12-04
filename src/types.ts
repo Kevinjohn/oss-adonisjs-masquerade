@@ -1,6 +1,8 @@
+import type { HttpContext } from '@adonisjs/core/http'
 import type { ApplicationService } from '@adonisjs/core/types'
 import type { MasqueradeErrorCode } from './error_types.ts'
 import type { NativeRuntimeAdapter } from './native/types.ts'
+import type { MasqueradeRuntime } from './integration/runtime.ts'
 
 export type {
   MasqueradeBlockedBy,
@@ -165,10 +167,31 @@ export interface AuditEvent extends OwnerKey {
   access?: ModeAccess
   at: Instant
   kind: EventKind
-  outcomeCode: string
+  /** Why the event happened: an `AuditOutcomeCode`, or a value a custom writer stored. */
+  outcomeCode: AuditOutcomeCode | (string & {})
   revision: Revision
   reason?: string
 }
+/**
+ * The outcome codes Masquerade writes, per event kind. Denials carry the request error code;
+ * invalidations name the failed admission check or `operator_stopped` from `masquerade:stop`.
+ */
+export type AuditOutcomeCode<Kind extends EventKind = EventKind> = {
+  started: 'started'
+  stopped: 'stopped'
+  expired: 'expired'
+  invalidated:
+    | 'actor_ineligible'
+    | 'target_ineligible'
+    | 'actor_stamp'
+    | 'target_stamp'
+    | 'policy_denied'
+    | 'edit_denied'
+    | 'operator_stopped'
+  start_denied: MasqueradeErrorCode
+  stop_denied: MasqueradeErrorCode
+  control_noop: 'idle'
+}[Kind]
 /** An audit event written atomically with a mode transition. */
 export type TransitionEvent = AuditEvent & { kind: TransitionKind }
 /** An audit event written without changing a mode row. */
@@ -216,6 +239,11 @@ export interface CompareAndSetInput {
 /**
  * Durable mode and audit storage. An implementation must pass the conformance suite in
  * `@kevinjohn/adonisjs-masquerade/testing`.
+ *
+ * Through the provider, the package calls the `store` factory once per process: the runtime opens
+ * the store and the operator commands reuse it. It calls the factory again only to replace a store
+ * after an operation on it failed. The store has no close hook; the host owns the resources the
+ * factory uses, such as the Lucid connection, and their teardown.
  */
 export interface ControlStore {
   /** Test stores must expose this flag so production boot rejects them. */
@@ -328,7 +356,7 @@ export interface MasqueradeConfig<User, Request, Store extends RequestControlSto
   authority?: NativeAuthority<User>
   /** May instead be registered through `MasqueradeCallbackRegistration`. */
   permissions?: MasqueradePermissions<User, Request>
-  /** Opens the control store when the service is created. */
+  /** Opens the control store when the service is created, and again after a store failure. */
   store: () => Promise<Store>
   /** Default mode length, 60 to `maxDurationSeconds`; defaults to 900. */
   durationSeconds?: number
@@ -524,3 +552,25 @@ export type RouteGuardSelection =
 export type EffectiveAccessTokensUser<User> = User extends { currentAccessToken: unknown }
   ? Omit<User, 'currentAccessToken'>
   : User
+
+/** Partial service and runtime overrides installed in tests via `fakeMasquerade`. */
+export type MasqueradeOverrides = Partial<
+  MasqueradeService<HttpContext> & Pick<MasqueradeRuntime, 'admit' | 'activeMode' | 'actor'>
+>
+
+/**
+ * Scoped handle returned by `fakeMasquerade`. Call `restore()` or bind with `using` to remove
+ * the active overrides and return to the real masquerade service.
+ */
+export interface MasqueradeFake extends Disposable {
+  /**
+   * Restore the real masquerade service methods. Safe to call more than once.
+   *
+   * @example
+   * ```ts
+   * const fake = await fakeMasquerade(app, { status: async () => idleView })
+   * fake.restore()
+   * ```
+   */
+  restore(): void
+}

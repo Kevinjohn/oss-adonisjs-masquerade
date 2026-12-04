@@ -13,6 +13,23 @@ const storeErrorFields: Record<keyof ControlStore, MasqueradeSetupErrorField> = 
   pruneEvents: 'store.pruneEvents',
 }
 
+/** Opens, or reuses, a control store with the capabilities its caller needs. */
+export type ControlStoreOpener = <K extends keyof ControlStore>(
+  required: readonly K[]
+) => Promise<RequestControlStore & Pick<ControlStore, K>>
+
+/** Check that an opened store has the operations its caller needs. */
+export function requireStoreCapabilities<K extends keyof ControlStore>(
+  store: RequestControlStore,
+  required: readonly K[]
+): RequestControlStore & Pick<ControlStore, K> {
+  const missing = required.find(
+    (name) => typeof (store as Partial<ControlStore>)[name] !== 'function'
+  )
+  if (missing) throw new E_MASQUERADE_INVALID_STORE(storeErrorFields[missing])
+  return store as RequestControlStore & Pick<ControlStore, K>
+}
+
 /** Resolve the host store and validate the capabilities needed by its caller. */
 export async function openControlStore<K extends keyof ControlStore>(
   factory: () => Promise<RequestControlStore>,
@@ -28,9 +45,5 @@ export async function openControlStore<K extends keyof ControlStore>(
   if (!store) throw new E_MASQUERADE_INVALID_STORE('store')
   if (store.testOnly && environment !== 'test')
     throw new E_MASQUERADE_INVALID_STORE('store.testOnly')
-  const missing = required.find(
-    (name) => typeof (store as Partial<ControlStore>)[name] !== 'function'
-  )
-  if (missing) throw new E_MASQUERADE_INVALID_STORE(storeErrorFields[missing])
-  return store as RequestControlStore & Pick<ControlStore, K>
+  return requireStoreCapabilities(store, required)
 }

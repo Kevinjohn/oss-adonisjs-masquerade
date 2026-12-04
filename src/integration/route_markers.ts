@@ -1,56 +1,7 @@
-import type { HttpContext } from '@adonisjs/core/http'
-
-const marker = Symbol('masquerade.routeMarker')
 /** The name the application registers `MasqueradeRouteMarkerMiddleware` under in `start/kernel.ts`. */
 export const routeMarkerMiddlewareName = 'masquerade'
-type MarkerName = 'sensitive' | 'allowMutation'
+export type MarkerName = 'sensitive' | 'allowMutation'
 type RouteMetadata = { middleware: { all(): Iterable<unknown> } }
-/** @internal */
-type MarkedMiddleware = ((ctx: HttpContext, next: () => Promise<unknown>) => Promise<unknown>) & {
-  [marker]?: MarkerName
-}
-
-/**
- * Mark a route or route group as always blocked while a masquerade is active.
- *
- * @example
- * ```ts
- * import { sensitive } from '@kevinjohn/adonisjs-masquerade/http'
- * import router from '@adonisjs/core/services/router'
- * import type { HttpContext } from '@adonisjs/core/http'
- *
- * export function mountBilling(updateBilling: (ctx: HttpContext) => Promise<void>) {
- *   router.post('/billing', updateBilling).use(sensitive())
- * }
- * ```
- */
-export function sensitive(): MarkedMiddleware {
-  return createMarker('sensitive')
-}
-
-/**
- * Mark unsafe actions as allowed in edit mode, except on sensitive routes.
- *
- * @example
- * ```ts
- * import { allowMutation } from '@kevinjohn/adonisjs-masquerade/http'
- * import router from '@adonisjs/core/services/router'
- * import type { HttpContext } from '@adonisjs/core/http'
- *
- * export function mountPreferences(updatePreferences: (ctx: HttpContext) => Promise<void>) {
- *   router.patch('/preferences', updatePreferences).use(allowMutation())
- * }
- * ```
- */
-export function allowMutation(): MarkedMiddleware {
-  return createMarker('allowMutation')
-}
-
-function createMarker(name: MarkerName): MarkedMiddleware {
-  const middleware: MarkedMiddleware = async (_ctx, next) => next()
-  Object.defineProperty(middleware, marker, { value: name })
-  return middleware
-}
 
 type RoutePolicy = 'default' | 'allow_mutation' | 'sensitive'
 
@@ -58,10 +9,7 @@ type RoutePolicy = 'default' | 'allow_mutation' | 'sensitive'
 export function routeMarkers(ctx: { route?: RouteMetadata }): RoutePolicy {
   let policy: RoutePolicy = 'default'
   for (const middleware of ctx.route?.middleware.all() ?? []) {
-    const name =
-      typeof middleware === 'function'
-        ? (middleware as MarkedMiddleware)[marker]
-        : namedMarker(middleware)
+    const name = namedMarker(middleware)
     if (name === 'sensitive') return 'sensitive'
     if (name === 'allowMutation') policy = 'allow_mutation'
   }

@@ -6,11 +6,15 @@ import { modesTableChecks } from './lucid_table_checks.ts'
  *
  * @example
  * ```ts
- * import { createMasqueradeModesTableV1 } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
+ * import {
+ *   MASQUERADE_MODES_TABLE,
+ *   createMasqueradeModesTableV1,
+ * } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
  * import { BaseSchema } from '@adonisjs/lucid/schema'
  *
  * export default class extends BaseSchema {
- *   protected tableName = 'masquerade_modes'
+ *   // LucidControlStore reads exactly this table name.
+ *   protected tableName = MASQUERADE_MODES_TABLE
  *
  *   async up() {
  *     this.schema.createTable(this.tableName, createMasqueradeModesTableV1)

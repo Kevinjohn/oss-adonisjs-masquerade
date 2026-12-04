@@ -2,6 +2,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { E_MASQUERADE_INVALID_TRANSITION, E_MASQUERADE_STORE_UNAVAILABLE } from './errors.ts'
 import { validateConfig } from './define_config.ts'
 import { openControlStore } from './control_store.ts'
+import type { ControlStoreOpener } from './control_store.ts'
 import { isModeExpired, readModeTimestamp } from './mode_lifecycle.ts'
 import { requireValidModeRow } from './row_validation.ts'
 import type {
@@ -48,14 +49,16 @@ export function requireActiveCandidate(candidate: ModeRow): ActiveModeRow {
   }
 }
 
+/** Reuse the runtime's store through `openStore` when given; otherwise open one from the config. */
 export async function openOperatorStore<User, Request, K extends keyof ControlStore>(
   config: MasqueradeConfig<User, Request, RequestControlStore>,
-  environment: string,
+  dependencies: { environment: string; openStore?: ControlStoreOpener },
   required: readonly K[]
 ): Promise<RequestControlStore & Pick<ControlStore, K>> {
   const validated = validateConfig(config)
   try {
-    return await openControlStore(validated.store, environment, required)
+    if (dependencies.openStore) return await dependencies.openStore(required)
+    return await openControlStore(validated.store, dependencies.environment, required)
   } catch {
     throw new E_MASQUERADE_STORE_UNAVAILABLE()
   }
@@ -64,7 +67,7 @@ export async function openOperatorStore<User, Request, K extends keyof ControlSt
 /** List unexpired candidates in the bounded store batch, oldest update first. */
 export async function listActiveModes<User, Request>(
   config: MasqueradeConfig<User, Request, RequestControlStore>,
-  dependencies: { environment: string; clock?: () => Date },
+  dependencies: { environment: string; clock?: () => Date; openStore?: ControlStoreOpener },
   options: Partial<Pick<ActiveBatchOptions, 'limit' | 'onSkipped'>> = {}
 ): Promise<ActiveModeSummary[]> {
   const limit = options.limit ?? DEFAULT_ACTIVE_MODE_LIMIT
@@ -72,7 +75,7 @@ export async function listActiveModes<User, Request>(
     throw new InvalidArgumentsException(
       `Masquerade active mode limit must be an integer from 1 to ${MAX_ACTIVE_MODE_LIMIT}`
     )
-  const store = await openOperatorStore(config, dependencies.environment, ['activeBatch'])
+  const store = await openOperatorStore(config, dependencies, ['activeBatch'])
   const now = readModeTimestamp(dependencies.clock)
   let candidates: ModeRow[]
   try {

@@ -1,7 +1,9 @@
 import { test } from '@japa/runner'
 import { IgnitorFactory } from '@adonisjs/core/factories'
+import { Container } from '@adonisjs/core/container'
 import { sensitive, allowMutation, routeMarkers } from '../src/integration/route_metadata.ts'
 import { selectRouteGuard } from '../src/integration/route_guard_selection.ts'
+import MasqueradeRouteMarkerMiddleware from '../src/http/route_marker_middleware.ts'
 
 const middleware = (name: string, args?: unknown[]) => ({ name, args })
 const ctx = (routeMiddleware: unknown[] | undefined) => ({
@@ -43,6 +45,30 @@ test.group('masquerade route metadata', () => {
     assert.equal(routeMarkers(ctx([mutationMarker, sensitiveMarker])), 'sensitive')
     assert.equal(routeMarkers(ctx([mutationMarker])), 'allow_mutation')
     assert.equal(routeMarkers(ctx([])), 'default')
+  })
+
+  test('builds markers as references to the named marker middleware class', async ({ assert }) => {
+    for (const [marker, build] of [
+      ['sensitive', sensitive],
+      ['allowMutation', allowMutation],
+    ] as const) {
+      const reference = build()
+      assert.equal(typeof reference, 'object')
+      assert.equal(reference.name, 'masquerade')
+      assert.strictEqual(reference.reference, MasqueradeRouteMarkerMiddleware)
+      assert.deepEqual(reference.args, { marker })
+      // The router calls `handle(resolver, ctx, next, args)`; no kernel registration is needed.
+      const next = async () => 'next'
+      assert.equal(
+        await reference.handle(
+          new Container().createResolver(),
+          ctx([reference]) as never,
+          next,
+          reference.args
+        ),
+        'next'
+      )
+    }
   })
 
   test('reads the named masquerade marker middleware and ignores other names and options', ({

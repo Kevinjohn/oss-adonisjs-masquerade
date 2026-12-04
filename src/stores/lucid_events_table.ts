@@ -6,11 +6,15 @@ import { eventsTableChecks } from './lucid_table_checks.ts'
  *
  * @example
  * ```ts
- * import { createMasqueradeEventsTableV1 } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
+ * import {
+ *   MASQUERADE_EVENTS_TABLE,
+ *   createMasqueradeEventsTableV1,
+ * } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
  * import { BaseSchema } from '@adonisjs/lucid/schema'
  *
  * export default class extends BaseSchema {
- *   protected tableName = 'masquerade_events'
+ *   // LucidControlStore reads exactly this table name.
+ *   protected tableName = MASQUERADE_EVENTS_TABLE
  *
  *   async up() {
  *     this.schema.createTable(this.tableName, createMasqueradeEventsTableV1)
