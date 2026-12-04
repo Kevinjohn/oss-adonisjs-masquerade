@@ -2,7 +2,6 @@
 import { test } from '@japa/runner'
 import { mock } from 'node:test'
 import User from '#models/user'
-import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import limiter from '@adonisjs/limiter/services/main'
 import { resetDemoAccounts, seedDemoAccounts } from '#services/demo_accounts'
@@ -125,6 +124,7 @@ test.group('React support browser journey', (group) => {
   test('view-only start blocks the edit and renders the host page', async ({
     browserContext,
     assert,
+    db,
   }) => {
     const page = await browserContext.newPage()
     await signIn(page)
@@ -148,7 +148,7 @@ test.group('React support browser journey', (group) => {
     )
     assert.equal(await page.evaluate('document.activeElement?.tagName'), 'H1')
     const customer = await User.findByOrFail('email', 'customer-one@example.test')
-    assert.isNull(await db.from('demo_preferences').where('user_id', customer.id).first())
+    await db.assertMissing('demo_preferences', { user_id: customer.id })
   })
 
   test('announces login and signup failures beside the affected fields', async ({
@@ -220,6 +220,7 @@ test.group('React support browser journey', (group) => {
     browser,
     browserContext,
     assert,
+    db,
   }) => {
     const first = await browserContext.newPage()
     await signIn(first)
@@ -261,7 +262,7 @@ test.group('React support browser journey', (group) => {
         409
       )
       const customerOne = await User.findByOrFail('email', 'customer-one@example.test')
-      assert.isNull(await db.from('demo_preferences').where('user_id', customerOne.id).first())
+      await db.assertMissing('demo_preferences', { user_id: customerOne.id })
       assert.include(await second.locator('main').innerText(), 'customer-two@example.test')
 
       await staleTab.bringToFront()

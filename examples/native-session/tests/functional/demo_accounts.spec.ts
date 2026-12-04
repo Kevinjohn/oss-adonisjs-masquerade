@@ -6,7 +6,7 @@ import {
   seedDemoAccounts,
 } from '#services/demo_accounts'
 import testUtils from '@adonisjs/core/services/test_utils'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -160,17 +160,17 @@ test.group('demo accounts', (group) => {
     assert.equal(verifiedOperator.id, seededOperator.id)
   }).skip(usesPostgres, 'Demo account fixtures require SQLite')
 
-  test('resets only the named demo accounts and their masquerade data', async ({ assert }) => {
+  test('resets only the named demo accounts and their masquerade data', async ({ assert, db }) => {
     const { actor } = await createUsers()
     await seedDemoAccounts()
     const demoOperator = await User.findByOrFail('email', 'operator@example.test')
     const { token: demoToken } = await createAccessToken(demoOperator)
     const { token: unrelatedToken } = await createAccessToken(actor)
-    await db.table('masquerade_modes').insert([idleMode(demoOperator.id), idleMode(actor.id)])
-    await db
+    await database.table('masquerade_modes').insert([idleMode(demoOperator.id), idleMode(actor.id)])
+    await database
       .table('remember_me_tokens')
       .insert([rememberMeToken(demoOperator.id), rememberMeToken(actor.id)])
-    await db
+    await database
       .table('masquerade_events')
       .insert([masqueradeEvent(demoOperator.id), masqueradeEvent(actor.id)])
 
@@ -179,94 +179,14 @@ test.group('demo accounts', (group) => {
     assert.isNull(await User.findBy('email', 'operator@example.test'))
     assert.isNull(await User.findBy('email', 'customer-one@example.test'))
     assert.isNotNull(await User.find(actor.id))
-    assert.equal(
-      Number(
-        await db
-          .from('masquerade_modes')
-          .where('actor_id', String(demoOperator.id))
-          .count('* as total')
-          .first()
-          .then((row) => row?.total)
-      ),
-      0
-    )
-    assert.equal(
-      Number(
-        await db
-          .from('masquerade_modes')
-          .where('actor_id', String(actor.id))
-          .count('* as total')
-          .first()
-          .then((row) => row?.total)
-      ),
-      1
-    )
-    assert.equal(
-      Number(
-        await db
-          .from('remember_me_tokens')
-          .where('tokenable_id', demoOperator.id)
-          .count('* as total')
-          .first()
-          .then((row) => row?.total)
-      ),
-      0
-    )
-    assert.equal(
-      Number(
-        await db
-          .from('remember_me_tokens')
-          .where('tokenable_id', actor.id)
-          .count('* as total')
-          .first()
-          .then((row) => row?.total)
-      ),
-      1
-    )
-    assert.equal(
-      Number(
-        await db
-          .from('auth_access_tokens')
-          .where('id', String(demoToken.identifier))
-          .count('* as total')
-          .first()
-          .then((row) => row?.total)
-      ),
-      0
-    )
-    assert.equal(
-      Number(
-        await db
-          .from('auth_access_tokens')
-          .where('id', String(unrelatedToken.identifier))
-          .count('* as total')
-          .first()
-          .then((row) => row?.total)
-      ),
-      1
-    )
-    assert.equal(
-      Number(
-        await db
-          .from('masquerade_events')
-          .where('actor_id', String(demoOperator.id))
-          .count('* as total')
-          .first()
-          .then((row) => row?.total)
-      ),
-      0
-    )
-    assert.equal(
-      Number(
-        await db
-          .from('masquerade_events')
-          .where('actor_id', String(actor.id))
-          .count('* as total')
-          .first()
-          .then((row) => row?.total)
-      ),
-      1
-    )
+    await db.assertMissing('masquerade_modes', { actor_id: String(demoOperator.id) })
+    await db.assertHas('masquerade_modes', { actor_id: String(actor.id) }, 1)
+    await db.assertMissing('remember_me_tokens', { tokenable_id: demoOperator.id })
+    await db.assertHas('remember_me_tokens', { tokenable_id: actor.id }, 1)
+    await db.assertMissing('auth_access_tokens', { id: String(demoToken.identifier) })
+    await db.assertHas('auth_access_tokens', { id: String(unrelatedToken.identifier) }, 1)
+    await db.assertMissing('masquerade_events', { actor_id: String(demoOperator.id) })
+    await db.assertHas('masquerade_events', { actor_id: String(actor.id) }, 1)
   }).skip(usesPostgres, 'Demo account fixtures require SQLite')
 
   test('seeds through Ace after the app has started', async ({ assert }) => {
@@ -279,6 +199,7 @@ test.group('demo accounts', (group) => {
 
   test('prints one restricted native bearer credential only after validating seeded accounts', async ({
     assert,
+    db,
   }) => {
     await seedDemoAccounts()
     const result = runDemoCommand('demo:token', 'development')
@@ -311,15 +232,17 @@ test.group('demo accounts', (group) => {
       token.customers.map(({ id }) => id),
       customers.map(({ id }) => String(id))
     )
-    const issued = await db.from('auth_access_tokens').where('id', token.tokenId).first()
-    assert.equal(issued?.name, 'local-support-demo')
-    assert.equal(String(issued?.tokenable_id), token.operator.id)
+    await db.assertHas('auth_access_tokens', {
+      id: token.tokenId,
+      name: 'local-support-demo',
+      tokenable_id: Number(token.operator.id),
+      expires_at: new Date(token.expiresAt),
+    })
+    const issued = await database.from('auth_access_tokens').where('id', token.tokenId).first()
     assert.deepEqual(JSON.parse(issued?.abilities ?? '[]'), ['masquerade'])
-    assert.isNotNull(issued?.expires_at)
-    assert.equal(new Date(issued.expires_at).toISOString(), token.expiresAt)
     assert.isAbove(Date.parse(token.expiresAt), Date.now())
     assert.isAtMost(Date.parse(token.expiresAt), Date.now() + 60 * 60 * 1000)
-    const customerTokenCount = await db
+    const customerTokenCount = await database
       .from('auth_access_tokens')
       .whereIn(
         'tokenable_id',
@@ -339,6 +262,7 @@ test.group('demo accounts', (group) => {
 
   test('refuses token issuance before creating a token when demo accounts are missing or ineligible', async ({
     assert,
+    db,
   }) => {
     await seedDemoAccounts()
     const customer = await User.findByOrFail('email', 'customer-two@example.test')
@@ -346,16 +270,7 @@ test.group('demo accounts', (group) => {
     const noCustomers = runDemoCommand('demo:token', 'development')
     assert.notEqual(noCustomers.exitCode, 0)
     assert.notInclude(noCustomers.stdout, '"token"')
-    assert.equal(
-      Number(
-        await db
-          .from('auth_access_tokens')
-          .count('* as total')
-          .first()
-          .then((row) => row?.total)
-      ),
-      0
-    )
+    await db.assertCount('auth_access_tokens', 0)
 
     await seedDemoAccounts()
     const operator = await User.findByOrFail('email', 'operator@example.test')
@@ -364,16 +279,7 @@ test.group('demo accounts', (group) => {
     const ineligible = runDemoCommand('demo:token', 'development')
     assert.notEqual(ineligible.exitCode, 0)
     assert.notInclude(ineligible.stdout, '"token"')
-    assert.equal(
-      Number(
-        await db
-          .from('auth_access_tokens')
-          .count('* as total')
-          .first()
-          .then((row) => row?.total)
-      ),
-      0
-    )
+    await db.assertCount('auth_access_tokens', 0)
   }).skip(usesPostgres, 'Demo account fixtures require SQLite')
 
   test('runs reset through Ace using NODE_ENV instead of the console execution environment', async ({
