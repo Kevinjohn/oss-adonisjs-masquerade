@@ -1,25 +1,14 @@
 import { E_MASQUERADE_INVALID_INPUT } from './errors.ts'
+import { isPersistedReasonV1 } from './mode_limits.ts'
 
 /** Whether a start must carry a reason; set by the `reason` configuration key. */
 export type ReasonRequirement = 'optional' | 'required'
 
+/** Normalize start input. It must meet the persisted v1 rules and may add stricter ones. */
 export function normalizeReason(value: unknown): string {
   if (typeof value !== 'string') throw new E_MASQUERADE_INVALID_INPUT()
   const reason = value.trim().replace(/\r\n/g, '\n')
-  if (
-    !reason ||
-    // A lone surrogate would be stored as U+FFFD, a different value from the one validated.
-    !reason.isWellFormed() ||
-    // Only LF and TAB are permitted inside a normalized reason.
-    // eslint-disable-next-line no-control-regex
-    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(reason) ||
-    // Bidirectional overrides, invisible separators and line/paragraph separators can make the
-    // audit text read differently from what was stored.
-    /[\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/u.test(reason) ||
-    [...reason].length > 500 ||
-    Buffer.byteLength(reason) > 2000
-  )
-    throw new E_MASQUERADE_INVALID_INPUT()
+  if (!isPersistedReasonV1(reason)) throw new E_MASQUERADE_INVALID_INPUT()
   return reason
 }
 

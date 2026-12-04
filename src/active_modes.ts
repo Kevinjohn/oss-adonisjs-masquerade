@@ -1,7 +1,6 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { E_MASQUERADE_INVALID_TRANSITION, E_MASQUERADE_STORE_UNAVAILABLE } from './errors.ts'
 import { validateConfig } from './define_config.ts'
-import { isBoundedString } from './bounded_string.ts'
 import { openControlStore } from './control_store.ts'
 import type { ControlStoreOpener } from './control_store.ts'
 import { isModeExpired, readModeTimestamp } from './mode_lifecycle.ts'
@@ -42,13 +41,6 @@ export function requireActiveCandidate(candidate: ModeRow): ActiveModeRow {
       actorId: candidate.actorId,
       actorIncarnation: candidate.actorIncarnation,
     }
-    if (
-      !isBoundedString(owner.namespace, 128) ||
-      !/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(owner.namespace) ||
-      !isBoundedString(owner.actorId, 255) ||
-      !isBoundedString(owner.actorIncarnation, 128)
-    )
-      throw new E_MASQUERADE_INVALID_TRANSITION()
     const row = requireValidModeRow(candidate, owner)
     if (row?.state !== 'active') throw new E_MASQUERADE_INVALID_TRANSITION()
     return row
@@ -64,12 +56,8 @@ export async function openOperatorStore<User, Request, K extends keyof ControlSt
   required: readonly K[]
 ): Promise<RequestControlStore & Pick<ControlStore, K>> {
   const validated = validateConfig(config)
-  try {
-    if (dependencies.openStore) return await dependencies.openStore(required)
-    return await openControlStore(validated.store, dependencies.environment, required)
-  } catch {
-    throw new E_MASQUERADE_STORE_UNAVAILABLE()
-  }
+  if (dependencies.openStore) return dependencies.openStore(required)
+  return openControlStore(validated.store, dependencies.environment, required)
 }
 
 /** List unexpired candidates in the bounded store batch, oldest update first. */

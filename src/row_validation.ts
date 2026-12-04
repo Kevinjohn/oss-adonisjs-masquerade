@@ -1,6 +1,12 @@
 import { E_MASQUERADE_INVALID_MODE_ROW } from './errors.ts'
 import { isBoundedString } from './bounded_string.ts'
-import { normalizeReason } from './reason.ts'
+import {
+  isPersistedOwnerV1,
+  isPersistedReasonV1,
+  MAX_MODE_SECONDS,
+  TARGET_ID_MAX_BYTES,
+  TARGET_INCARNATION_MAX_BYTES,
+} from './mode_limits.ts'
 import type { ModeRow, OwnerKey } from './types.ts'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -20,6 +26,7 @@ export function requireValidModeRow(row: ModeRow | null, owner: OwnerKey): ModeR
     row.namespace !== owner.namespace ||
     row.actorId !== owner.actorId ||
     row.actorIncarnation !== owner.actorIncarnation ||
+    !isPersistedOwnerV1(row) ||
     !Number.isSafeInteger(row.revision) ||
     row.revision < 1 ||
     typeof row.revisionNonce !== 'string' ||
@@ -46,8 +53,8 @@ export function requireValidModeRow(row: ModeRow | null, owner: OwnerKey): ModeR
       typeof row.modeId !== 'string' ||
       !uuid.test(row.modeId) ||
       (row.access !== 'view' && row.access !== 'edit') ||
-      !isBoundedString(row.targetId, 255) ||
-      !isBoundedString(row.targetIncarnation, 128) ||
+      !isBoundedString(row.targetId, TARGET_ID_MAX_BYTES) ||
+      !isBoundedString(row.targetIncarnation, TARGET_INCARNATION_MAX_BYTES) ||
       typeof row.actorStampHash !== 'string' ||
       !hash.test(row.actorStampHash) ||
       typeof row.targetStampHash !== 'string' ||
@@ -55,15 +62,10 @@ export function requireValidModeRow(row: ModeRow | null, owner: OwnerKey): ModeR
       !isValidInstant(row.startedAt) ||
       !isValidInstant(row.expiresAt) ||
       row.expiresAt <= row.startedAt ||
-      Date.parse(row.expiresAt) - Date.parse(row.startedAt) > 3600000
+      Date.parse(row.expiresAt) - Date.parse(row.startedAt) > MAX_MODE_SECONDS * 1000 ||
+      (row.reason !== null && !isPersistedReasonV1(row.reason))
     )
       throw new E_MASQUERADE_INVALID_MODE_ROW()
-    try {
-      if (row.reason !== null && normalizeReason(row.reason) !== row.reason)
-        throw new E_MASQUERADE_INVALID_MODE_ROW()
-    } catch {
-      throw new E_MASQUERADE_INVALID_MODE_ROW()
-    }
   } else throw new E_MASQUERADE_INVALID_MODE_ROW()
   return row
 }

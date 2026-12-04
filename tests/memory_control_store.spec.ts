@@ -6,7 +6,29 @@ import { fixture } from './helpers/core.ts'
 import { endingTransition, transition } from './helpers/sql_store.ts'
 
 test('memory store satisfies exported isolated ControlStore conformance', async () => {
-  await controlStoreConformance.assert(async () => new MemoryControlStore())
+  await controlStoreConformance.assert(async () => new MemoryControlStore(), {
+    seed: async (store, row) => (store as MemoryControlStore).seed(row),
+  })
+})
+
+test('memory active batches exclude and report a saturated revision as Lucid does', async ({
+  assert,
+}) => {
+  const store = new MemoryControlStore()
+  const live = transition()
+  await store.compareAndSet(live)
+  const saturated = transition()
+  store.seed({
+    ...saturated.next,
+    revision: Number.MAX_SAFE_INTEGER,
+    updatedAt: '2025-12-31T23:59:59.999Z',
+  })
+  const skipped: unknown[] = []
+  assert.deepEqual(
+    await store.activeBatch({ limit: 1, onSkipped: (owner) => skipped.push(owner) }),
+    [live.next]
+  )
+  assert.deepEqual(skipped, [saturated.owner])
 })
 
 test('memory CAS clones inputs/outputs, commits one event and preserves row on event serialization failure', async ({

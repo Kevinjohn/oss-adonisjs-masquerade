@@ -11,7 +11,12 @@ import {
 } from './errors.ts'
 import { randomUUID } from 'node:crypto'
 import { isBoundedString } from './bounded_string.ts'
-import { commitTransition, createIdleRowAfterTransition } from './mode_transition.ts'
+import {
+  commitTransition,
+  createIdleRowAfterTransition,
+  isClockBehindRow,
+  requireClockPastRow,
+} from './mode_transition.ts'
 import { requireValidModeRow } from './row_validation.ts'
 import { requireActiveCandidate, openOperatorStore } from './active_modes.ts'
 import type { ControlStoreOpener } from './control_store.ts'
@@ -27,6 +32,7 @@ import type {
   OwnerKey,
   TransitionEvent,
 } from './types.ts'
+import { ACTOR_ID_MAX_BYTES, INCARNATION_MAX_BYTES } from './mode_limits.ts'
 
 /** Outcome code of an invalidation requested through `masquerade:stop`. */
 export const OPERATOR_STOP_OUTCOME = 'operator_stopped' satisfies AuditOutcomeCode<'invalidated'>
@@ -158,13 +164,15 @@ export async function stopActiveModes<User, Request>(
   ])
   if ('actorId' in selection) {
     // Bound the operator's input before it reaches the host authority.
-    if (!isBoundedString(selection.actorId, 255)) throw new E_MASQUERADE_INVALID_INPUT()
+    if (!isBoundedString(selection.actorId, ACTOR_ID_MAX_BYTES))
+      throw new E_MASQUERADE_INVALID_INPUT()
     const actorIncarnation = await resolveIncarnation(
       config,
       selection.actorId,
       selection.actorIncarnation
     )
-    if (!isBoundedString(actorIncarnation, 128)) throw new E_MASQUERADE_INVALID_INPUT()
+    if (!isBoundedString(actorIncarnation, INCARNATION_MAX_BYTES))
+      throw new E_MASQUERADE_INVALID_INPUT()
     const owner = {
       namespace: config.authority.namespace,
       actorId: selection.actorId,
@@ -173,9 +181,11 @@ export async function stopActiveModes<User, Request>(
     for (let attempt = 0; attempt < CONFLICT_RETRIES; attempt++) {
       const current = await read(store, owner)
       if (current?.state !== 'active') return { stopped: 0, expired: 0 }
+      const at = readCurrentTimestamp(dependencies)
+      requireClockPastRow(dependencies, current, at)
       let outcome
       try {
-        outcome = await invalidate(store, dependencies, current, readCurrentTimestamp(dependencies))
+        outcome = await invalidate(store, dependencies, current, at)
       } catch (error) {
         if (error instanceof E_MASQUERADE_UNKNOWN_COMMIT)
           throw new E_MASQUERADE_STOP_PROGRESS('stop_commit', 0, error)
@@ -224,7 +234,10 @@ export async function stopActiveModes<User, Request>(
       }
       let outcome
       try {
-        outcome = await invalidate(store, dependencies, current, readCurrentTimestamp(dependencies))
+        const at = readCurrentTimestamp(dependencies)
+        // A row written by a node whose clock runs ahead stays for a later pass, as a stall.
+        if (isClockBehindRow(dependencies, current, at)) continue
+        outcome = await invalidate(store, dependencies, current, at)
       } catch (error) {
         throw new E_MASQUERADE_STOP_PROGRESS('stop_commit', stopped, error, expired)
       }

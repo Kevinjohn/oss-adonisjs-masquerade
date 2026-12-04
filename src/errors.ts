@@ -202,7 +202,7 @@ class StopProgressException extends UnavailableException {
 class PruneProgressException extends UnavailableException {
   constructor(
     readonly phase: PrunePhase,
-    readonly completed: PruneResult,
+    readonly completed: Pick<PruneResult, 'expired' | 'eventsDeleted'>,
     readonly indeterminate: boolean = false,
     options?: { cause?: unknown }
   ) {
@@ -272,8 +272,9 @@ export const E_MASQUERADE_UNAVAILABLE = UnavailableException
 export const E_MASQUERADE_STORE_UNAVAILABLE = StoreUnavailableException
 
 /**
- * The clock returned an invalid instant or one outside four-digit years. Its code, status and
- * response are `E_MASQUERADE_UNAVAILABLE`.
+ * The clock returned an invalid instant or one outside four-digit years, or runs behind the mode's
+ * last update, so a transition would move it back in time. Keep node clocks synchronised. Its code,
+ * status and response are `E_MASQUERADE_UNAVAILABLE`.
  * @class
  */
 export const E_MASQUERADE_CLOCK_INVALID = ClockInvalidException

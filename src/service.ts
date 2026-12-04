@@ -1,5 +1,6 @@
 import {
   E_MASQUERADE_ACTION_BLOCKED,
+  E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED,
   E_MASQUERADE_ALREADY_ACTIVE,
   E_MASQUERADE_AUTHORITY_FAILED,
   E_MASQUERADE_CONTEXT_CHANGED,
@@ -12,8 +13,9 @@ import {
   E_MASQUERADE_UNKNOWN_COMMIT,
   MasqueradeRequestException,
 } from './errors.ts'
+import { errors as authErrors } from '@adonisjs/auth'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import { Exception, InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { completeConfig, validateConfig } from './define_config.ts'
 import type { CompleteMasqueradeConfig } from './define_config.ts'
 import { buildContextToken } from './context_token.ts'
@@ -31,6 +33,7 @@ import {
   commitTransition,
   createIdleRowAfterTransition,
   advanceRevision,
+  requireClockPastRow,
 } from './mode_transition.ts'
 import { admitOnce } from './request_admission.ts'
 import type { AdmissionOutcome, AdmissionState } from './request_admission.ts'
@@ -72,8 +75,9 @@ import type {
  *
  * @throws `E_MASQUERADE_INVALID_CONFIGURATION` for an invalid config, or
  *   `E_MASQUERADE_INVALID_STORE` for a store that is missing methods or test-only outside tests.
+ *   A store factory that throws either setup error rethrows it unchanged.
  * @throws `E_MASQUERADE_STORE_UNAVAILABLE` (code `E_MASQUERADE_UNAVAILABLE`) when the store
- *   factory throws.
+ *   factory throws anything else; the original error is its `cause`.
  * @throws {InvalidArgumentsException} When `authenticateActor` or an observer or diagnostic port is missing.
  *
  * @example
@@ -199,13 +203,36 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     }
   }
   async #authenticateActor(request: Request): Promise<Subject<User>> {
-    // Native authentication errors retain their native rendering and never enter the audit boundary.
-    const subject = await this.#dependencies.authenticateActor(request)
+    let subject: Subject<User>
+    try {
+      subject = await this.#dependencies.authenticateActor(request)
+    } catch (error) {
+      // Native authentication errors, request refusals and any other client error (status below
+      // 500) keep their rendering and are not diagnostics; an unavailable or unknown failure is
+      // reported once.
+      if (
+        error instanceof authErrors.E_UNAUTHORIZED_ACCESS ||
+        (error instanceof Exception && error.status < 500)
+      )
+        throw error
+      this.#reportActorAuthentication()
+      if (error instanceof E_MASQUERADE_UNAVAILABLE) throw error
+      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED({ cause: error })
+    }
     try {
       return requireValidSubject(subject, this.#config.authority)
     } catch {
+      this.#reportActorAuthentication()
       throw new E_MASQUERADE_AUTHORITY_FAILED()
     }
+  }
+  #reportActorAuthentication(): void {
+    reportDiagnostic(
+      this.#dependencies,
+      'authority',
+      'authenticate_actor',
+      'E_MASQUERADE_UNAVAILABLE'
+    )
   }
   #buildOwnerKey(actor: Subject<User>): OwnerKey {
     return {
@@ -336,6 +363,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     code: AuditOutcomeCode<Kind>
   ): Promise<IdleModeRow> {
     const event = this.#createAuditEvent({ owner, row, kind, outcomeCode: code })
+    requireClockPastRow(this.#dependencies, row, event.at)
     const next = createIdleRowAfterTransition(row, event)
     event.revision = next.revision
     await this.#commit(owner, row, next, event)
@@ -540,6 +568,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         outcomeCode: 'started',
         reason: reason ?? undefined,
       })
+      requireClockPastRow(this.#dependencies, row, event.at)
       const next: ActiveModeRow = {
         ...owner,
         state: 'active',

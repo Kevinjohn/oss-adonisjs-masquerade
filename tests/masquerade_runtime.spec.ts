@@ -102,18 +102,56 @@ test('provider binds a singleton real runtime and native emitter error handling 
     })
     assert.isTrue(active.isMasquerading)
     await new Promise((resolve) => setImmediate(resolve))
-    assert.lengthOf(logs, 1)
+    assert.lengthOf(logs, 2)
     assert.equal((logs[0] as { kind: string }).kind, 'started')
+    assert.deepEqual(logs[1], {
+      category: 'observer',
+      operation: 'deliver',
+      code: 'E_MASQUERADE_UNAVAILABLE',
+    })
     sql.store.read = async () => {
       throw new Error('private database failure')
     }
     await assert.rejects(() => runtime.service.status(ctx))
     await new Promise((resolve) => setImmediate(resolve))
-    assert.lengthOf(logs, 2)
-    assert.equal((logs[1] as { code: string }).code, 'E_MASQUERADE_UNAVAILABLE')
+    assert.lengthOf(logs, 3)
+    assert.equal((logs[2] as { code: string }).code, 'E_MASQUERADE_UNAVAILABLE')
     assert.lengthOf(observations, 1)
     assert.notInclude(JSON.stringify([observations, logs]), 'private')
     assert.notInclude(JSON.stringify(observations), 'secret-')
+  } finally {
+    await f.app.terminate()
+    await sql.cleanup()
+  }
+})
+
+test('a rejecting masquerade listener reaches the configured logger once', async ({ assert }) => {
+  const errorsLogged: unknown[] = []
+  const sql = await sqlFixture()
+  const f = await nativeRuntimeFixture({
+    store: sql.store,
+    logger: { info: () => {}, error: (event) => errorsLogged.push(event) },
+  })
+  try {
+    await f.app.boot()
+    const runtime = await f.app.container.make('masquerade.runtime')
+    const emitter = await f.app.container.make('emitter')
+    emitter.on('masquerade:started', async () => {
+      throw new Error('private listener failure')
+    })
+    const ctx = new HttpContextFactory().create()
+    const auth = await f.app.container.make('auth.manager')
+    ctx.auth = auth.createAuthenticator(ctx) as never
+    const idle = await runtime.service.status(ctx)
+    await runtime.service.start(ctx, {
+      targetId: 'b',
+      reason: 'case',
+      expectedContext: idle.contextToken,
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(errorsLogged, [
+      { category: 'observer', operation: 'deliver', code: 'E_MASQUERADE_UNAVAILABLE' },
+    ])
   } finally {
     await f.app.terminate()
     await sql.cleanup()

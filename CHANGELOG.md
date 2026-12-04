@@ -34,6 +34,36 @@
   (`AccountKitBlocker`) and the account blocker (`AccountKitAccountBlocker`).
 - `sensitive()` and `allowMutation()` now return a reference to `MasqueradeRouteMarkerMiddleware`,
   the same shape `middleware.masquerade({ marker })` builds. `.use()` usage is unchanged.
+- Report the original setup error when the control store cannot open. Other open failures keep
+  their error as `cause`; status and stop no longer flatten a missing store method.
+- Report failed observer delivery to the configured logger with diagnostic operation `deliver`.
+- Report unexpected actor authentication failures as diagnostics (operation `authenticate_actor`). An adapter's
+  client errors (status below 500) still pass through unchanged.
+  An unknown adapter error becomes `E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED` with the error as
+  its `cause`; native 401s and request refusals pass through unlogged.
+- Log why a route's guards cannot be selected (`component: 'guard_wiring'` with its `reason`), once
+  per request.
+- Name clock skew when a transition would move a mode back in time: stop, start and admission
+  throw `E_MASQUERADE_CLOCK_INVALID` and log a `store`/`clock` diagnostic. A bulk stop
+  (`masquerade:stop --all`) leaves such a row for a later pass as a stall.
+- Configure refuses to add a second control-route profile, including over controls mounted by hand
+  in `start/routes.ts`.
+- `--banner` also generates the form controller.
+- The generated banner renders when no stop route is named `masquerade.stop`.
+- Configure adds optional scaffolds to an existing install without `--force`. It refuses new route
+  files whose `--guard` differs from the guard in the kept `config/masquerade.ts`.
+- Configure warns when it cannot read a custom migrations path.
+- Configure ignores flags from an outer command.
+- Validate owner bounds on every write and keep persisted rows readable when start input rules
+  tighten.
+- The memory store's `activeBatch` skips revision-exhausted and malformed rows and reports their
+  owners through `onSkipped`, as the Lucid store does. `MemoryControlStore.seed` stores a row
+  without validation.
+- The conformance suite checks `activeAt` and that `readForUpdate` rejects a non-transaction for
+  every store, and adds `readForUpdate` and skipped-row cases for stores that pass the new
+  `transaction` and `seed` options.
+- One prune pass drains audit retention in up to 100 batches, and `masquerade:prune` warns when
+  expired events remain.
 - Refuse an effective guard that wraps a raw guard other than the one it authenticates through.
 - A target ID the database cannot represent is refused as unknown, not unavailable.
 - Native and Account Kit authorities share owner derivation and raw actor authentication. An

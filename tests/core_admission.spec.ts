@@ -174,7 +174,7 @@ test('credential and local denial preserve mode; native rejection writes no pack
     () => service.status({ credentialInvalid: true }),
     () => service.resolve({ credentialInvalid: true }),
   ])
-    assert.equal(await errorCode(operation), 'native authentication failed')
+    assert.equal(await errorCode(operation), 'E_UNAUTHORIZED_ACCESS')
   assert.equal(await errorCode(() => service.resolve({ denied: true })), 'E_MASQUERADE_NOT_ALLOWED')
   assert.deepEqual(await f.store.read(f.owner), before)
   assert.lengthOf(f.store.events, 1)

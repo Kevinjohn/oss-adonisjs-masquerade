@@ -2,17 +2,24 @@
   exports({ to: app.middlewarePath('share_masquerade_status_middleware.ts') })
 }}}
 import type { HttpContext } from '@adonisjs/core/http'
+import router from '@adonisjs/core/services/router'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { masqueradeEdge } from '@kevinjohn/adonisjs-masquerade/http'
 
 type SharedContext = HttpContext & {
+  view?: { share(values: Record<string, unknown>): unknown }
   inertia?: { share(values: Record<string, unknown>): unknown }
 }
 
 export default class ShareMasqueradeStatusMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
-    const masquerade = await masqueradeEdge.shareEffective(ctx)
-    if (masquerade) (ctx as SharedContext).inertia?.share({ masquerade })
+    const status = await masqueradeEdge.shareEffective(ctx)
+    if (!status) return next()
+    // The banner renders its stop form only when a POST route is named masquerade.stop.
+    const stopUrl = router.find('masquerade.stop', undefined, 'POST', true)?.pattern
+    const masquerade = { ...status, stopUrl }
+    ;(ctx as SharedContext).view?.share({ masquerade })
+    ;(ctx as SharedContext).inertia?.share({ masquerade })
     return next()
   }
 }

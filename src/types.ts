@@ -217,6 +217,9 @@ export type DiagnosticOperation =
   | 'start'
   | 'stop'
   | 'error_reporter'
+  | 'deliver'
+  | 'authenticate_actor'
+  | 'clock'
 /** A bounded diagnostic for `logger.error`; it carries no reason, user ID or stamp. */
 export interface DiagnosticEntry {
   readonly category: DiagnosticCategory
@@ -321,6 +324,29 @@ export interface ControlStore {
    * ```
    */
   pruneEvents(input: { before: Instant; limit: number }): Promise<number>
+}
+/** Optional hooks that let the control store conformance suite run its store-specific cases. */
+export interface ControlStoreConformanceOptions {
+  /**
+   * Persist a row exactly as given, without validation. Enables the saturated and malformed
+   * row cases for `activeBatch`.
+   *
+   * @example
+   * ```ts
+   * seed: async (store, row) => (store as MemoryControlStore).seed(row)
+   * ```
+   */
+  seed?(store: ControlStore, row: ModeRow): Promise<void>
+  /**
+   * Run a callback inside a host write transaction the store accepts. Enables the
+   * `readForUpdate` case.
+   *
+   * @example
+   * ```ts
+   * transaction: (store, run) => db.transaction((trx) => run(trx))
+   * ```
+   */
+  transaction?(store: ControlStore, run: (transaction: unknown) => Promise<void>): Promise<void>
 }
 /** Request-serving capabilities; operator housekeeping is optional for a host store. */
 export type RequestControlStore = Pick<
@@ -487,7 +513,11 @@ export interface MasqueradeService<Request> {
 /** Runtime dependencies are ports, never serializable application configuration. */
 export interface ServiceDependencies<User, Request> {
   environment: string
-  /** Authenticate the actor through the raw native guard; native errors pass through unchanged. */
+  /**
+   * Authenticate the actor through the raw native guard. `E_UNAUTHORIZED_ACCESS` and any other
+   * exception with a status below 500 pass through unchanged; other failures become
+   * `E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED` and are reported once.
+   */
   authenticateActor(request: Request): Promise<Subject<User>>
   /** Replaces `new Date()` for expiry; tests inject a fixed clock. */
   clock?: () => Date

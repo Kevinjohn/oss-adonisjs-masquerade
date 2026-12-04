@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { MAX_PRUNE_BATCH_SIZE, pruneMasquerade } from '../src/prune.ts'
+import { randomUUID } from 'node:crypto'
+import { MAX_PRUNE_BATCH_SIZE, MAX_RETENTION_BATCHES, pruneMasquerade } from '../src/prune.ts'
 import { createMasqueradeService } from '../src/service.ts'
 import { errors } from '../index.ts'
 import { fixture, errorCode } from './helpers/core.ts'
@@ -91,6 +92,7 @@ test.group('pruneMasquerade', () => {
     assert.deepEqual(await pruneMasquerade(f.config, f.dependencies), {
       expired: 0,
       eventsDeleted: 0,
+      retentionDrained: true,
     })
   })
   test('preserves a missing resolved store as a setup error', async ({ assert }) => {
@@ -146,7 +148,7 @@ test.group('pruneMasquerade', () => {
     f.state.now += 901_000
     const result = await pruneMasquerade(f.config, f.dependencies, { batchSize: 1 })
     const row = await f.store.read(f.owner)
-    assert.deepEqual(result, { expired: 1, eventsDeleted: 0 })
+    assert.deepEqual(result, { expired: 1, eventsDeleted: 0, retentionDrained: true })
     assert.equal(row?.state, 'idle')
     assert.equal(row?.revision, 2)
     const expired = f.observed.find((event) => (event as { kind?: string }).kind === 'expired') as
@@ -296,28 +298,60 @@ test.group('pruneMasquerade', () => {
       return pruneEvents(input)
     }
     const result = await pruneMasquerade(f.config, f.dependencies)
-    assert.deepEqual(result, { expired: 0, eventsDeleted: 0 })
+    assert.deepEqual(result, { expired: 0, eventsDeleted: 0, retentionDrained: true })
     assert.isFalse(called)
     assert.deepEqual(await f.store.read(f.owner), idle)
     assert.lengthOf(f.store.events, 2)
   })
 
-  test('deletes only a bounded batch of events older than the configured retention window', async ({
-    assert,
-  }) => {
+  test('stops retention at the batch cap and reports it undrained', async ({ assert }) => {
     const f = fixture()
     f.config.retention = { days: 1 }
     const service = await f.create()
     await service.status({})
     f.state.now += 2 * 86_400_000
     let cutoff = ''
+    let calls = 0
     f.store.pruneEvents = async ({ before, limit }) => {
       cutoff = before
+      calls++
       return limit
     }
     const result = await pruneMasquerade(f.config, f.dependencies, { batchSize: 1 })
-    assert.deepEqual(result, { expired: 0, eventsDeleted: 1 })
+    assert.deepEqual(result, {
+      expired: 0,
+      eventsDeleted: MAX_RETENTION_BATCHES,
+      retentionDrained: false,
+    })
+    assert.equal(calls, MAX_RETENTION_BATCHES)
     assert.equal(cutoff, '2026-01-02T00:00:00.000Z')
+  })
+
+  test('one pass drains every expired event in bounded batches', async ({ assert }) => {
+    const f = fixture()
+    f.config.retention = { days: 1 }
+    const service = await f.create()
+    for (let index = 0; index < 250; index++)
+      await f.store.recordControlOutcome({
+        ...f.owner,
+        id: randomUUID(),
+        at: '2025-12-01T00:00:00.000Z',
+        kind: 'start_denied',
+        outcomeCode: 'E_MASQUERADE_NOT_ALLOWED',
+        revision: 0,
+      })
+    await service.status({})
+    f.state.now += 2 * 86_400_000
+    const limits: number[] = []
+    const pruneEvents = f.store.pruneEvents.bind(f.store)
+    f.store.pruneEvents = async (input) => {
+      limits.push(input.limit)
+      return pruneEvents(input)
+    }
+    const result = await pruneMasquerade(f.config, f.dependencies, { batchSize: 100 })
+    assert.deepEqual(result, { expired: 0, eventsDeleted: 250, retentionDrained: true })
+    assert.deepEqual(limits, [100, 100, 100])
+    assert.lengthOf(f.store.events, 0)
   })
 
   test('rejects invalid batch size and invalid clock values', async ({ assert }) => {
@@ -344,6 +378,7 @@ test.group('pruneMasquerade', () => {
     assert.deepEqual(await pruneMasquerade(f.config, f.dependencies), {
       expired: 0,
       eventsDeleted: 0,
+      retentionDrained: true,
     })
     assert.deepEqual(await f.store.read(f.owner), before)
     assert.lengthOf(f.store.events, 1)
@@ -442,7 +477,7 @@ test.group('pruneMasquerade', () => {
         now: new Date('2027-01-01T00:00:00.000Z'),
         batchSize: 1,
       })
-      assert.deepEqual(result, { expired: 1, eventsDeleted: 0 })
+      assert.deepEqual(result, { expired: 1, eventsDeleted: 0, retentionDrained: true })
       const healthy = await sql.store.read(newer.owner)
       assert.equal(healthy?.state, 'idle')
       const untouched = await sql.client
@@ -483,6 +518,7 @@ test.group('pruneMasquerade', () => {
         {
           expired: 1,
           eventsDeleted: 0,
+          retentionDrained: true,
         }
       )
       const cleared = await sql.store.read(healthy.owner)

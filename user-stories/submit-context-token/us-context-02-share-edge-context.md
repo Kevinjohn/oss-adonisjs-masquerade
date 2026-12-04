@@ -48,7 +48,7 @@ flowchart TD
     F --> G["Return ModeView"]
     H["ShareMasqueradeStatusMiddleware.handle"] --> I["masqueradeEdge.shareEffective(ctx)"]
     I -->|Raw route or native unauthorised| J["next() without sharing"]
-    I -->|Effective admission succeeds| K["Share Edge values and returned mode with Inertia"]
+    I -->|Effective admission succeeds| K["Share the mode with stopUrl, when masquerade.stop exists, with Edge and Inertia"]
     K --> J
     B -->|Runtime resolution failure| X["Propagate failure; no newly shared state"]
     D -->|Admission failure| X
