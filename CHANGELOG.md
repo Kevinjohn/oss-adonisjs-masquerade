@@ -32,6 +32,8 @@
   failure no longer blocks other commands such as `masquerade:stop`.
 - Name the Account Kit blocker class in route messages: the managed-route blocker
   (`AccountKitBlocker`) and the account blocker (`AccountKitAccountBlocker`).
+- `sensitive()` and `allowMutation()` now return a reference to `MasqueradeRouteMarkerMiddleware`,
+  the same shape `middleware.masquerade({ marker })` builds. `.use()` usage is unchanged.
 - Report the original setup error when the control store cannot open. Other open failures keep
   their error as `cause`; status and stop no longer flatten a missing store method.
 - Report failed observer delivery to the configured logger with diagnostic operation `deliver`.
