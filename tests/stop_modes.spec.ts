@@ -1,6 +1,6 @@
 import { validateConfig } from '../src/define_config.ts'
 import { test } from '@japa/runner'
-import { createMasqueradeService } from '../index.ts'
+import { createMasqueradeService, errors } from '../index.ts'
 import { MAX_STOP_BATCHES, OPERATOR_STOP_OUTCOME, stopActiveModes } from '../src/stop_modes.ts'
 import { errorCode, fixture } from './helpers/core.ts'
 import { sqlFixture } from './helpers/sql_store.ts'
@@ -77,6 +77,34 @@ test.group('operator mode stop', () => {
     assert.deepEqual(ended.map((event) => event.actorId).sort(), ['a', 'c'])
     const row = await f.store.read(f.owner)
     assert.equal(row?.state, 'idle')
+  })
+
+  test('--all reports expired clears confirmed before a later failure', async ({ assert }) => {
+    const f = fixture()
+    const service = await f.create()
+    await f.start(service)
+    await f.start(service, { actorId: 'c' })
+    f.state.now += 24 * 60 * 60 * 1000
+    const compareAndSet = f.store.compareAndSet.bind(f.store)
+    let commits = 0
+    f.store.compareAndSet = async (input) => {
+      if (++commits === 2) throw new Error('second commit failed')
+      return compareAndSet(input)
+    }
+    let error: unknown
+    try {
+      await stopActiveModes(f.config, f.dependencies, { all: true })
+    } catch (caught) {
+      error = caught
+    }
+    assert.instanceOf(error, errors.E_MASQUERADE_STOP_PROGRESS)
+    const progress = error as InstanceType<typeof errors.E_MASQUERADE_STOP_PROGRESS>
+    assert.include(progress, { phase: 'stop_commit', stopped: 0, expired: 1 })
+    assert.equal(
+      progress.message,
+      'Stop failed during stop_commit: confirmed stopped 0 mode(s) and cleared 1 expired mode(s).'
+    )
+    assert.equal(progress.code, 'E_MASQUERADE_UNAVAILABLE')
   })
 
   test('--all skips a batch candidate whose revision is no longer current', async ({ assert }) => {

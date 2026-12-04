@@ -181,7 +181,7 @@ export async function stopActiveModes<User, Request>(
       if (!Array.isArray(candidates) || candidates.length > batchSize)
         throw new E_MASQUERADE_UNAVAILABLE()
     } catch (error) {
-      throw new E_MASQUERADE_STOP_PROGRESS('active_batch', stopped, error)
+      throw new E_MASQUERADE_STOP_PROGRESS('active_batch', stopped, error, expired)
     }
     if (candidates.length === 0) return { stopped, expired, drained: true }
     let progressed = false
@@ -190,13 +190,13 @@ export async function stopActiveModes<User, Request>(
       try {
         row = requireActiveCandidate(candidate)
       } catch (error) {
-        throw new E_MASQUERADE_STOP_PROGRESS('candidate', stopped, error)
+        throw new E_MASQUERADE_STOP_PROGRESS('candidate', stopped, error, expired)
       }
       let current: ModeRow | null
       try {
         current = requireValidModeRow(await store.read(row), row)
       } catch (error) {
-        throw new E_MASQUERADE_STOP_PROGRESS('read', stopped, error)
+        throw new E_MASQUERADE_STOP_PROGRESS('read', stopped, error, expired)
       }
       if (current?.state !== 'active' || current.revision !== row.revision) {
         progressed ||= candidateMoved(row, current)
@@ -206,7 +206,7 @@ export async function stopActiveModes<User, Request>(
       try {
         outcome = await invalidate(store, dependencies, current, readCurrentTimestamp(dependencies))
       } catch (error) {
-        throw new E_MASQUERADE_STOP_PROGRESS('stop_commit', stopped, error)
+        throw new E_MASQUERADE_STOP_PROGRESS('stop_commit', stopped, error, expired)
       }
       if (outcome === 'applied') stopped++
       if (outcome === 'expired') expired++
@@ -216,7 +216,7 @@ export async function stopActiveModes<User, Request>(
         try {
           progressed = candidateMoved(row, await read(store, row))
         } catch (error) {
-          throw new E_MASQUERADE_STOP_PROGRESS('read', stopped, error)
+          throw new E_MASQUERADE_STOP_PROGRESS('read', stopped, error, expired)
         }
       }
     }

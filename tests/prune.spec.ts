@@ -70,13 +70,15 @@ test.group('pruneMasquerade', () => {
     f.store.expiredBatch = async () => [candidate, candidate]
     const read = f.store.read.bind(f.store)
     let reads = 0
+    const readFailure = new Error('second read failed')
     f.store.read = async (owner) => {
-      if (++reads === 2) throw new Error('second read failed')
+      if (++reads === 2) throw readFailure
       return read(owner)
     }
     const error = await pruneMasquerade(f.config, f.dependencies).catch((caught: unknown) => caught)
     assert.instanceOf(error, errors.E_MASQUERADE_PRUNE_PROGRESS)
     assert.equal((error as InstanceType<typeof errors.E_MASQUERADE_PRUNE_PROGRESS>).phase, 'read')
+    assert.equal((error as Error).cause, readFailure)
     assert.deepEqual((error as InstanceType<typeof errors.E_MASQUERADE_PRUNE_PROGRESS>).completed, {
       expired: 1,
       eventsDeleted: 1,

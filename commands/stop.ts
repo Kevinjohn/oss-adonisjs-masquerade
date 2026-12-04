@@ -100,11 +100,8 @@ export default class StopCommand extends BaseCommand {
 
   completed(): boolean {
     if (!(this.error instanceof E_MASQUERADE_STOP_PROGRESS)) return false
-    const { phase, stopped, indeterminate } = this.error
-    const operation = this.all ? 'Bulk stop' : 'Stop'
-    this.logger.error(
-      `${operation} failed during ${phase}: confirmed stopped ${stopped} mode(s).${indeterminate ? ' The failed transition may also have committed.' : ''}`
-    )
+    const { message } = this.error
+    this.logger.error(this.all ? `Bulk stop${message.slice('Stop'.length)}` : message)
     return true
   }
 }

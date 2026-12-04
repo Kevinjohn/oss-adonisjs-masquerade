@@ -30,7 +30,7 @@ pruning; it does not change the existing list or stop response contracts.
 
 When a housekeeping operation fails during the pass, Ace exits with code 1 and prints one progress diagnostic with the failed phase and the confirmed counts of expired modes and deleted events. The diagnostic flags any operation that may have committed despite an uncertain acknowledgement. The confirmed counts exclude that operation. Inspect the store before deciding whether to rerun the pass. A later pass can continue from the persisted state.
 
-Ace reports argument or setup failures through its usual error output. Programmatic callers using `Kernel.exec` can read the exception and exit code 1 from the returned command. Match the exception with `instanceof errors.E_MASQUERADE_PRUNE_PROGRESS`. Its code remains `E_MASQUERADE_UNAVAILABLE`.
+Ace reports argument or setup failures through its usual error output. Programmatic callers using `Kernel.exec` can read the exception and exit code 1 from the returned command. Match the exception with `instanceof errors.E_MASQUERADE_PRUNE_PROGRESS`. Its message is the progress diagnostic, its `cause` is the failure behind it, and its code remains `E_MASQUERADE_UNAVAILABLE`.
 
 Expired modes are checked during every pass, regardless of event-retention mode. The command
 re-reads each candidate and uses a conditional transition, so it will not clear a newer mode. A
@@ -121,7 +121,7 @@ node ace masquerade:stop --all
   until it reads an empty batch, a batch makes no progress, or it processes 100 batches. If the scan remains incomplete,
   the command reports the stopped count and asks you to run it again; it does not claim that all
   modes were stopped. If the store fails during the scan, the command exits unsuccessfully and
-  reports the failure phase and the number of confirmed stops. A transition that may have
+  reports the failure phase, the number of confirmed stops and any expired modes it cleared. A transition that may have
   committed is reported separately for both single-actor and bulk stops and excluded from that count.
 - With Lucid, status and bulk stop warn with the namespace, actor ID and incarnation for skipped
   malformed or revision-exhausted rows. A binary key component is shown as a `blobHex` value.

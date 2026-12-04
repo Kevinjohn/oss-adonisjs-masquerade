@@ -103,6 +103,49 @@ test.group('Masquerade exceptions', () => {
     assert.equal(config.code, 'E_MASQUERADE_INVALID_CONFIGURATION')
   })
 
+  test('builds progress exception messages from their own fields', ({ assert }) => {
+    const commitFailure = new errors.E_MASQUERADE_UNKNOWN_COMMIT()
+    const stop = new errors.E_MASQUERADE_STOP_PROGRESS('stop_commit', 2, commitFailure, 1)
+    assert.equal(
+      stop.message,
+      'Stop failed during stop_commit: confirmed stopped 2 mode(s) and cleared 1 expired mode(s). The failed transition may also have committed.'
+    )
+    assert.equal(stop.expired, 1)
+    const legacyStop = new errors.E_MASQUERADE_STOP_PROGRESS('read', 3, new Error('read'))
+    assert.equal(legacyStop.message, 'Stop failed during read: confirmed stopped 3 mode(s).')
+    assert.equal(legacyStop.expired, 0)
+
+    const storeFailure = new Error('store failed')
+    const prune = new errors.E_MASQUERADE_PRUNE_PROGRESS(
+      'expiry_commit',
+      { expired: 4, eventsDeleted: 5 },
+      true,
+      { cause: storeFailure }
+    )
+    assert.equal(
+      prune.message,
+      'Prune failed during expiry_commit: confirmed expired 4 mode(s); confirmed deleted 5 event(s). The failed operation may also have committed.'
+    )
+    assert.equal(prune.cause, storeFailure)
+    const legacyPrune = new errors.E_MASQUERADE_PRUNE_PROGRESS('read', {
+      expired: 0,
+      eventsDeleted: 1,
+    })
+    assert.equal(
+      legacyPrune.message,
+      'Prune failed during read: confirmed expired 0 mode(s); confirmed deleted 1 event(s).'
+    )
+
+    for (const error of [stop, prune]) {
+      assert.equal(error.code, 'E_MASQUERADE_UNAVAILABLE')
+      const { ctx, responseState } = requestContext(fixture(), {})
+      error.handle(error, ctx)
+      assert.deepEqual(responseState.json, {
+        errors: [{ code: 'E_MASQUERADE_UNAVAILABLE', message: 'Masquerade is unavailable' }],
+      })
+    }
+  })
+
   test('uses the AdonisJS runtime exception base for setup errors', ({ assert }) => {
     const setupError = new errors.E_MASQUERADE_INVALID_CONFIGURATION('config')
 

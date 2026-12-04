@@ -4,6 +4,7 @@
 
 - Export `E_MASQUERADE_INVALID_MODE_ROW` from the `errors` namespace.
 - Setup exception messages name the configuration field.
+- Progress exceptions carry their own message; a failed bulk stop reports expired clears.
 
 ## 0.12.2 - 2026-12-02
 

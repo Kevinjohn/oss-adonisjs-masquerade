@@ -160,13 +160,19 @@ class InvalidModeRowException extends Exception {
   }
 }
 
+// The HTTP body keeps the static message, captured before these constructors set their own.
 class StopProgressException extends UnavailableException {
   constructor(
     readonly phase: StopPhase,
     readonly stopped: number,
-    override readonly cause: unknown
+    override readonly cause: unknown,
+    readonly expired: number = 0
   ) {
     super()
+    this.message =
+      `Stop failed during ${phase}: confirmed stopped ${stopped} mode(s)` +
+      (expired ? ` and cleared ${expired} expired mode(s)` : '') +
+      `.${this.indeterminate ? ' The failed transition may also have committed.' : ''}`
   }
 
   get indeterminate(): boolean {
@@ -178,9 +184,15 @@ class PruneProgressException extends UnavailableException {
   constructor(
     readonly phase: PrunePhase,
     readonly completed: PruneResult,
-    readonly indeterminate: boolean = false
+    readonly indeterminate: boolean = false,
+    options?: { cause?: unknown }
   ) {
     super()
+    if (options) this.cause = options.cause
+    this.message =
+      `Prune failed during ${phase}: confirmed expired ${completed.expired} mode(s); ` +
+      `confirmed deleted ${completed.eventsDeleted} event(s).` +
+      (indeterminate ? ' The failed operation may also have committed.' : '')
   }
 }
 
@@ -258,13 +270,15 @@ export const E_MASQUERADE_UNKNOWN_COMMIT = UnknownCommitException
 export const E_MASQUERADE_INVALID_MODE_ROW = InvalidModeRowException
 
 /**
- * Progress confirmed before a bulk stop failed. Its code is `E_MASQUERADE_UNAVAILABLE`.
+ * Progress confirmed before a stop failed: stopped and expired counts, the phase and the cause.
+ * Its message names them; its code and HTTP body are `E_MASQUERADE_UNAVAILABLE`.
  * @class
  */
 export const E_MASQUERADE_STOP_PROGRESS = StopProgressException
 
 /**
- * Counts confirmed before prune failed. Its code is `E_MASQUERADE_UNAVAILABLE`.
+ * Counts confirmed before prune failed, with the phase and the cause. Its message names them; its
+ * code and HTTP body are `E_MASQUERADE_UNAVAILABLE`.
  * @class
  */
 export const E_MASQUERADE_PRUNE_PROGRESS = PruneProgressException
