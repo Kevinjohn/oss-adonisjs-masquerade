@@ -74,6 +74,11 @@ function isSerializationFailure(error: unknown): boolean {
 /**
  * Inject db.connection() in write mode; transaction clients and read replicas are unsupported.
  *
+ * After a failed cleanup or connection release the adapter retires itself and answers every
+ * operation as unavailable. Build it inside the configured `store` factory: the service reopens the
+ * store through that factory after a failure, so a fresh adapter picks up the host's reconnected
+ * pool.
+ *
  * @throws `E_MASQUERADE_INVALID_CONFIGURATION` (field `store`) for an unsupported client or
  * out-of-range retry options.
  *

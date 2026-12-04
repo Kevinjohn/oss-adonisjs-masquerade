@@ -13,6 +13,7 @@
   An invalid limit or instant passed to a bundled store's batch method throws core
   `InvalidArgumentsException`.
 - Bind `masquerade.runtime` as a container singleton that retries a failed build.
+- Reopen the control store after it fails or retires, without retrying the failed write.
 
 ## 0.12.2 - 2026-12-02
 
