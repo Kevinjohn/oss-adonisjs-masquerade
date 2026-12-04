@@ -199,7 +199,17 @@
     "dts": false,
     "treeshake": false,
     "sourcemaps": false,
-    "target": "esnext"
+    "target": "esnext",
+    "outputOptions": {
+      "codeSplitting": {
+        "groups": [
+          {
+            "name": "stubs/main",
+            "test": "stubs/main.ts"
+          }
+        ]
+      }
+    }
   },
   "c8": {
     "reporter": [

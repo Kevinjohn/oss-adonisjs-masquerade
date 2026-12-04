@@ -46,6 +46,14 @@
 - Name clock skew when a transition would move a mode back in time: stop, start and admission
   throw `E_MASQUERADE_CLOCK_INVALID` and log a `store`/`clock` diagnostic. A bulk stop
   (`masquerade:stop --all`) leaves such a row for a later pass as a stall.
+- Configure refuses to add a second control-route profile, including over controls mounted by hand
+  in `start/routes.ts`.
+- `--banner` also generates the form controller.
+- The generated banner renders when no stop route is named `masquerade.stop`.
+- Configure adds optional scaffolds to an existing install without `--force`. It refuses new route
+  files whose `--guard` differs from the guard in the kept `config/masquerade.ts`.
+- Configure warns when it cannot read a custom migrations path.
+- Configure ignores flags from an outer command.
 
 ## 0.12.2 - 2026-12-02
 

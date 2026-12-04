@@ -138,8 +138,11 @@ test.group('Masquerade configure scaffold', (group) => {
       const before = await snapshot(f.root)
       const second = f.command({ namespace: 'support', guard: 'web' })
       await configure(second as never)
-      assert.equal(second.exitCode, 1)
-      assert.isTrue(second.errors.some((message) => message.includes('--force')))
+      assert.equal(second.exitCode, 0, second.errors.join('\n'))
+      assert.include(
+        second.messages[0],
+        'Kept the existing Masquerade files app/services/masquerade_user_provider.ts, config/masquerade.ts, providers/masquerade_native_provider.ts.'
+      )
       assert.deepEqual(await snapshot(f.root), before)
 
       const pathsBeforeForce = await listScaffoldPaths(f.root)
@@ -149,6 +152,7 @@ test.group('Masquerade configure scaffold', (group) => {
       await writeFile(join(f.root, 'unrelated.txt'), 'untouched')
       const forced = f.command({ namespace: 'support', guard: 'web' }, true)
       await configure(forced as never)
+      assert.include(forced.messages[0], '--force replaces the existing Masquerade files')
       const forcedConfig = await readFile(configPath, 'utf8')
       assert.include(forcedConfig, 'namespace: "support"')
       assert.include(forcedConfig, "contextEnforcement: 'enforce'")
@@ -202,7 +206,21 @@ test.group('Masquerade configure scaffold', (group) => {
         "Access: {{ masquerade.access === 'edit' ? 'Can edit' : 'View only' }}.</p>"
       )
       assert.include(output.banner!, 'datetime="{{ masquerade.expiresAt }}">')
-      assert.include(output.banner!, 'action="{{ route(\'masquerade.stop\') }}">')
+      assert.include(output.banner!, '@if(masquerade.stopUrl)')
+      assert.include(output.banner!, 'action="{{ masquerade.stopUrl }}">')
+      assert.notInclude(output.banner!, 'route(')
+      assert.isTrue(
+        configured.messages.some((message) =>
+          message.includes(
+            'as routes named masquerade.status, masquerade.start and masquerade.stop'
+          )
+        )
+      )
+      assert.isTrue(
+        configured.messages.some((message) =>
+          message.includes('The banner shows its stop form only when a POST route is named')
+        )
+      )
       assert.include(output.banner!, '{{ csrfField() }}')
       assert.include(output.banner!, 'name="_masqueradeContext"')
       assert.include(output.banner!, 'masquerade.contextToken')
@@ -220,9 +238,20 @@ test.group('Masquerade configure scaffold', (group) => {
           ? import.meta.resolve('@kevinjohn/adonisjs-masquerade/http')
           : new URL('../src/http/main.ts', import.meta.url).href
       const source = await readFile(middlewarePath, 'utf8')
+      // A host may name its stop route differently; the fake router answers both cases.
+      const routerPath = join(f.root, 'fake_router.mjs')
+      await writeFile(
+        routerPath,
+        `export const routes = new Map()
+export default { find: (name, domain, method, nameOnly) =>
+  nameOnly && method === 'POST' && domain === undefined ? (routes.get(name) ?? null) : null }\n`
+      )
+      const { routes } = await import(pathToFileURL(routerPath).href)
       await writeFile(
         middlewarePath,
-        source.replace('@kevinjohn/adonisjs-masquerade/http', httpModule)
+        source
+          .replace('@kevinjohn/adonisjs-masquerade/http', httpModule)
+          .replace('@adonisjs/core/services/router', pathToFileURL(routerPath).href)
       )
       const module = await import(pathToFileURL(middlewarePath).href)
       const middleware = new module.default()
@@ -302,12 +331,18 @@ test.group('Masquerade configure scaffold', (group) => {
       const authenticated = await run('effective', true)
       assert.equal(statusReads, 0)
       assert.isTrue(authenticated.admissionCalled)
-      assert.lengthOf(authenticated.edge, 1)
+      assert.lengthOf(authenticated.edge, 2)
       assert.deepEqual(authenticated.edge[0].masquerade, status)
       assert.isFunction(authenticated.edge[0].masqueradeContextField)
+      assert.deepEqual(authenticated.edge[1], { masquerade: { ...status, stopUrl: undefined } })
       assert.equal(authenticated.headers.get('Cache-Control'), 'private, no-store')
       assert.deepEqual(authenticated.varies, [['Accept', 'X-Masquerade-Context']])
-      assert.deepEqual(authenticated.inertia, [{ masquerade: status }])
+      assert.deepEqual(authenticated.inertia, [{ masquerade: { ...status, stopUrl: undefined } }])
+      routes.set('masquerade.stop', { pattern: '/masquerade/stop' })
+      const named = await run('effective', true)
+      assert.deepEqual(named.edge[1], {
+        masquerade: { ...status, stopUrl: '/masquerade/stop' },
+      })
       assert.isTrue(authenticated.continued)
       const authenticatedDuringOutage = await run('effective', true, true)
       assert.equal(statusReads, 0)
@@ -326,16 +361,14 @@ test.group('Masquerade configure scaffold', (group) => {
     try {
       await f.fs.create('config/limiter.ts', 'export default {}')
       await f.fs.create('start/masquerade_limiter.ts', 'tuned limiter')
-      const refused = f.command({ 'namespace': 'support', 'guard': 'web', 'control-routes': true })
-      await configure(refused as never)
-      assert.equal(refused.exitCode, 1)
-      assert.isTrue(
-        refused.errors.some((message) => message.includes('start/masquerade_limiter.ts'))
+      const routes = f.command({ 'namespace': 'support', 'guard': 'web', 'control-routes': true })
+      await configure(routes as never)
+      assert.equal(routes.exitCode, 0, routes.errors.join('\n'))
+      assert.include(
+        routes.messages[0],
+        'Kept the existing Masquerade files start/masquerade_limiter.ts.'
       )
-      assert.deepEqual(await listScaffoldPaths(f.root), [])
-      const scaffold = f.command({ namespace: 'support', guard: 'web' })
-      await configure(scaffold as never)
-      assert.equal(scaffold.exitCode, 0)
+      assert.isTrue(await f.fs.exists('start/masquerade_routes.ts'))
       assert.equal(await f.fs.contents('start/masquerade_limiter.ts'), 'tuned limiter')
     } finally {
       await f.dispose()
@@ -363,6 +396,187 @@ test.group('Masquerade configure scaffold', (group) => {
     }
   })
 
+  test('adds optional scaffolds to an existing install without --force', async ({ assert, fs }) => {
+    const f = await configureFixture(fs)
+    try {
+      const base = await runCommand(f, { namespace: 'support', guard: 'web' })
+      assert.equal(base.exitCode, 0)
+      const configPath = join(f.root, 'config/masquerade.ts')
+      await writeFile(configPath, '// Host-implemented callbacks\n' + (await readFile(configPath)))
+      const config = await readFile(configPath)
+      const before = await listScaffoldPaths(f.root)
+      const migrations = before.filter((path) => path.startsWith('database/migrations/'))
+
+      const banner = await runCommand(f, { namespace: 'support', guard: 'web', banner: true })
+      assert.equal(banner.exitCode, 0, banner.errors.join('\n'))
+      assert.deepEqual(await readFile(configPath), config)
+      const paths = await listScaffoldPaths(f.root)
+      for (const file of [
+        'app/middleware/share_masquerade_status_middleware.ts',
+        'resources/views/components/masquerade/banner.edge',
+        'app/controllers/masquerade_form_controller.ts',
+      ])
+        assert.include(paths, file)
+      assert.deepEqual(
+        paths.filter((path) => path.startsWith('database/migrations/')),
+        migrations
+      )
+      assert.include(f.registered, 'router:after:#middleware/share_masquerade_status_middleware')
+      assert.include(banner.messages[0], 'config/masquerade.ts')
+      assert.include(banner.messages[0], 'Rerun with --force to replace every listed file')
+    } finally {
+      await f.dispose()
+    }
+  })
+
+  test('generates the form controller and form routes whenever the banner is requested', async ({
+    assert,
+    fs,
+  }) => {
+    const f = await configureFixture(fs)
+    try {
+      await f.fs.create('config/limiter.ts', 'export default {}')
+      const flags = {
+        'namespace': 'support',
+        'guard': 'web',
+        'banner': true,
+        'control-routes': true,
+      }
+      const configured = await runCommand(f, flags)
+      assert.equal(configured.exitCode, 0)
+      assert.isTrue(await f.fs.exists('app/controllers/masquerade_form_controller.ts'))
+      assert.isTrue(await f.fs.exists('start/masquerade_form_routes.ts'))
+      assert.isFalse(await f.fs.exists('start/masquerade_routes.ts'))
+      assert.include(f.registered, 'preload:#start/masquerade_form_routes')
+      assert.notInclude(f.registered, 'preload:#start/masquerade_routes')
+      assert.include(configured.messages[0], '--banner also generates the form controller')
+    } finally {
+      await f.dispose()
+    }
+  })
+
+  test('refuses a second control-route profile and reruns the same profile', async ({
+    assert,
+    fs,
+  }) => {
+    const f = await configureFixture(fs)
+    try {
+      await f.fs.create('config/limiter.ts', 'export default {}')
+      const json = { 'namespace': 'support', 'guard': 'web', 'control-routes': true }
+      const first = await runCommand(f, json)
+      assert.equal(first.exitCode, 0)
+      const before = await snapshot(f.root)
+      for (const flags of [{ ...json, 'form-controller': true }, { 'form-controller': true }]) {
+        const switched = await runCommand(f, { namespace: 'support', guard: 'web', ...flags }, true)
+        assert.equal(switched.exitCode, 1)
+        assert.match(
+          switched.errors[0],
+          /^start\/masquerade_routes\.ts .*#start\/masquerade_routes/
+        )
+        assert.deepEqual(await snapshot(f.root), before)
+        assert.isFalse(await f.fs.exists('start/masquerade_form_routes.ts'))
+      }
+      assert.notInclude(f.registered, 'preload:#start/masquerade_form_routes')
+      const rerun = await runCommand(f, json, true)
+      assert.equal(rerun.exitCode, 0)
+    } finally {
+      await f.dispose()
+    }
+
+    const preloaded = await configureFixture(fs)
+    try {
+      await preloaded.fs.create('config/limiter.ts', 'export default {}')
+      await preloaded.fs.create(
+        'adonisrc.ts',
+        "export default { preloads: [() => import('#start/masquerade_form_routes')] }"
+      )
+      const refused = await runCommand(preloaded, {
+        'namespace': 'support',
+        'guard': 'web',
+        'control-routes': true,
+      })
+      assert.equal(refused.exitCode, 1)
+      assert.include(refused.errors[0], '#start/masquerade_form_routes')
+      assert.deepEqual(await listScaffoldPaths(preloaded.root), [])
+    } finally {
+      await preloaded.dispose()
+    }
+  })
+
+  test('refuses route profiles that duplicate controls mounted by hand in start/routes.ts', async ({
+    assert,
+    fs,
+  }) => {
+    const cases = [
+      ['runtime.registerRoutes(router, options)', { 'control-routes': true }, 'JSON'],
+      ['runtime.registerRoutes(router, options)', { banner: true }, 'JSON'],
+      ['runtime.registerRoutes(router, options)', { 'form-controller': true }, 'JSON'],
+      ["import('#controllers/masquerade_form_controller')", { 'control-routes': true }, 'form'],
+      [
+        "import('#controllers/masquerade_form_controller')",
+        { 'control-routes': true, 'form-controller': true },
+        'form',
+      ],
+    ] as const
+    for (const [routes, flags, profile] of cases) {
+      const f = await configureFixture(fs)
+      try {
+        await f.fs.create('config/limiter.ts', 'export default {}')
+        await f.fs.create('start/routes.ts', routes)
+        const refused = await runCommand(f, { namespace: 'support', guard: 'web', ...flags })
+        assert.equal(refused.exitCode, 1, JSON.stringify(flags))
+        assert.match(refused.errors[0], new RegExp(`^start/routes\\.ts .* ${profile} `))
+        assert.deepEqual(await listScaffoldPaths(f.root), [])
+      } finally {
+        await f.dispose()
+      }
+    }
+
+    const sameProfile = await configureFixture(fs)
+    try {
+      await sameProfile.fs.create(
+        'start/routes.ts',
+        "import('#controllers/masquerade_form_controller')"
+      )
+      const banner = await runCommand(sameProfile, {
+        namespace: 'support',
+        guard: 'web',
+        banner: true,
+      })
+      assert.equal(banner.exitCode, 0, banner.errors.join('\n'))
+    } finally {
+      await sameProfile.dispose()
+    }
+  })
+
+  test('refuses new route files whose guard differs from the kept config', async ({
+    assert,
+    fs,
+  }) => {
+    const f = await configureFixture(fs)
+    try {
+      await f.fs.create('config/limiter.ts', 'export default {}')
+      const first = await runCommand(f, { namespace: 'support', guard: 'web' })
+      assert.equal(first.exitCode, 0)
+      const before = await snapshot(f.root)
+      const routes = { 'namespace': 'support', 'control-routes': true }
+      const refused = await runCommand(f, { ...routes, guard: 'admin' })
+      assert.equal(refused.exitCode, 1)
+      assert.match(refused.errors[0], /^config\/masquerade\.ts .* web, but --guard is admin\./)
+      assert.deepEqual(await snapshot(f.root), before)
+
+      const configPath = join(f.root, 'config/masquerade.ts')
+      const config = await readFile(configPath, 'utf8')
+      await writeFile(configPath, config.replace('guard: "web"', 'guard: rawGuardName'))
+      const unreadable = await runCommand(f, { ...routes, guard: 'web' })
+      assert.equal(unreadable.exitCode, 0, unreadable.errors.join('\n'))
+      assert.include(unreadable.warnings[0], 'Could not read the guard in config/masquerade.ts')
+      assert.isTrue(await f.fs.exists('start/masquerade_routes.ts'))
+    } finally {
+      await f.dispose()
+    }
+  })
+
   test('reads a numeric namespace as it was typed', async ({ assert, fs }) => {
     const f = await configureFixture(fs)
     const argv = process.argv
@@ -376,6 +590,36 @@ test.group('Masquerade configure scaffold', (group) => {
     } finally {
       process.argv = argv
       await f.dispose()
+    }
+  })
+
+  test('ignores namespace flags in process.argv that Ace did not parse for configure', async ({
+    assert,
+    fs,
+  }) => {
+    const argv = process.argv
+    try {
+      for (const [outer, parsed, expected] of [
+        [['--namespace=foo'], 'bar', '"bar"'],
+        [['--namespace=0123'], 123, '"0123"'],
+        [['--namespace=foo', '--namespace', '0123'], 123, '"0123"'],
+        [['--namespace=0050'], 123, '"123"'],
+      ] as const) {
+        const f = await configureFixture(fs)
+        try {
+          process.argv = [...argv, ...outer]
+          const configured = await runCommand(f, { namespace: parsed, guard: 'web' })
+          assert.equal(configured.exitCode, 0, configured.errors.join('\n'))
+          assert.include(
+            await readFile(join(f.root, 'config/masquerade.ts'), 'utf8'),
+            `namespace: ${expected}`
+          )
+        } finally {
+          await f.dispose()
+        }
+      }
+    } finally {
+      process.argv = argv
     }
   })
 
@@ -710,6 +954,49 @@ test.group('Masquerade configure scaffold', (group) => {
     }
   })
 
+  test('warns when it cannot read a custom migrations path and uses the default folder', async ({
+    assert,
+    fs,
+  }) => {
+    const sqlite = "{ client: 'better-sqlite3', migrations: { paths: ['database/custom'] } }"
+    for (const [declarations, connections, level] of [
+      [`const sqlite = ${sqlite}`, '{ sqlite: sqlite }', 'connections.sqlite'],
+      [
+        `const base = ${sqlite}`,
+        "{ sqlite: { ...base, client: 'better-sqlite3' } }",
+        'connections.sqlite',
+      ],
+      [`const sqlite = ${sqlite}`, '{ sqlite }', 'connections'],
+      [
+        "const migrations = { paths: ['database/custom'] }",
+        "{ sqlite: { client: 'better-sqlite3', migrations: migrations } }",
+        'connections.sqlite.migrations',
+      ],
+      ['', "{ sqlite: { client: 'better-sqlite3' } }", undefined],
+    ] as const) {
+      const f = await configureFixture(fs, false)
+      try {
+        await writeFile(
+          join(f.root, 'config/database.ts'),
+          `import { defineConfig } from '@adonisjs/lucid'\n${declarations}\nexport default defineConfig({ connection: 'sqlite', connections: ${connections} })\n`
+        )
+        const configured = await runCommand(f, { namespace: 'support', guard: 'web' })
+        assert.equal(configured.exitCode, 0, configured.errors.join('\n'))
+        assert.deepEqual(
+          configured.warnings,
+          level
+            ? [
+                `Could not read ${level} in config/database.ts, so the migrations go to the default folder database/migrations. Move them if your migrations belong elsewhere.`,
+              ]
+            : []
+        )
+        assert.lengthOf(await readdir(join(f.root, 'database/migrations')), 2)
+      } finally {
+        await f.dispose()
+      }
+    }
+  })
+
   test('force reruns retain the nested migration identity and create the schema once', async ({
     assert,
     fs,
@@ -754,7 +1041,7 @@ test.group('Masquerade configure scaffold', (group) => {
       )
       const rerun = f.command(flags)
       await configure(rerun as never)
-      assert.equal(rerun.exitCode, 1)
+      assert.equal(rerun.exitCode, 0, rerun.errors.join('\n'))
       assert.deepEqual(await readdir(directory), ['prior#archive'])
       for (const [file, source] of sources)
         assert.equal(await readFile(join(nested, file), 'utf8'), source)
@@ -1112,6 +1399,7 @@ async function configureFixture(fs: FileSystem, boot = true) {
   ) {
     const messages: string[] = []
     const errors: string[] = []
+    const warnings: string[] = []
     const prompts: string[] = []
     let answer = 0
     let onError: ((error: unknown) => void) | undefined
@@ -1169,6 +1457,9 @@ async function configureFixture(fs: FileSystem, boot = true) {
         error(message: string) {
           errors.push(message)
         },
+        warning(message: string) {
+          warnings.push(message)
+        },
       },
       exitCode: 0,
       force,
@@ -1178,6 +1469,7 @@ async function configureFixture(fs: FileSystem, boot = true) {
       },
       messages,
       errors,
+      warnings,
       prompts,
     }
     return configCommand
@@ -1192,6 +1484,16 @@ async function configureFixture(fs: FileSystem, boot = true) {
       await app.terminate()
     },
   }
+}
+
+async function runCommand(
+  f: Awaited<ReturnType<typeof configureFixture>>,
+  flags: Record<string, unknown>,
+  force = false
+) {
+  const command = f.command(flags, force)
+  await configure(command as never)
+  return command
 }
 
 async function listScaffoldPaths(root: string): Promise<string[]> {
