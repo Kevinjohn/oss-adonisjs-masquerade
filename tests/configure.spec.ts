@@ -517,6 +517,36 @@ export default { find: (name, domain, method, nameOnly) =>
     }
   })
 
+  test('ignores namespace flags in process.argv that Ace did not parse for configure', async ({
+    assert,
+    fs,
+  }) => {
+    const argv = process.argv
+    try {
+      for (const [outer, parsed, expected] of [
+        [['--namespace=foo'], 'bar', '"bar"'],
+        [['--namespace=0123'], 123, '"0123"'],
+        [['--namespace=foo', '--namespace', '0123'], 123, '"0123"'],
+        [['--namespace=0050'], 123, '"123"'],
+      ] as const) {
+        const f = await configureFixture(fs)
+        try {
+          process.argv = [...argv, ...outer]
+          const configured = await runCommand(f, { namespace: parsed, guard: 'web' })
+          assert.equal(configured.exitCode, 0, configured.errors.join('\n'))
+          assert.include(
+            await readFile(join(f.root, 'config/masquerade.ts'), 'utf8'),
+            `namespace: ${expected}`
+          )
+        } finally {
+          await f.dispose()
+        }
+      }
+    } finally {
+      process.argv = argv
+    }
+  })
+
   test('rejects repeated or valueless namespace flags without substituting a prompt', async ({
     assert,
     fs,

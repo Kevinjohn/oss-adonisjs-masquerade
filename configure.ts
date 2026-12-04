@@ -294,11 +294,16 @@ async function readOption(
 ): Promise<string | undefined> {
   const value = command.parsedFlags[key]
   if (value === undefined) return command.prompt.ask(label)
-  if (typeof value !== 'string' && typeof value !== 'number') return undefined
-  // Ace converts numeric-looking flags before configure sees them. Preserve the supplied text.
-  const values = readRawFlags(key, process.argv.slice(2))
-  if (values.length > 1 || (values.length === 1 && values[0] === undefined)) return undefined
-  return values[0] ?? String(value)
+  if (typeof value === 'string') return value
+  if (typeof value !== 'number') return undefined
+  // Ace converts numeric-looking flags before configure sees them. Preserve the supplied text only
+  // when it parses to Ace's value: process.argv can belong to an outer command.
+  const texts = new Set(
+    readRawFlags(key, process.argv.slice(2)).filter(
+      (text): text is string => text !== undefined && text.trim() !== '' && Number(text) === value
+    )
+  )
+  return texts.size === 1 ? [...texts][0] : String(value)
 }
 
 function readRawFlags(name: string, argv: readonly string[]): (string | undefined)[] {
