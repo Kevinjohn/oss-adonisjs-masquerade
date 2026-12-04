@@ -27,7 +27,9 @@ export function reportDiagnostic(
   } catch {}
 }
 
+/** Tell the host logger that a delivery failed, then hand the error to the failure reporter. */
 function reportFailure(dependencies: ObserverDependencies, error: unknown): void {
+  reportDiagnostic(dependencies, 'observer', 'deliver', 'E_MASQUERADE_UNAVAILABLE')
   try {
     Promise.resolve(dependencies.observerErrorHandler?.(error)).catch(() => {
       reportDiagnostic(dependencies, 'observer', 'error_reporter', 'E_MASQUERADE_UNAVAILABLE')

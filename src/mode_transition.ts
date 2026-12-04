@@ -1,10 +1,11 @@
 import {
+  E_MASQUERADE_CLOCK_INVALID,
   E_MASQUERADE_INVALID_TRANSITION,
   E_MASQUERADE_STORE_UNAVAILABLE,
   E_MASQUERADE_UNKNOWN_COMMIT,
 } from './errors.ts'
 import { randomBytes } from 'node:crypto'
-import { observe, reportUnknown } from './observers.ts'
+import { observe, reportDiagnostic, reportUnknown } from './observers.ts'
 import type { ObserverDependencies } from './observers.ts'
 import type {
   ActiveModeRow,
@@ -40,6 +41,29 @@ export function createIdleRowAfterTransition(row: ActiveModeRow, event: AuditEve
     startedAt: null,
     expiresAt: null,
   }
+}
+
+/**
+ * Whether this clock is behind the row's last update, so a transition at `at` would move the row
+ * back in time, as under clock skew between nodes. Reports a `store`/`clock` diagnostic when it is.
+ */
+export function isClockBehindRow(
+  dependencies: ObserverDependencies,
+  row: ModeRow | null,
+  at: string
+): boolean {
+  if (!row || row.updatedAt <= at) return false
+  reportDiagnostic(dependencies, 'store', 'clock', 'E_MASQUERADE_UNAVAILABLE')
+  return true
+}
+
+/** Refuse a transition at `at` that would move the row back in time; see `isClockBehindRow`. */
+export function requireClockPastRow(
+  dependencies: ObserverDependencies,
+  row: ModeRow | null,
+  at: string
+): void {
+  if (isClockBehindRow(dependencies, row, at)) throw new E_MASQUERADE_CLOCK_INVALID()
 }
 
 /** Apply one audited transition; callers decide what a conflict means. */

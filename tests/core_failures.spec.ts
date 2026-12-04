@@ -2,6 +2,8 @@
 // and permissions throws, and races. Happy paths go to core_service.spec.ts, admission to
 // core_admission.spec.ts. Fixtures: fixture() and errorCode() in tests/helpers/core.ts.
 import { test } from '@japa/runner'
+import { errors as authErrors } from '@adonisjs/auth'
+import { Exception } from '@adonisjs/core/exceptions'
 import { errors } from '../index.ts'
 import { fixture, errorCode } from './helpers/core.ts'
 
@@ -136,17 +138,16 @@ test('observer sync throws, rejected promises and rejected reporter cannot alter
   assert.isTrue(startedMode.isMasquerading)
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(f.failures, [failure, failure])
-  assert.deepEqual(f.diagnostics, [
-    {
-      category: 'observer',
-      operation: 'error_reporter',
-      code: 'E_MASQUERADE_UNAVAILABLE',
-    },
-    {
-      category: 'observer',
-      operation: 'error_reporter',
-      code: 'E_MASQUERADE_UNAVAILABLE',
-    },
+  const entry = (operation: string) => ({
+    category: 'observer',
+    operation,
+    code: 'E_MASQUERADE_UNAVAILABLE',
+  })
+  assert.sameDeepMembers(f.diagnostics, [
+    entry('deliver'),
+    entry('deliver'),
+    entry('error_reporter'),
+    entry('error_reporter'),
   ])
   assert.notInclude(JSON.stringify(f.diagnostics), failure.message)
   assert.lengthOf(f.store.events, 1)
@@ -290,6 +291,50 @@ test('authority and permissions failures log safe categories while preserving un
     { category: 'control', operation: 'start', code: 'E_MASQUERADE_UNAVAILABLE' },
   ])
   assert.notInclude(JSON.stringify(stamp.diagnostics), 'private stamp case')
+})
+
+test('unexpected actor authentication failures log one diagnostic; refusals log none', async ({
+  assert,
+}) => {
+  const entry = {
+    category: 'authority',
+    operation: 'authenticate_actor',
+    code: 'E_MASQUERADE_UNAVAILABLE',
+  }
+  const adapterFailure = new errors.E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
+  const unknown = new Error('private adapter failure')
+  for (const [failure, expected] of [
+    [adapterFailure, [entry]],
+    [unknown, [entry]],
+    [new errors.E_MASQUERADE_NOT_ALLOWED(), []],
+    [new authErrors.E_UNAUTHORIZED_ACCESS('native', { guardDriverName: 'session' }), []],
+    // A custom adapter's own client error, such as a suspended operator, keeps its status.
+    [new Exception('Suspended', { status: 403, code: 'E_SUSPENDED' }), []],
+  ] as const) {
+    const f = fixture()
+    const service = await f.create()
+    f.dependencies.authenticateActor = async () => {
+      throw failure
+    }
+    let error: unknown
+    try {
+      await service.status({})
+    } catch (caught) {
+      error = caught
+    }
+    assert.deepEqual(f.diagnostics, expected)
+    if (failure === unknown) {
+      assert.instanceOf(error, errors.E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED)
+      assert.strictEqual((error as Error).cause, unknown)
+      assert.notInclude(JSON.stringify(f.diagnostics), 'private')
+    } else assert.strictEqual(error, failure)
+  }
+
+  const invalid = fixture()
+  const invalidService = await invalid.create()
+  invalid.dependencies.authenticateActor = async () => ({ id: '' }) as never
+  assert.equal(await errorCode(() => invalidService.status({})), 'E_MASQUERADE_UNAVAILABLE')
+  assert.deepEqual(invalid.diagnostics, [entry])
 })
 
 test('malformed inspection stamps log a bounded authority diagnostic and leave active state intact', async ({

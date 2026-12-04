@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { listActiveModes, MAX_ACTIVE_MODE_LIMIT } from '../src/active_modes.ts'
+import { errors } from '../index.ts'
 import { errorCode, fixture } from './helpers/core.ts'
 
 test.group('active mode listing', () => {
@@ -104,10 +105,14 @@ test.group('active mode listing', () => {
       'E_MASQUERADE_UNAVAILABLE'
     )
     Object.defineProperty(f.store, 'activeBatch', { value: undefined })
-    assert.equal(
-      await errorCode(() => listActiveModes(f.config, f.dependencies)),
-      'E_MASQUERADE_UNAVAILABLE'
-    )
+    let missing: unknown
+    try {
+      await listActiveModes(f.config, f.dependencies)
+    } catch (error) {
+      missing = error
+    }
+    assert.instanceOf(missing, errors.E_MASQUERADE_INVALID_STORE)
+    assert.equal((missing as { field?: string }).field, 'store.activeBatch')
   })
 })
 

@@ -22,7 +22,7 @@ import { MasqueradeRuntime } from './runtime.ts'
 import { guardRegistration } from './guard_registration.ts'
 import type { NativeGuardDriver } from './guard_registration.ts'
 import { routeGuards } from './route_guards.ts'
-import { selectRouteGuard } from './route_guard_selection.ts'
+import { classifyRouteGuard } from './route_guard_selection.ts'
 import { mountControlRoutes } from '../http/control_routes.ts'
 import { openedControlStore } from '../control_store_lifetime.ts'
 import type { ControlStoreOpener } from '../control_store.ts'
@@ -169,14 +169,34 @@ export async function createRuntime(
   fakes?: MasqueradeFakes
 ): Promise<MasqueradeRuntime> {
   const emitter = await app.container.make('emitter')
-  const selectGuard = (ctx: HttpContext) =>
-    selectRouteGuard({
+  // A request selects its guard up to three times; log an invalid selection on the first only.
+  const loggedInvalidSelection = new WeakSet<HttpContext>()
+  const selectGuard = (ctx: HttpContext) => {
+    const { guards, selection } = classifyRouteGuard({
       route: ctx.route,
       defaultGuard: wiring.effectiveGuardName,
       effectiveRawGuards: wiring.effectiveRawGuards,
       registeredRawGuards: wiring.registeredRawGuardNames,
       primaryRawGuard: wiring.native.guard ?? wiring.native.authority.guard,
     })
+    if (selection.kind !== 'invalid') return selection
+    if (!loggedInvalidSelection.has(ctx)) {
+      loggedInvalidSelection.add(ctx)
+      // A throwing host logger must not replace the unavailable response.
+      try {
+        ctx.logger?.error(
+          {
+            code: 'E_MASQUERADE_UNAVAILABLE',
+            component: 'guard_wiring',
+            reason: selection.reason,
+            guards,
+          },
+          'Masquerade cannot select one actor guard for the route'
+        )
+      } catch {}
+    }
+    throw new E_MASQUERADE_GUARD_WIRING()
+  }
   const service = await createMasqueradeService(wiring.config, {
     environment: app.nodeEnvironment,
     authenticateActor: (ctx) => {

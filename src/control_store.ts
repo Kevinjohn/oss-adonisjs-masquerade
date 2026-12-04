@@ -1,4 +1,8 @@
-import { E_MASQUERADE_INVALID_STORE, E_MASQUERADE_STORE_UNAVAILABLE } from './errors.ts'
+import {
+  E_MASQUERADE_INVALID_CONFIGURATION,
+  E_MASQUERADE_INVALID_STORE,
+  E_MASQUERADE_STORE_UNAVAILABLE,
+} from './errors.ts'
 import type { MasqueradeSetupErrorField } from './error_types.ts'
 import type { ControlStore, RequestControlStore } from './types.ts'
 
@@ -30,7 +34,11 @@ export function requireStoreCapabilities<K extends keyof ControlStore>(
   return store as RequestControlStore & Pick<ControlStore, K>
 }
 
-/** Resolve the host store and validate the capabilities needed by its caller. */
+/**
+ * Resolve the host store and validate the capabilities needed by its caller. A setup error from the
+ * factory is rethrown unchanged; any other factory failure becomes `E_MASQUERADE_STORE_UNAVAILABLE`
+ * with the original error as its `cause`.
+ */
 export async function openControlStore<K extends keyof ControlStore>(
   factory: () => Promise<RequestControlStore>,
   environment: string,
@@ -39,8 +47,13 @@ export async function openControlStore<K extends keyof ControlStore>(
   let store: RequestControlStore
   try {
     store = await factory()
-  } catch {
-    throw new E_MASQUERADE_STORE_UNAVAILABLE()
+  } catch (error) {
+    if (
+      error instanceof E_MASQUERADE_INVALID_CONFIGURATION ||
+      error instanceof E_MASQUERADE_INVALID_STORE
+    )
+      throw error
+    throw new E_MASQUERADE_STORE_UNAVAILABLE({ cause: error })
   }
   if (!store) throw new E_MASQUERADE_INVALID_STORE('store')
   if (store.testOnly && environment !== 'test')
