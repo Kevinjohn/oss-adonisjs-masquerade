@@ -128,7 +128,7 @@ class InvalidConfigurationException extends RuntimeException {
   static message = 'Invalid masquerade configuration'
 
   constructor(readonly field: MasqueradeSetupErrorField) {
-    super()
+    super(`Invalid masquerade configuration: ${field}`)
   }
 }
 
@@ -138,7 +138,7 @@ class InvalidStoreException extends RuntimeException {
   static message = 'Invalid masquerade store for environment'
 
   constructor(readonly field: MasqueradeSetupErrorField) {
-    super()
+    super(`Invalid masquerade store for environment: ${field}`)
   }
 }
 
@@ -233,13 +233,13 @@ export const E_MASQUERADE_CONTEXT_REQUIRED = ContextRequiredException
 export const E_MASQUERADE_UNAVAILABLE = UnavailableException
 
 /**
- * Invalid masquerade configuration.
+ * Invalid masquerade configuration. The message and `.field` name the field.
  * @class
  */
 export const E_MASQUERADE_INVALID_CONFIGURATION = InvalidConfigurationException
 
 /**
- * Invalid masquerade store for environment.
+ * Invalid masquerade store for environment. The message and `.field` name the field.
  * @class
  */
 export const E_MASQUERADE_INVALID_STORE = InvalidStoreException

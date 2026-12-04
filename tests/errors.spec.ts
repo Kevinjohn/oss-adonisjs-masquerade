@@ -91,6 +91,18 @@ test.group('Masquerade exceptions', () => {
     }
   })
 
+  test('names the field in setup exception messages', ({ assert }) => {
+    const store = new errors.E_MASQUERADE_INVALID_STORE('store.activeBatch')
+    const config = new errors.E_MASQUERADE_INVALID_CONFIGURATION('authority')
+
+    assert.equal(store.message, 'Invalid masquerade store for environment: store.activeBatch')
+    assert.equal(store.field, 'store.activeBatch')
+    assert.equal(store.code, 'E_MASQUERADE_INVALID_STORE')
+    assert.equal(config.message, 'Invalid masquerade configuration: authority')
+    assert.equal(config.field, 'authority')
+    assert.equal(config.code, 'E_MASQUERADE_INVALID_CONFIGURATION')
+  })
+
   test('uses the AdonisJS runtime exception base for setup errors', ({ assert }) => {
     const setupError = new errors.E_MASQUERADE_INVALID_CONFIGURATION('config')
 

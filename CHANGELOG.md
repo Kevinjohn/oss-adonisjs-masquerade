@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Export `E_MASQUERADE_INVALID_MODE_ROW` from the `errors` namespace.
+- Setup exception messages name the configuration field.
 
 ## 0.12.2 - 2026-12-02
 
