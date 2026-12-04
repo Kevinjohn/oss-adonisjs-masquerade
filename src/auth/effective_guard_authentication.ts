@@ -8,13 +8,30 @@ import { contextEnforcement } from '../integration/context_enforcement.ts'
 import { resolveRuntime } from '../integration/runtime.ts'
 import type { ResolvedContext } from '../types.ts'
 
-type Authenticated<User> = { kind: 'authenticated'; user: User; context?: ResolvedContext }
+type Authenticated<User> = {
+  kind: 'authenticated'
+  user: User
+  context?: ResolvedContext
+  /** The raw guard and the raw user it held at admission, on an effective route only. */
+  admittedBy?: { raw: GuardContract<unknown>; actor: unknown }
+}
 
 type AuthenticationState<User> =
   | { kind: 'unattempted' }
   | { kind: 'pending'; promise: Promise<User> }
   | Authenticated<User>
   | { kind: 'rejected' }
+
+/**
+ * The raw user each request was admitted for. Admission is memoised per request, so every facade
+ * of the request compares the raw guard against this user rather than the one it sees later.
+ */
+const admittedActors = new WeakMap<HttpContext, unknown>()
+
+/** Whether the raw guard still holds the user the request was admitted for. */
+function stillAdmitted(admittedBy: { raw: GuardContract<unknown>; actor: unknown }): boolean {
+  return admittedBy.raw.isAuthenticated && admittedBy.raw.user === admittedBy.actor
+}
 
 /** Request-local native authentication shared by both effective guard transports. */
 export class EffectiveGuardAuthentication<User> {
@@ -36,8 +53,14 @@ export class EffectiveGuardAuthentication<User> {
     return this.#state.kind !== 'unattempted'
   }
 
+  /**
+   * The authenticated outcome while it still holds. After a raw login or logout in the same
+   * request, an effective outcome no longer describes the raw guard and reads as unauthenticated.
+   */
   get authenticated(): Authenticated<User> | undefined {
-    return this.#state.kind === 'authenticated' ? this.#state : undefined
+    if (this.#state.kind !== 'authenticated') return undefined
+    const { admittedBy } = this.#state
+    return admittedBy && !stillAdmitted(admittedBy) ? undefined : this.#state
   }
 
   #unauthorized() {
@@ -82,12 +105,17 @@ export class EffectiveGuardAuthentication<User> {
     const admitted = await runtime.admit(this.#ctx)
     contextEnforcement.assertContextEnforced(this.#ctx, admitted.context)
     const raw = this.#ctx.auth.use(selected.raw as never) as GuardContract<User>
-    // Admission describes the effective user for this request. A raw logout still ends authentication.
+    // Admission describes the effective user for this request. A raw logout or a raw login as
+    // someone else ends authentication; the request is never admitted again (I10).
     if (!raw.isAuthenticated) throw this.#unauthorized()
+    if (!admittedActors.has(this.#ctx)) admittedActors.set(this.#ctx, raw.user)
+    const admittedBy = { raw, actor: admittedActors.get(this.#ctx) }
+    if (!stillAdmitted(admittedBy)) throw this.#unauthorized()
     return {
       kind: 'authenticated',
       user: admitted.effective.user as User,
       context: admitted.context,
+      admittedBy,
     }
   }
 

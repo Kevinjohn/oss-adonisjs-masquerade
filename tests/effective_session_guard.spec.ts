@@ -405,3 +405,70 @@ test('boot refuses an effective session guard that wraps another registered raw 
   )
   assert.equal(inline.effectiveRawGuards.web_effective, 'web')
 })
+
+test('a raw logout or login as another user ends the admitted effective user for the request', async ({
+  assert,
+}) => {
+  const actor = { id: 'actor' }
+  const other = { id: 'other' }
+  const target = { id: 'target' }
+  const ctx = new HttpContextFactory().create()
+  ctx.route = {
+    middleware: { all: () => [{ name: 'auth', args: [{ guards: ['web_effective'] }] }] },
+  } as never
+  const raw = {
+    [symbols.GUARD_KNOWN_EVENTS]: undefined,
+    driverName: 'session',
+    user: actor as typeof actor | undefined,
+    isAuthenticated: true,
+    authenticationAttempted: true,
+    authenticate: async () => actor,
+    check: async () => true,
+    getUserOrFail: () => actor,
+    authenticateAsClient: async () => ({}),
+  }
+  let admissions = 0
+  ctx.containerResolver.bindValue('masquerade.runtime', {
+    selectGuard,
+    // The service memoises one admission per request; repeated calls answer the same.
+    admit: async () => {
+      admissions++
+      return {
+        context: { isMasquerading: true },
+        actor: { user: actor },
+        effective: { user: target },
+      }
+    },
+  } as never)
+  contextEnforcement.markContextEnforced(ctx)
+  const effective = (name: string) =>
+    new Authenticator(ctx, {
+      default: name,
+      guards: {
+        web: () => raw as unknown as GuardContract<typeof actor>,
+        [name]: () => new EffectiveSessionGuard('web', ctx, raw as never),
+      },
+    })
+  const auth = effective('web_effective')
+  ctx.auth = auth as never
+  assert.isTrue(await auth.check())
+  assert.strictEqual(auth.use('web_effective').user, target)
+
+  // A raw login as another user in the same request.
+  raw.user = other
+  const guard = auth.use('web_effective') as EffectiveSessionGuard<unknown>
+  assert.isFalse(guard.isAuthenticated)
+  assert.isUndefined(guard.user)
+  assert.isUndefined(guard.context)
+  await assert.rejects(() => guard.authenticate(), 'Invalid or expired user session')
+  assert.isFalse(await guard.check())
+  // A facade first used after that login does not inherit the earlier admission either.
+  assert.isFalse(await effective('support_effective').use('support_effective').check())
+
+  // A raw logout.
+  raw.user = undefined
+  raw.isAuthenticated = false
+  assert.isUndefined(guard.user)
+  assert.isFalse(await guard.check())
+  assert.isAtLeast(admissions, 1)
+})

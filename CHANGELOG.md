@@ -25,6 +25,7 @@
 - Native and Account Kit authorities share owner derivation and raw actor authentication. An
   over-long account ID now fails before the incarnation callback runs, and Auth's
   `E_UNAUTHORIZED_ACCESS` from a token or Account Kit guard lookup passes through as 401.
+- The effective guard stops reporting its user after a raw login or logout in the same request.
 
 ## 0.12.2 - 2026-12-02
 
