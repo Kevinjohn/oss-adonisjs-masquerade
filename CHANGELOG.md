@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Export `MasqueradeFake` and `MasqueradeOverrides` from `./types`.
+
 ## 0.12.2 - 2026-12-02
 
 - Filter lapsed rows before the `masquerade:status` listing limit in both the Lucid and memory

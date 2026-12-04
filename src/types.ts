@@ -1,6 +1,8 @@
+import type { HttpContext } from '@adonisjs/core/http'
 import type { ApplicationService } from '@adonisjs/core/types'
 import type { MasqueradeErrorCode } from './error_types.ts'
 import type { NativeRuntimeAdapter } from './native/types.ts'
+import type { MasqueradeRuntime } from './integration/runtime.ts'
 
 export type {
   MasqueradeBlockedBy,
@@ -501,3 +503,25 @@ export type RouteGuardSelection =
 export type EffectiveAccessTokensUser<User> = User extends { currentAccessToken: unknown }
   ? Omit<User, 'currentAccessToken'>
   : User
+
+/** Partial service and runtime overrides installed in tests via `fakeMasquerade`. */
+export type MasqueradeOverrides = Partial<
+  MasqueradeService<HttpContext> & Pick<MasqueradeRuntime, 'admit' | 'activeMode' | 'actor'>
+>
+
+/**
+ * Scoped handle returned by `fakeMasquerade`. Call `restore()` or bind with `using` to remove
+ * the active overrides and return to the real masquerade service.
+ */
+export interface MasqueradeFake extends Disposable {
+  /**
+   * Restore the real masquerade service methods. Safe to call more than once.
+   *
+   * @example
+   * ```ts
+   * const fake = await fakeMasquerade(app, { status: async () => idleView })
+   * fake.restore()
+   * ```
+   */
+  restore(): void
+}
