@@ -12,6 +12,7 @@
 - Export one `E_MASQUERADE_*` class per unavailable cause. Codes and responses are unchanged.
   An invalid limit or instant passed to a bundled store's batch method throws core
   `InvalidArgumentsException`.
+- Bind `masquerade.runtime` as a container singleton that retries a failed build.
 
 ## 0.12.2 - 2026-12-02
 
