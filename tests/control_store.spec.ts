@@ -27,3 +27,17 @@ test('reports an invalid store contract without exposing store values', async ({
   )
   assert.notInclude(JSON.stringify(error), 'store-secret')
 })
+
+test('a throwing store factory is a store outage', async ({ assert }) => {
+  const f = fixture()
+  const config = {
+    ...f.config,
+    store: async () => {
+      throw new Error('factory failed')
+    },
+  }
+  await assert.rejects(
+    () => createMasqueradeService(config, f.dependencies),
+    errors.E_MASQUERADE_STORE_UNAVAILABLE
+  )
+})

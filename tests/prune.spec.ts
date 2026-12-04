@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { MAX_PRUNE_BATCH_SIZE, pruneMasquerade } from '../src/prune.ts'
 import { createMasqueradeService } from '../src/service.ts'
 import { errors } from '../index.ts'
@@ -321,9 +322,14 @@ test.group('pruneMasquerade', () => {
 
   test('rejects invalid batch size and invalid clock values', async ({ assert }) => {
     const f = fixture()
-    await assert.rejects(() => pruneMasquerade(f.config, f.dependencies, { batchSize: 0 }))
-    await assert.rejects(() =>
-      pruneMasquerade(f.config, { ...f.dependencies, clock: () => new Date(Number.NaN) })
+    for (const batchSize of [0, MAX_PRUNE_BATCH_SIZE + 1, 1.5])
+      await assert.rejects(
+        () => pruneMasquerade(f.config, f.dependencies, { batchSize }),
+        InvalidArgumentsException
+      )
+    await assert.rejects(
+      () => pruneMasquerade(f.config, { ...f.dependencies, clock: () => new Date(Number.NaN) }),
+      errors.E_MASQUERADE_CLOCK_INVALID
     )
   })
 

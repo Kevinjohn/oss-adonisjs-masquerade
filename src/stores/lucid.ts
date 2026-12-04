@@ -5,7 +5,7 @@ export type { LucidControlClient, LucidControlStoreOptions } from './types.ts'
 import {
   E_MASQUERADE_INVALID_CONFIGURATION,
   E_MASQUERADE_INVALID_MODE_ROW,
-  E_MASQUERADE_UNAVAILABLE,
+  E_MASQUERADE_STORE_UNAVAILABLE,
 } from '../errors.ts'
 import { setTimeout } from 'node:timers/promises'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -92,7 +92,7 @@ export class LucidControlStore implements ControlStore {
   readonly #delay: number
   #availability: 'available' | 'retired' | 'pool_retired' = 'available'
   #assertAvailable(): void {
-    if (this.#availability !== 'available') throw new E_MASQUERADE_UNAVAILABLE()
+    if (this.#availability !== 'available') throw new E_MASQUERADE_STORE_UNAVAILABLE()
   }
   #retireStore(): void {
     if (this.#availability !== 'available') return

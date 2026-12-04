@@ -2,6 +2,7 @@
 // and permissions throws, and races. Happy paths go to core_service.spec.ts, admission to
 // core_admission.spec.ts. Fixtures: fixture() and errorCode() in tests/helpers/core.ts.
 import { test } from '@japa/runner'
+import { errors } from '../index.ts'
 import { fixture, errorCode } from './helpers/core.ts'
 
 test('indeterminate committed start logs a safe diagnostic and never emits or records a false denial', async ({
@@ -535,4 +536,29 @@ test('failed expired-start denial audit preserves committed expiry and returns 5
   )
   const fresh = await service.resolve({})
   assert.equal(fresh.effectiveId, 'a')
+})
+
+test('an invalid transition or control outcome refused by the store keeps its class', async ({
+  assert,
+}) => {
+  const f = fixture()
+  const service = await f.create()
+  const idle = await service.status({})
+  f.store.compareAndSet = async () => {
+    throw new errors.E_MASQUERADE_INVALID_TRANSITION()
+  }
+  await assert.rejects(() => f.start(service), errors.E_MASQUERADE_INVALID_TRANSITION)
+  assert.equal(f.store.events[0].kind, 'start_denied')
+  f.store.recordControlOutcome = async () => {
+    throw new errors.E_MASQUERADE_INVALID_TRANSITION()
+  }
+  await assert.rejects(
+    () => service.stop({}, { expectedContext: idle.contextToken }),
+    errors.E_MASQUERADE_INVALID_TRANSITION
+  )
+  assert.isTrue(
+    f.diagnostics.some(
+      (item) => (item as { operation?: string }).operation === 'record_control_outcome'
+    )
+  )
 })

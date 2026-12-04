@@ -1,5 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
-import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import { E_MASQUERADE_ACCOUNT_KIT_ROUTES } from '../errors.ts'
 import AccountKitAccountBlocker from './account_blocker_middleware.ts'
 import { classifyAccountKitRoute } from '../integration/account_kit_route_classification.ts'
 import { assertManagedRouteRegistration } from './route_validation.ts'
@@ -35,7 +35,7 @@ export default class AccountKitBlocker extends AccountKitAccountBlocker {
       const managedRoutes = await ctx.containerResolver.make('account_kit.managed_routes')
       assertManagedRouteRegistration(router.toJSON(), managedRoutes.registration(router))
     } catch {
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_ACCOUNT_KIT_ROUTES()
     }
     if (classification === 'exempt') return next()
     return super.handle(ctx, next)

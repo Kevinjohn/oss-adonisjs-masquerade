@@ -1,4 +1,4 @@
-import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import { E_MASQUERADE_GUARD_WIRING } from '../errors.ts'
 import type { HttpContext } from '@adonisjs/core/http'
 import { resolveRuntime } from '../integration/runtime.ts'
 import { parseStartControl, parseStopControl } from './control_input.ts'
@@ -59,7 +59,7 @@ export default class MasqueradeController {
 
   async #requireRawRuntime(ctx: HttpContext) {
     const runtime = await resolveRuntime(ctx)
-    if (runtime.selectGuard(ctx).kind !== 'raw') throw new E_MASQUERADE_UNAVAILABLE()
+    if (runtime.selectGuard(ctx).kind !== 'raw') throw new E_MASQUERADE_GUARD_WIRING()
     return runtime
   }
 

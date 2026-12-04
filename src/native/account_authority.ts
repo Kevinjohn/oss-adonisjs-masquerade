@@ -1,7 +1,7 @@
 import type { SessionGuardUser } from '@adonisjs/auth/types/session'
 import type { SessionAuthorityOptions } from '../types.ts'
 import type { NativeAuthority, Subject } from '../types.ts'
-import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import { E_MASQUERADE_AUTHORITY_FAILED } from '../errors.ts'
 import { isBoundedString } from '../bounded_string.ts'
 
 export function buildSubject<User>(
@@ -14,11 +14,11 @@ export function buildSubject<User>(
     typeof identifier !== 'bigint' &&
     !(typeof identifier === 'number' && Number.isSafeInteger(identifier))
   )
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_AUTHORITY_FAILED()
   const id = String(identifier)
   const accountIncarnation = incarnation === 'id' ? id : incarnation(user)
   if (!isBoundedString(id, 255) || !isBoundedString(accountIncarnation, 128))
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_AUTHORITY_FAILED()
   return { id, incarnation: accountIncarnation, user }
 }
 
@@ -65,7 +65,7 @@ export class AccountAuthority<User> implements NativeAuthority<User> {
   async #snapshot(account: SessionGuardUser<User>, ...scope: [transaction?: unknown]) {
     const user = account.getOriginal()
     const active = await this.#isActive(user, ...scope)
-    if (typeof active !== 'boolean') throw new E_MASQUERADE_UNAVAILABLE()
+    if (typeof active !== 'boolean') throw new E_MASQUERADE_AUTHORITY_FAILED()
     return {
       subject: buildSubject(user, account.getId(), this.incarnation),
       active,

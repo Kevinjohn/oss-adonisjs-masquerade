@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { E_MASQUERADE_UNAVAILABLE } from './errors.ts'
+import { E_MASQUERADE_INVALID_TRANSITION } from './errors.ts'
 import type { ActiveModeRow, CompareAndSetInput, ModeRow } from './types.ts'
 
 /** Validate the CAS and return the storage-only fingerprint for an idle row. */
@@ -24,7 +24,7 @@ export function validateTransition(
     (current &&
       (next.updatedAt < current.updatedAt || next.revisionNonce === current.revisionNonce))
   )
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_INVALID_TRANSITION()
 
   let mode: ActiveModeRow
   switch (event.kind) {
@@ -38,18 +38,18 @@ export function validateTransition(
             fingerprintModeId(next.modeId) === endedModeFingerprint)) ||
         (event.reason ?? null) !== next.reason
       )
-        throw new E_MASQUERADE_UNAVAILABLE()
+        throw new E_MASQUERADE_INVALID_TRANSITION()
       mode = next
       break
     case 'stopped':
     case 'expired':
     case 'invalidated':
       if (current?.state !== 'active' || next.state !== 'idle' || event.reason !== undefined)
-        throw new E_MASQUERADE_UNAVAILABLE()
+        throw new E_MASQUERADE_INVALID_TRANSITION()
       mode = current
       break
     default:
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_INVALID_TRANSITION()
   }
 
   if (
@@ -58,7 +58,7 @@ export function validateTransition(
     event.targetId !== mode.targetId ||
     event.targetIncarnation !== mode.targetIncarnation
   )
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_INVALID_TRANSITION()
   return next.state === 'idle' ? fingerprintModeId(mode.modeId) : null
 }
 

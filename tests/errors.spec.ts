@@ -146,6 +146,43 @@ test.group('Masquerade exceptions', () => {
     }
   })
 
+  test('exports one unavailable class per cause with the unavailable code and response', ({
+    assert,
+  }) => {
+    const causes = [
+      errors.E_MASQUERADE_STORE_UNAVAILABLE,
+      errors.E_MASQUERADE_CLOCK_INVALID,
+      errors.E_MASQUERADE_AUTHORITY_FAILED,
+      errors.E_MASQUERADE_PERMISSION_FAILED,
+      errors.E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED,
+      errors.E_MASQUERADE_GUARD_WIRING,
+      errors.E_MASQUERADE_ACCOUNT_KIT_ROUTES,
+      errors.E_MASQUERADE_INVALID_TRANSITION,
+      errors.E_MASQUERADE_STOP_CONFLICT,
+    ]
+    assert.equal(new Set(causes).size, causes.length)
+    const base = requestContext(fixture(), {})
+    new errors.E_MASQUERADE_UNAVAILABLE().handle(undefined, base.ctx)
+    for (const Cause of causes) {
+      assert.notEqual(Cause, errors.E_MASQUERADE_UNAVAILABLE)
+      const cause = new Error('inner')
+      const error = new Cause({ cause })
+      assert.instanceOf(error, errors.E_MASQUERADE_UNAVAILABLE)
+      assert.isTrue(isMasqueradeRequestError(error))
+      assert.equal(error.code, 'E_MASQUERADE_UNAVAILABLE')
+      assert.equal(error.status, 503)
+      assert.equal(error.message, 'Masquerade is unavailable')
+      assert.equal(error.identifier, 'errors.E_MASQUERADE_UNAVAILABLE')
+      assert.equal(error.cause, cause)
+      assert.notInclude(JSON.stringify(error), 'inner')
+      const { ctx, responseState } = requestContext(fixture(), {})
+      error.handle(error, ctx)
+      assert.equal(JSON.stringify(responseState.json), JSON.stringify(base.responseState.json))
+      assert.equal(responseState.status, base.responseState.status)
+      assert.deepEqual(responseState.headers, base.responseState.headers)
+    }
+  })
+
   test('uses the AdonisJS runtime exception base for setup errors', ({ assert }) => {
     const setupError = new errors.E_MASQUERADE_INVALID_CONFIGURATION('config')
 

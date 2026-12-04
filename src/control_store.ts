@@ -1,4 +1,4 @@
-import { E_MASQUERADE_INVALID_STORE, E_MASQUERADE_UNAVAILABLE } from './errors.ts'
+import { E_MASQUERADE_INVALID_STORE, E_MASQUERADE_STORE_UNAVAILABLE } from './errors.ts'
 import type { MasqueradeSetupErrorField } from './error_types.ts'
 import type { ControlStore, RequestControlStore } from './types.ts'
 
@@ -23,7 +23,7 @@ export async function openControlStore<K extends keyof ControlStore>(
   try {
     store = await factory()
   } catch {
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_STORE_UNAVAILABLE()
   }
   if (!store) throw new E_MASQUERADE_INVALID_STORE('store')
   if (store.testOnly && environment !== 'test')

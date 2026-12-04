@@ -1,5 +1,6 @@
 import { validateConfig } from '../src/define_config.ts'
 import { test } from '@japa/runner'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { createMasqueradeService, errors } from '../index.ts'
 import { MAX_STOP_BATCHES, OPERATOR_STOP_OUTCOME, stopActiveModes } from '../src/stop_modes.ts'
 import { errorCode, fixture } from './helpers/core.ts'
@@ -171,9 +172,13 @@ test.group('operator mode stop', () => {
       writes++
       return cas(input)
     }
-    assert.equal(
-      await errorCode(() => stopActiveModes(f.config, f.dependencies, { all: true })),
-      'E_MASQUERADE_UNAVAILABLE'
+    await assert.rejects(
+      () => stopActiveModes(f.config, f.dependencies, { all: true }),
+      errors.E_MASQUERADE_STOP_PROGRESS
+    )
+    await assert.rejects(
+      () => stopActiveModes(f.config, f.dependencies, { actorId: 'a' }),
+      errors.E_MASQUERADE_CLOCK_INVALID
     )
     assert.equal(writes, 0)
   })
@@ -210,6 +215,24 @@ test.group('operator mode stop', () => {
       expired: 0,
     })
     assert.equal(ids.state.inspectCount, inspected)
+  })
+
+  test('a single stop that keeps losing its conditional write is a stop conflict', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    await f.start(await f.create())
+    let attempts = 0
+    f.store.compareAndSet = async () => {
+      attempts++
+      return { status: 'conflict' }
+    }
+    const error = await stopActiveModes(f.config, f.dependencies, { actorId: 'a' }).catch(
+      (caught: unknown) => caught
+    )
+    assert.instanceOf(error, errors.E_MASQUERADE_STOP_CONFLICT)
+    assert.instanceOf(error, errors.E_MASQUERADE_UNAVAILABLE)
+    assert.equal(attempts, 3)
   })
 
   test('retries a conflicting stop and stops the newer mode', async ({ assert }) => {
@@ -255,9 +278,9 @@ test.group('operator mode stop', () => {
       drained: true,
     })
     for (const batchSize of [0, 1001])
-      assert.equal(
-        await errorCode(() => stopActiveModes(f.config, f.dependencies, { all: true, batchSize })),
-        'E_MASQUERADE_UNAVAILABLE'
+      await assert.rejects(
+        () => stopActiveModes(f.config, f.dependencies, { all: true, batchSize }),
+        InvalidArgumentsException
       )
   })
 

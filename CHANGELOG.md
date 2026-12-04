@@ -5,6 +5,9 @@
 - Export `E_MASQUERADE_INVALID_MODE_ROW` from the `errors` namespace.
 - Setup exception messages name the configuration field.
 - Progress exceptions carry their own message; a failed bulk stop reports expired clears.
+- Export one `E_MASQUERADE_*` class per unavailable cause. Codes and responses are unchanged.
+  An invalid limit or instant passed to a bundled store's batch method throws core
+  `InvalidArgumentsException`.
 
 ## 0.12.2 - 2026-12-02
 

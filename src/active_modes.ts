@@ -1,4 +1,5 @@
-import { E_MASQUERADE_UNAVAILABLE } from './errors.ts'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import { E_MASQUERADE_INVALID_TRANSITION, E_MASQUERADE_STORE_UNAVAILABLE } from './errors.ts'
 import { validateConfig } from './define_config.ts'
 import { isBoundedString } from './bounded_string.ts'
 import { openControlStore } from './control_store.ts'
@@ -46,12 +47,12 @@ export function requireActiveCandidate(candidate: ModeRow): ActiveModeRow {
       !isBoundedString(owner.actorId, 255) ||
       !isBoundedString(owner.actorIncarnation, 128)
     )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_INVALID_TRANSITION()
     const row = requireValidModeRow(candidate, owner)
-    if (row?.state !== 'active') throw new E_MASQUERADE_UNAVAILABLE()
+    if (row?.state !== 'active') throw new E_MASQUERADE_INVALID_TRANSITION()
     return row
   } catch {
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_INVALID_TRANSITION()
   }
 }
 
@@ -64,7 +65,7 @@ export async function openOperatorStore<User, Request, K extends keyof ControlSt
   try {
     return await openControlStore(validated.store, environment, required)
   } catch {
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_STORE_UNAVAILABLE()
   }
 }
 
@@ -76,16 +77,18 @@ export async function listActiveModes<User, Request>(
 ): Promise<ActiveModeSummary[]> {
   const limit = options.limit ?? DEFAULT_ACTIVE_MODE_LIMIT
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_ACTIVE_MODE_LIMIT)
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new InvalidArgumentsException(
+      `Masquerade active mode limit must be an integer from 1 to ${MAX_ACTIVE_MODE_LIMIT}`
+    )
   const store = await openOperatorStore(config, dependencies.environment, ['activeBatch'])
   const now = readModeTimestamp(dependencies.clock)
   let candidates: ModeRow[]
   try {
     candidates = await store.activeBatch({ limit, activeAt: now, onSkipped: options.onSkipped })
     if (!Array.isArray(candidates) || candidates.length > limit)
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_STORE_UNAVAILABLE()
   } catch {
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_STORE_UNAVAILABLE()
   }
   return candidates
     .map(requireActiveCandidate)

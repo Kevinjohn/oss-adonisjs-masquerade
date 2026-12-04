@@ -1,7 +1,9 @@
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import {
+  E_MASQUERADE_CLOCK_INVALID,
   E_MASQUERADE_INVALID_MODE_ROW,
   E_MASQUERADE_PRUNE_PROGRESS,
-  E_MASQUERADE_UNAVAILABLE,
+  E_MASQUERADE_STORE_UNAVAILABLE,
   E_MASQUERADE_UNKNOWN_COMMIT,
 } from './errors.ts'
 import { randomUUID } from 'node:crypto'
@@ -39,12 +41,12 @@ function resolveNow(options: PruneOptions, dependencies: PruneDependencies): Dat
   try {
     const value = options.now ?? (dependencies.clock ?? (() => new Date()))()
     if (!(value instanceof Date) || !Number.isFinite(value.getTime()))
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_CLOCK_INVALID()
     // Instants compare as text, which holds only for four-digit years.
-    if (!/^\d{4}-/.test(value.toISOString())) throw new E_MASQUERADE_UNAVAILABLE()
+    if (!/^\d{4}-/.test(value.toISOString())) throw new E_MASQUERADE_CLOCK_INVALID()
     return new Date(value.getTime())
   } catch {
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_CLOCK_INVALID()
   }
 }
 
@@ -61,7 +63,9 @@ export async function pruneMasquerade<User, Request>(
 ): Promise<PruneResult> {
   const batchSize = options.batchSize ?? DEFAULT_PRUNE_BATCH_SIZE
   if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > MAX_PRUNE_BATCH_SIZE)
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new InvalidArgumentsException(
+      `Masquerade prune batch size must be an integer from 1 to ${MAX_PRUNE_BATCH_SIZE}`
+    )
 
   const now = resolveNow(options, dependencies).toISOString()
   const validated = validateConfig(config)
@@ -84,11 +88,11 @@ export async function pruneMasquerade<User, Request>(
   }
   if (validated.retention !== 'host-managed') {
     const before = new Date(Date.parse(now) - validated.retention.days * 86_400_000)
-    if (!Number.isFinite(before.getTime())) throw new E_MASQUERADE_UNAVAILABLE()
+    if (!Number.isFinite(before.getTime())) throw new E_MASQUERADE_CLOCK_INVALID()
     try {
       const deleted = await store.pruneEvents({ before: before.toISOString(), limit: batchSize })
       if (!Number.isSafeInteger(deleted) || deleted < 0 || deleted > batchSize)
-        throw new E_MASQUERADE_UNAVAILABLE()
+        throw new E_MASQUERADE_STORE_UNAVAILABLE()
       eventsDeleted = deleted
     } catch (error) {
       return throwPruneFailure('event_retention', { cause: error }, true)
@@ -98,7 +102,7 @@ export async function pruneMasquerade<User, Request>(
   try {
     candidates = await store.expiredBatch({ now, limit: batchSize })
     if (!Array.isArray(candidates) || candidates.length > batchSize)
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_STORE_UNAVAILABLE()
   } catch (error) {
     return throwPruneFailure('expired_batch', { cause: error })
   }

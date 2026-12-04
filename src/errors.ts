@@ -18,8 +18,8 @@ export abstract class MasqueradeRequestException extends Exception {
   readonly identifier: string
   #englishMessage: string
 
-  constructor() {
-    super()
+  constructor(options?: { cause?: unknown }) {
+    super(undefined, options)
     this.identifier = `errors.${this.code}`
     this.#englishMessage = this.message
   }
@@ -116,11 +116,30 @@ class ContextRequiredException extends MasqueradeRequestException {
 }
 
 // One 503 code for every unrecognised failure conceals which store, callback or setting failed.
+// Each subclass names one cause for the host and keeps that code, status and message.
 class UnavailableException extends MasqueradeRequestException {
   static code = 'E_MASQUERADE_UNAVAILABLE'
   static status = 503
   static message = 'Masquerade is unavailable'
 }
+
+class StoreUnavailableException extends UnavailableException {}
+
+class ClockInvalidException extends UnavailableException {}
+
+class AuthorityFailedException extends UnavailableException {}
+
+class PermissionFailedException extends UnavailableException {}
+
+class ActorAuthenticationFailedException extends UnavailableException {}
+
+class GuardWiringException extends UnavailableException {}
+
+class AccountKitRoutesException extends UnavailableException {}
+
+class InvalidTransitionException extends UnavailableException {}
+
+class StopConflictException extends UnavailableException {}
 
 class InvalidConfigurationException extends RuntimeException {
   static code = 'E_MASQUERADE_INVALID_CONFIGURATION'
@@ -187,8 +206,7 @@ class PruneProgressException extends UnavailableException {
     readonly indeterminate: boolean = false,
     options?: { cause?: unknown }
   ) {
-    super()
-    if (options) this.cause = options.cause
+    super(options)
     this.message =
       `Prune failed during ${phase}: confirmed expired ${completed.expired} mode(s); ` +
       `confirmed deleted ${completed.eventsDeleted} event(s).` +
@@ -239,10 +257,77 @@ export const E_MASQUERADE_INVALID_INPUT = InvalidInputException
 export const E_MASQUERADE_CONTEXT_REQUIRED = ContextRequiredException
 
 /**
- * Masquerade is unavailable.
+ * Masquerade is unavailable. The base of every `E_MASQUERADE_UNAVAILABLE` cause class; thrown
+ * itself only for an unrecognised failure.
  * @class
  */
 export const E_MASQUERADE_UNAVAILABLE = UnavailableException
+
+/**
+ * The control store could not open, read or write, or answered outside its contract, including a
+ * malformed stored row. Its code,
+ * status and response are `E_MASQUERADE_UNAVAILABLE`.
+ * @class
+ */
+export const E_MASQUERADE_STORE_UNAVAILABLE = StoreUnavailableException
+
+/**
+ * The clock returned an invalid instant or one outside four-digit years. Its code, status and
+ * response are `E_MASQUERADE_UNAVAILABLE`.
+ * @class
+ */
+export const E_MASQUERADE_CLOCK_INVALID = ClockInvalidException
+
+/**
+ * A host authority callback threw or answered outside its contract: account lookup, identifier,
+ * incarnation, activity or security stamp. Its code, status and response are
+ * `E_MASQUERADE_UNAVAILABLE`.
+ * @class
+ */
+export const E_MASQUERADE_AUTHORITY_FAILED = AuthorityFailedException
+
+/**
+ * A host permission callback threw. A refusal is `E_MASQUERADE_NOT_ALLOWED` instead. Its code,
+ * status and response are `E_MASQUERADE_UNAVAILABLE`.
+ * @class
+ */
+export const E_MASQUERADE_PERMISSION_FAILED = PermissionFailedException
+
+/**
+ * The raw actor guard failed for a reason other than missing credentials. Credential failures keep
+ * `E_UNAUTHORIZED_ACCESS`. Its code, status and response are `E_MASQUERADE_UNAVAILABLE`.
+ * @class
+ */
+export const E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED = ActorAuthenticationFailedException
+
+/**
+ * The route, its guards or the context middleware are wired so that one actor guard cannot be
+ * selected for the request. Its code, status and response are `E_MASQUERADE_UNAVAILABLE`.
+ * @class
+ */
+export const E_MASQUERADE_GUARD_WIRING = GuardWiringException
+
+/**
+ * The managed Account Kit route registration could not be verified. Its code, status and response
+ * are `E_MASQUERADE_UNAVAILABLE`.
+ * @class
+ */
+export const E_MASQUERADE_ACCOUNT_KIT_ROUTES = AccountKitRoutesException
+
+/**
+ * A transition or control outcome failed its state rules (also when a bundled store refuses it),
+ * a revision is exhausted, or an active-mode batch returned a row that is not a valid active mode.
+ * Its code, status and response are `E_MASQUERADE_UNAVAILABLE`.
+ * @class
+ */
+export const E_MASQUERADE_INVALID_TRANSITION = InvalidTransitionException
+
+/**
+ * A single-actor stop kept losing its conditional write to concurrent transitions. Its code,
+ * status and response are `E_MASQUERADE_UNAVAILABLE`.
+ * @class
+ */
+export const E_MASQUERADE_STOP_CONFLICT = StopConflictException
 
 /**
  * Invalid masquerade configuration. The message and `.field` name the field.

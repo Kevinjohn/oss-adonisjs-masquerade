@@ -43,7 +43,23 @@ unauthenticated requests. Setup failures raise `E_MASQUERADE_INVALID_CONFIGURATI
 In server code, match the specific exception with `instanceof errors.E_MASQUERADE_…` using the
 package root's `errors` namespace. A blocked action takes its route cause directly, as in
 `new errors.E_MASQUERADE_ACTION_BLOCKED('sensitive')`. Setup exceptions take the rejected
-configuration field. Use `isMasqueradeRequestError(error)` from
+configuration field. Each known cause of `E_MASQUERADE_UNAVAILABLE` is thrown as its own
+subclass, so server code can tell a store outage from a host callback failure. An unrecognised
+failure stays the base class. The response is the same 503 for all of them:
+
+| Class                                      | Cause                                                                                                    |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `E_MASQUERADE_STORE_UNAVAILABLE`           | The control store could not open, read or write, or broke its contract, including a malformed stored row |
+| `E_MASQUERADE_CLOCK_INVALID`               | The clock returned an invalid instant or a year beyond 9999                                              |
+| `E_MASQUERADE_AUTHORITY_FAILED`            | A host authority callback threw or answered outside its contract                                         |
+| `E_MASQUERADE_PERMISSION_FAILED`           | A host permission callback threw                                                                         |
+| `E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED` | The raw actor guard failed for a reason other than missing credentials                                   |
+| `E_MASQUERADE_GUARD_WIRING`                | No single actor guard can be selected for the route                                                      |
+| `E_MASQUERADE_ACCOUNT_KIT_ROUTES`          | The managed Account Kit route registration could not be verified                                         |
+| `E_MASQUERADE_INVALID_TRANSITION`          | A transition or control outcome failed its state rules, or a revision is exhausted                       |
+| `E_MASQUERADE_STOP_CONFLICT`               | A single-actor stop kept losing to concurrent transitions                                                |
+
+Use `isMasqueradeRequestError(error)` from
 `@kevinjohn/adonisjs-masquerade/http` if a custom response needs to recognise any package request
 exception.
 

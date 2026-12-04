@@ -1,13 +1,13 @@
-import { E_MASQUERADE_UNAVAILABLE } from './errors.ts'
+import { E_MASQUERADE_CLOCK_INVALID } from './errors.ts'
 import type { ActiveModeRow, Instant } from './types.ts'
 
 export function readModeTimestamp(clock: () => Date = () => new Date()): Instant {
   try {
     const instant = clock().toISOString()
-    if (!/^\d{4}-/.test(instant)) throw new E_MASQUERADE_UNAVAILABLE()
+    if (!/^\d{4}-/.test(instant)) throw new E_MASQUERADE_CLOCK_INVALID()
     return instant
   } catch {
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_CLOCK_INVALID()
   }
 }
 
