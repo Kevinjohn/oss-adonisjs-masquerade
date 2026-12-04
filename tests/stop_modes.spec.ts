@@ -261,6 +261,37 @@ test.group('operator mode stop', () => {
     assert.equal(operatorStops[0].targetId, 'c')
   })
 
+  test('a lagging clock refuses one stop and leaves the row as a stall in --all', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const service = await f.create()
+    const writerNow = f.state.now
+    await f.start(service)
+    f.state.now = writerNow + 5000
+    await f.start(service, { actorId: 'c' })
+    const clockEntries = () =>
+      f.diagnostics.filter((entry) => (entry as { operation?: string }).operation === 'clock')
+
+    f.state.now = writerNow + 1000
+    assert.instanceOf(
+      await stopActiveModes(f.config, f.dependencies, { actorId: 'c' }).catch((error) => error),
+      errors.E_MASQUERADE_CLOCK_INVALID
+    )
+    assert.lengthOf(clockEntries(), 1)
+    assert.deepEqual(await stopActiveModes(f.config, f.dependencies, { all: true }), {
+      stopped: 1,
+      expired: 0,
+      drained: false,
+      reason: 'stalled',
+    })
+    assert.isAbove(clockEntries().length, 1)
+    const stopped = await f.store.read(f.owner)
+    assert.equal(stopped?.state, 'idle')
+    const lagged = await f.store.read({ ...f.owner, actorId: 'c', actorIncarnation: 'c' })
+    assert.equal(lagged?.state, 'active')
+  })
+
   test('--all ends every active mode across batches', async ({ assert }) => {
     const f = fixture()
     const service = await f.create()

@@ -11,7 +11,12 @@ import {
 } from './errors.ts'
 import { randomUUID } from 'node:crypto'
 import { isBoundedString } from './bounded_string.ts'
-import { commitTransition, createIdleRowAfterTransition } from './mode_transition.ts'
+import {
+  commitTransition,
+  createIdleRowAfterTransition,
+  isClockBehindRow,
+  requireClockPastRow,
+} from './mode_transition.ts'
 import { requireValidModeRow } from './row_validation.ts'
 import { requireActiveCandidate, openOperatorStore } from './active_modes.ts'
 import type { ControlStoreOpener } from './control_store.ts'
@@ -176,9 +181,11 @@ export async function stopActiveModes<User, Request>(
     for (let attempt = 0; attempt < CONFLICT_RETRIES; attempt++) {
       const current = await read(store, owner)
       if (current?.state !== 'active') return { stopped: 0, expired: 0 }
+      const at = readCurrentTimestamp(dependencies)
+      requireClockPastRow(dependencies, current, at)
       let outcome
       try {
-        outcome = await invalidate(store, dependencies, current, readCurrentTimestamp(dependencies))
+        outcome = await invalidate(store, dependencies, current, at)
       } catch (error) {
         if (error instanceof E_MASQUERADE_UNKNOWN_COMMIT)
           throw new E_MASQUERADE_STOP_PROGRESS('stop_commit', 0, error)
@@ -227,7 +234,10 @@ export async function stopActiveModes<User, Request>(
       }
       let outcome
       try {
-        outcome = await invalidate(store, dependencies, current, readCurrentTimestamp(dependencies))
+        const at = readCurrentTimestamp(dependencies)
+        // A row written by a node whose clock runs ahead stays for a later pass, as a stall.
+        if (isClockBehindRow(dependencies, current, at)) continue
+        outcome = await invalidate(store, dependencies, current, at)
       } catch (error) {
         throw new E_MASQUERADE_STOP_PROGRESS('stop_commit', stopped, error, expired)
       }

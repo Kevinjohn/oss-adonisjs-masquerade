@@ -22,10 +22,10 @@ storage. The controller renders no UI.
 
 Add `--banner` to draft the Edge banner and register the status-sharing middleware. The status
 middleware shares the admitted view and hidden-field helper on authenticated effective routes
-with `Cache-Control: private, no-store`. The banner's `route('masquerade.stop')` form should reach
-the host-owned HTML adapter. If you mount the form
-routes manually, give the stop route that name or update the banner action. The package JSON
-control returns JSON when used as a form target.
+with `Cache-Control: private, no-store`. It adds `masquerade.stopUrl` when a `POST` route is named
+`masquerade.stop`, and the banner renders its stop form only then. If you mount the form routes
+manually, give the stop route that name or update the banner action. The package JSON control
+returns JSON when used as a form target.
 
 The native-session example extends the generated controller and overrides only its app-specific
 redirects. For a host-rendered status page, call `runtime.service.status(ctx)`, load eligible target

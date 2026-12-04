@@ -56,12 +56,8 @@ export async function openOperatorStore<User, Request, K extends keyof ControlSt
   required: readonly K[]
 ): Promise<RequestControlStore & Pick<ControlStore, K>> {
   const validated = validateConfig(config)
-  try {
-    if (dependencies.openStore) return await dependencies.openStore(required)
-    return await openControlStore(validated.store, dependencies.environment, required)
-  } catch {
-    throw new E_MASQUERADE_STORE_UNAVAILABLE()
-  }
+  if (dependencies.openStore) return dependencies.openStore(required)
+  return openControlStore(validated.store, dependencies.environment, required)
 }
 
 /** List unexpired candidates in the bounded store batch, oldest update first. */

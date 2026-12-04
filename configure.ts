@@ -82,8 +82,10 @@ export async function configure(command: Configure): Promise<void> {
     command.app.relativePath(migration.path)
   )
   const banner = command.parsedFlags.banner === true
-  const formController =
+  const formControllerRequested =
     command.parsedFlags.formController === true || command.parsedFlags['form-controller'] === true
+  // The banner's stop form posts HTML, which only the form controller answers with a redirect.
+  const formController = banner || formControllerRequested
   const fileDestinations = [
     join(directories.services, 'masquerade_user_provider.ts'),
     join(directories.config, 'masquerade.ts'),
@@ -108,88 +110,130 @@ export async function configure(command: Configure): Promise<void> {
     command.exitCode = 1
     return
   }
-  const destinations = [
-    ...fileDestinations,
-    ...(banner ? bannerDestinations : []),
-    ...(formController ? [formControllerDestination] : []),
-    ...(controlRoutes ? routeDestinations : []),
-  ].map((destination) => command.app.makePath(destination))
-  destinations.push(...migrations.map((migration) => migration.path))
-  if (!command.force) {
-    const existingPaths = await Promise.all(
-      destinations.map(async (destination) =>
-        (await fileExists(destination)) ? command.app.relativePath(destination) : null
-      )
-    ).then((paths) => paths.filter((path): path is string => path !== null))
-    if (existingPaths.length) {
+  // Both profiles name their routes masquerade.status/start/stop, so a second one breaks boot.
+  if (controlRoutes || formController) {
+    const other = formController ? 'masquerade_routes' : 'masquerade_form_routes'
+    const otherFile = join(directories.start, `${other}.ts`)
+    const preloaded = await readRcFile(command).then((source) =>
+      new RegExp(`['"\`]#start/${other}['"\`]`).test(source)
+    )
+    if (preloaded || (await fileExists(command.app.makePath(otherFile)))) {
       command.logger.error(
-        `Existing Masquerade files were left unchanged: ${existingPaths.join(', ')}. Rerun with --force to refresh the scaffolds and preserve existing migrations.`
+        `${otherFile} and its adonisrc.ts preload #start/${other} already register the masquerade.status, masquerade.start and masquerade.stop routes. Remove that file and preload before switching the control-route profile, then rerun configure.`
+      )
+      command.exitCode = 1
+      return
+    }
+    // Controls mounted by hand in start/routes.ts use the same route names. A call to
+    // registerRoutes( mounts the JSON profile; a reference to the form controller mounts the form
+    // profile. A generated route file would register them twice, and a banner over JSON controls
+    // would post its stop form to the JSON route.
+    const routesFile = join(directories.start, 'routes.ts')
+    const routes = await readHostFile(command.app.makePath(routesFile))
+    const jsonByHand = /\bregisterRoutes\s*\(/.test(routes)
+    const formByHand = /masquerade_form_controller/.test(routes)
+    const handProfile = jsonByHand ? 'JSON' : 'form'
+    if ((controlRoutes && (jsonByHand || formByHand)) || (formController && jsonByHand)) {
+      command.logger.error(
+        `${routesFile} already mounts the ${handProfile} Masquerade control routes by hand, which register masquerade.status, masquerade.start and masquerade.stop. ${controlRoutes ? 'Drop --control-routes or remove those routes' : 'Remove those routes before switching to the form controller'}, then rerun configure.`
       )
       command.exitCode = 1
       return
     }
   }
+  const scaffolds: { destination: string; stub: string; state?: Record<string, unknown> }[] = [
+    { destination: fileDestinations[0], stub: 'app/services/masquerade_user_provider.stub' },
+    {
+      destination: fileDestinations[1],
+      stub: 'config/masquerade.stub',
+      state: { namespaceLiteral: JSON.stringify(namespace), guardLiteral: JSON.stringify(guard) },
+    },
+    { destination: fileDestinations[2], stub: 'providers/masquerade_native_provider.stub' },
+    ...(banner
+      ? [
+          {
+            destination: bannerDestinations[0],
+            stub: 'app/middleware/share_masquerade_status_middleware.stub',
+          },
+          {
+            destination: bannerDestinations[1],
+            stub: 'resources/views/components/masquerade/banner.stub',
+            state: { edgeOpen: '{{', edgeClose: '}}' },
+          },
+        ]
+      : []),
+    ...(formController
+      ? [
+          {
+            destination: formControllerDestination,
+            stub: 'app/controllers/masquerade_form_controller.stub',
+          },
+        ]
+      : []),
+    ...(controlRoutes
+      ? [
+          {
+            destination: routeDestinations[1],
+            stub: 'start/masquerade_limiter.stub',
+            state: { guardQuoted: JSON.stringify(guard) },
+          },
+          {
+            destination: routeDestinations[0],
+            stub: formController
+              ? 'start/masquerade_form_routes.stub'
+              : 'start/masquerade_routes.stub',
+            state: { guardQuoted: JSON.stringify(guard) },
+          },
+        ]
+      : []),
+  ]
+  const existing = new Set<string>()
+  for (const { destination } of scaffolds)
+    if (await fileExists(command.app.makePath(destination))) existing.add(destination)
+  // A kept config keeps its guard, so new route and limiter files must use the same one.
+  const guardFiles = scaffolds.filter(
+    ({ destination, state }) => state?.guardQuoted !== undefined && !existing.has(destination)
+  )
+  if (!command.force && existing.has(fileDestinations[1]) && guardFiles.length) {
+    const config = await readFile(command.app.makePath(fileDestinations[1]), 'utf8')
+    const keptGuard = /\bguard:\s*("(?:[^"\\]|\\.)*"|'[^'\\]*')/.exec(config)?.[1]
+    const kept = keptGuard?.startsWith('"')
+      ? (JSON.parse(keptGuard) as string)
+      : keptGuard?.slice(1, -1)
+    if (kept === undefined)
+      command.logger.warning(
+        `Could not read the guard in ${fileDestinations[1]}. The new files ${guardFiles.map(({ destination }) => destination).join(', ')} use the guard ${guard}; check that the config uses the same guard.`
+      )
+    else if (kept !== guard) {
+      command.logger.error(
+        `${fileDestinations[1]} is kept and uses the guard ${kept}, but --guard is ${guard}. Rerun with --guard ${kept}, or with --force to replace the config.`
+      )
+      command.exitCode = 1
+      return
+    }
+  }
+  if (existing.size)
+    command.logger.info(
+      command.force
+        ? `--force replaces the existing Masquerade files ${[...existing].join(', ')}. Existing migrations are kept.`
+        : `Kept the existing Masquerade files ${[...existing].join(', ')}. Rerun with --force to replace every listed file; existing migrations are always kept.`
+    )
 
+  if (banner && !formControllerRequested)
+    command.logger.info(
+      '--banner also generates the form controller, so the banner stop form receives an HTML redirect.'
+    )
   const codemods = await command.createCodemods()
   codemods.overwriteExisting = command.force === true
   let codemodError: unknown
   codemods.on('error', (error: unknown) => {
     codemodError = error
   })
-  const generated = [
-    await codemods.makeUsingStub(
-      command.stubsRoot,
-      'app/services/masquerade_user_provider.stub',
-      {}
-    ),
-    await codemods.makeUsingStub(command.stubsRoot, 'config/masquerade.stub', {
-      namespaceLiteral: JSON.stringify(namespace),
-      guardLiteral: JSON.stringify(guard),
-    }),
-    await codemods.makeUsingStub(
-      command.stubsRoot,
-      'providers/masquerade_native_provider.stub',
-      {}
-    ),
-    ...(banner
-      ? [
-          await codemods.makeUsingStub(
-            command.stubsRoot,
-            'app/middleware/share_masquerade_status_middleware.stub',
-            {}
-          ),
-          await codemods.makeUsingStub(
-            command.stubsRoot,
-            'resources/views/components/masquerade/banner.stub',
-            {
-              edgeOpen: '{{',
-              edgeClose: '}}',
-            }
-          ),
-        ]
-      : []),
-    ...(formController
-      ? [
-          await codemods.makeUsingStub(
-            command.stubsRoot,
-            'app/controllers/masquerade_form_controller.stub',
-            {}
-          ),
-        ]
-      : []),
-    ...(controlRoutes
-      ? [
-          await codemods.makeUsingStub(command.stubsRoot, 'start/masquerade_limiter.stub', {
-            guardQuoted: JSON.stringify(guard),
-          }),
-          await codemods.makeUsingStub(
-            command.stubsRoot,
-            formController ? 'start/masquerade_form_routes.stub' : 'start/masquerade_routes.stub',
-            { guardQuoted: JSON.stringify(guard) }
-          ),
-        ]
-      : []),
-  ]
+  const generated = []
+  for (const { destination, stub, state } of scaffolds) {
+    if (command.force || !existing.has(destination))
+      generated.push(await codemods.makeUsingStub(command.stubsRoot, stub, state ?? {}))
+  }
   for (const migration of migrations.filter((entry) => !entry.exists)) {
     codemods.overwriteExisting = false
     generated.push(
@@ -258,7 +302,7 @@ export async function configure(command: Configure): Promise<void> {
         ]
       : formController
         ? [
-            `Mount GET /masquerade on MasqueradeController and POST /masquerade/start|stop on #controllers/masquerade_form_controller, behind middleware.auth({ guards: [${rawGuardKey}] }) with separate start/stop limiters. Keep Shield CSRF enabled.`,
+            `Mount GET /masquerade on MasqueradeController and POST /masquerade/start|stop on #controllers/masquerade_form_controller as routes named masquerade.status, masquerade.start and masquerade.stop, behind middleware.auth({ guards: [${rawGuardKey}] }) with separate start/stop limiters. Keep Shield CSRF enabled.${banner ? ' The banner shows its stop form only when a POST route is named masquerade.stop.' : ''}`,
           ]
         : [
             `Define separate start and stop limiters, then mount the controls with runtime.registerRoutes(router, { auth: middleware.auth, guard: ${rawGuardKey}, startLimiter, stopLimiter }), importing runtime from @kevinjohn/adonisjs-masquerade/services/main. Keep Shield CSRF enabled.`,
@@ -288,11 +332,16 @@ async function readOption(
 ): Promise<string | undefined> {
   const value = command.parsedFlags[key]
   if (value === undefined) return command.prompt.ask(label)
-  if (typeof value !== 'string' && typeof value !== 'number') return undefined
-  // Ace converts numeric-looking flags before configure sees them. Preserve the supplied text.
-  const values = readRawFlags(key, process.argv.slice(2))
-  if (values.length > 1 || (values.length === 1 && values[0] === undefined)) return undefined
-  return values[0] ?? String(value)
+  if (typeof value === 'string') return value
+  if (typeof value !== 'number') return undefined
+  // Ace converts numeric-looking flags before configure sees them. Preserve the supplied text only
+  // when it parses to Ace's value: process.argv can belong to an outer command.
+  const texts = new Set(
+    readRawFlags(key, process.argv.slice(2)).filter(
+      (text): text is string => text !== undefined && text.trim() !== '' && Number(text) === value
+    )
+  )
+  return texts.size === 1 ? [...texts][0] : String(value)
 }
 
 function readRawFlags(name: string, argv: readonly string[]): (string | undefined)[] {
@@ -311,6 +360,8 @@ function readRawFlags(name: string, argv: readonly string[]): (string | undefine
 type DatabaseConfig = {
   connection?: string
   connections?: Record<string, { migrations?: { paths?: unknown } }>
+  /** The config level configure could not read statically, when it falls back to the default. */
+  unreadable?: string
 }
 
 /** The default connection's migration directories, resolved as Lucid resolves them. */
@@ -329,6 +380,10 @@ async function resolveMigrationFolders(command: Configure): Promise<[string, ...
   if (first === undefined) {
     const directory =
       command.app.relativePath(command.app.migrationsPath()) || 'database/migrations'
+    if (database?.unreadable)
+      command.logger.warning(
+        `Could not read ${database.unreadable} in config/database.ts, so the migrations go to the default folder ${directory}. Move them if your migrations belong elsewhere.`
+      )
     return [resolveFolder(`./${directory}`)]
   }
   return [resolveFolder(first), ...rest.map(resolveFolder)]
@@ -355,8 +410,8 @@ async function resolveUserModelPath(command: Configure): Promise<string> {
 
 /**
  * Inspect `config/database.ts` statically without executing application code (such as `#start/env`).
- * Returns `undefined` when the file is absent or declares no static migration paths; throws when
- * the file cannot be read or parsed.
+ * Returns `undefined` when the file is absent or declares no migration paths, and `unreadable` naming
+ * the level that is not a static literal; throws when the file cannot be read or parsed.
  */
 async function loadDatabaseConfig(command: Configure): Promise<DatabaseConfig | undefined> {
   const path = command.app.configPath('database.ts')
@@ -377,17 +432,23 @@ async function loadDatabaseConfig(command: Configure): Promise<DatabaseConfig | 
     throw new InvalidArgumentsException('Could not parse config/database.ts')
   const file = ts.createSourceFile('database.ts', source, ts.ScriptTarget.Latest, true)
   const fields = extractDatabaseConfigFields(ts, file)
-  if (!fields) return undefined
+  if (!fields) return { unreadable: 'connection and connections' }
   const selected = await resolveSelectedConnection(
     ts,
     file,
     fields.connection,
     fileURLToPath(command.app.appRoot)
   )
-  if (!selected) return undefined
+  if (!selected) return { unreadable: 'connection' }
+  // An absent entry keeps Lucid's default; one that is not a static object literal cannot be read.
   const connections = literalProperties(ts, fields.connections)
-  const settings = connections && literalProperties(ts, connections.get(selected))
-  const migrations = settings && literalProperties(ts, settings.get('migrations'))
+  if (!connections) return { unreadable: 'connections' }
+  const settingsNode = connections.get(selected)
+  const settings = settingsNode && literalProperties(ts, settingsNode)
+  if (settingsNode && !settings) return { unreadable: `connections.${selected}` }
+  const migrationsNode = settings?.get('migrations')
+  const migrations = migrationsNode && literalProperties(ts, migrationsNode)
+  if (migrationsNode && !migrations) return { unreadable: `connections.${selected}.migrations` }
   const pathsNode = migrations && unwrapExpression(ts, migrations.get('paths'))
   if (!pathsNode) return undefined
   if (!ts.isArrayLiteralExpression(pathsNode)) {
@@ -605,6 +666,21 @@ async function readEnvironmentConnection(root: string): Promise<string | undefin
     return value
   }
   return undefined
+}
+
+/** The host's adonisrc.ts source, or an empty string when the file is absent. */
+async function readRcFile(command: Configure): Promise<string> {
+  return readHostFile(command.app.makePath('adonisrc.ts'))
+}
+
+/** A host file's text, or an empty string when it does not exist. */
+async function readHostFile(path: string): Promise<string> {
+  try {
+    return await readFile(path, 'utf8')
+  } catch (error) {
+    if (isNotFound(error)) return ''
+    throw error
+  }
 }
 
 function isNotFound(error: unknown): boolean {

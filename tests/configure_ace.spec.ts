@@ -384,7 +384,7 @@ export default defineConfig({
           return source
         })
       )
-      assert.equal(await runConfigure(host, options, directories), 1)
+      assert.equal(await runConfigure(host, options, directories), 0)
       assert.deepEqual(
         await Promise.all(files.map((file) => readFile(join(host, file), 'utf8'))),
         saved

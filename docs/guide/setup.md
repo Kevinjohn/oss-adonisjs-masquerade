@@ -71,15 +71,26 @@ migration. Keep any custom host directories and the corresponding import aliases
 - Use `--banner` to draft the host-owned status middleware and Edge banner. Configure appends the
   middleware to the router stack in `start/kernel.ts`, after silent authentication; include
   `components/masquerade/banner` in an authenticated layout. The middleware shares the safe `ModeView` with Edge and Inertia on authenticated
-  effective routes with `Cache-Control: private, no-store`.
+  effective routes with `Cache-Control: private, no-store`. `--banner` also drafts the form
+  controller, because the banner's stop form needs an HTML redirect rather than JSON.
 - Use `--form-controller` to draft an HTML form adapter. With `--control-routes`, the route file
   uses that controller. Otherwise mount it explicitly behind the raw guard with separate rate
   limiters and CSRF protection. Edit its redirects and flash rendering.
 
 Configure preserves the path and contents of an existing Masquerade migration, even with `--force`.
-Without `--force` it reports conflicting scaffold paths before writing. Multiple Masquerade
+Without `--force` it keeps and lists every existing scaffold and generates only the missing ones,
+so you can add `--banner` or `--control-routes` to an existing install. New route and limiter
+files must use the guard in the kept `config/masquerade.ts`; configure refuses a different `--guard`.
+`--force` replaces every
+listed file except migrations. Configure refuses to switch an existing control-route profile
+between JSON and form routes, because both register the same route names. It also refuses
+`--control-routes` when `start/routes.ts` already mounts the controls by hand (a
+`registerRoutes(` call or the form controller), and refuses `--banner` or `--form-controller` over
+hand-mounted JSON controls. Multiple Masquerade
 migrations stop generation. For statically inspected database configuration, use literal
 `DB_CONNECTION` settings and list custom migration directories as non-empty string literals.
+When a connection or its `migrations` is not a static object literal, configure warns and uses
+the default migrations folder.
 Complete the fail-closed callbacks and apply the reviewed migration
 before serving the routes.
 
