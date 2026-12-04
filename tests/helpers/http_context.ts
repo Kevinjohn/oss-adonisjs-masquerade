@@ -47,8 +47,12 @@ export function requestContext(f: ReturnType<typeof fixture>, options: RequestCo
     actorId: 'a',
     auth: {
       defaultGuard: options.defaultGuard ?? 'web_effective',
-      // Admission authenticated the raw guard for this request.
-      use: () => ({ driverName: 'session', isAuthenticated: true }),
+      // Admission authenticated the raw guard for this request, as the request's actor.
+      use: () => ({
+        driverName: 'session',
+        isAuthenticated: true,
+        user: f.users.get(ctx.actorId ?? 'a'),
+      }),
     },
     route: options.route ?? {
       name: 'business.test',

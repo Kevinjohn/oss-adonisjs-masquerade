@@ -42,17 +42,19 @@ export function effectiveAccessTokensGuard<User>(
 ): GuardConfigProvider<(ctx: HttpContext) => EffectiveAccessTokensGuard<User>> {
   if (!options?.guard || typeof options.guard !== 'string')
     throw new InvalidArgumentsException('A raw access-token guard name is required')
+  const resolveRaw = guardRegistration.trackRawConfig(raw)
   return {
     async resolver(name, app) {
       if (name === options.guard)
         throw new InvalidArgumentsException(
           'Configure distinct raw and effective access-token guards'
         )
-      const rawFactory = await raw.resolver(options.guard, app)
+      const rawFactory = await resolveRaw(options.guard, app)
       return guardRegistration.markEffectiveFactory(
         (ctx: HttpContext) => new EffectiveAccessTokensGuard(ctx, rawFactory(ctx), options.guard),
         options.guard,
-        'access_tokens'
+        'access_tokens',
+        raw
       )
     },
   }

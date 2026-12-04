@@ -1,29 +1,21 @@
 import type { SessionGuardUser } from '@adonisjs/auth/types/session'
 import type { SessionAuthorityOptions } from '../types.ts'
-import type { NativeAuthority, Subject } from '../types.ts'
+import type { NativeAuthority } from '../types.ts'
 import { E_MASQUERADE_AUTHORITY_FAILED } from '../errors.ts'
-import { isBoundedString } from '../bounded_string.ts'
-import { ACTOR_ID_MAX_BYTES, INCARNATION_MAX_BYTES } from '../mode_limits.ts'
+import { deriveAccountOwner } from '../account_identity.ts'
 
-export function buildSubject<User>(
-  user: User,
-  identifier: unknown,
-  incarnation: 'id' | ((user: User) => string)
-): Subject<User> {
-  if (
-    typeof identifier !== 'string' &&
-    typeof identifier !== 'bigint' &&
-    !(typeof identifier === 'number' && Number.isSafeInteger(identifier))
+/**
+ * PostgreSQL invalid text representation (22P02) and numeric value out of range (22003): no row
+ * can have that key, so the lookup means "no account", not an outage.
+ */
+const UNREPRESENTABLE_KEY_CODES: ReadonlySet<unknown> = new Set(['22P02', '22003'])
+
+function isUnrepresentableKey(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    UNREPRESENTABLE_KEY_CODES.has((error as { code?: unknown }).code)
   )
-    throw new E_MASQUERADE_AUTHORITY_FAILED()
-  const id = String(identifier)
-  const accountIncarnation = incarnation === 'id' ? id : incarnation(user)
-  if (
-    !isBoundedString(id, ACTOR_ID_MAX_BYTES) ||
-    !isBoundedString(accountIncarnation, INCARNATION_MAX_BYTES)
-  )
-    throw new E_MASQUERADE_AUTHORITY_FAILED()
-  return { id, incarnation: accountIncarnation, user }
 }
 
 export class AccountAuthority<User> implements NativeAuthority<User> {
@@ -61,7 +53,13 @@ export class AccountAuthority<User> implements NativeAuthority<User> {
   }
 
   async #inspectAccount(id: string) {
-    const account = await this.#provider.findById(id)
+    let account: SessionGuardUser<User> | null
+    try {
+      account = await this.#provider.findById(id)
+    } catch (error) {
+      if (isUnrepresentableKey(error)) return null
+      throw error
+    }
     if (!account) return null
     return this.#snapshot(account)
   }
@@ -71,7 +69,7 @@ export class AccountAuthority<User> implements NativeAuthority<User> {
     const active = await this.#isActive(user, ...scope)
     if (typeof active !== 'boolean') throw new E_MASQUERADE_AUTHORITY_FAILED()
     return {
-      subject: buildSubject(user, account.getId(), this.incarnation),
+      subject: { ...deriveAccountOwner(account.getId(), user, this.incarnation), user },
       active,
       securityStamp: await this.#securityStamp(user, ...scope),
     }

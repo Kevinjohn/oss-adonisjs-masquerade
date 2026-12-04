@@ -7,6 +7,7 @@ import type { GuardConfigProvider, GuardContract } from '@adonisjs/auth/types'
 import type { HttpContext } from '@adonisjs/core/http'
 import { EffectiveSessionGuard } from '../src/auth/effective_session_guard.ts'
 import { selectRouteGuard } from '../src/integration/route_guard_selection.ts'
+import { bootEffectiveGuards, rawGuardConfig } from './helpers/effective_guard_boot.ts'
 
 const selectGuard = (ctx: HttpContext) =>
   selectRouteGuard({
@@ -159,6 +160,7 @@ import { Authenticator } from '@adonisjs/auth'
 import { HttpContextFactory } from '@adonisjs/core/factories/http'
 import { errors as masqueradeErrors } from '../index.ts'
 import { contextEnforcement } from '../src/integration/context_enforcement.ts'
+import { buildAdmittedProjection } from '../src/mode_projection.ts'
 
 test('business guard owns the facade while the raw guard retains actor identity; failures never fall back', async ({
   assert,
@@ -377,4 +379,142 @@ test('effectiveSessionGuard preserves the User type on the resolved effective gu
   expectTypeOf(effective).toEqualTypeOf<
     GuardConfigProvider<(ctx: HttpContext) => EffectiveSessionGuard<User>>
   >()
+})
+
+test('boot refuses an effective session guard that wraps another registered raw guard', async ({
+  assert,
+}) => {
+  const { effectiveSessionGuard } = await import('../src/auth/define_config.ts')
+  const web = rawGuardConfig()
+  const member = rawGuardConfig()
+  await assert.rejects(
+    () =>
+      bootEffectiveGuards(
+        { web, member, member_effective: effectiveSessionGuard(member) },
+        'member_effective'
+      ),
+    'Effective masquerade guard member_effective wraps the raw guard registered as member, but authenticates through raw guard web'
+  )
+  const documented = await bootEffectiveGuards(
+    { web, web_effective: effectiveSessionGuard(web) },
+    'web_effective'
+  )
+  assert.equal(documented.effectiveRawGuards.web_effective, 'web')
+  const inline = await bootEffectiveGuards(
+    { web: rawGuardConfig(), web_effective: effectiveSessionGuard(rawGuardConfig()) },
+    'web_effective'
+  )
+  assert.equal(inline.effectiveRawGuards.web_effective, 'web')
+})
+
+test('a raw logout or login as another user ends the admitted effective user for the request', async ({
+  assert,
+}) => {
+  const actor = { id: 'actor' }
+  const other = { id: 'other' }
+  const target = { id: 'target' }
+  const ctx = new HttpContextFactory().create()
+  ctx.route = {
+    middleware: { all: () => [{ name: 'auth', args: [{ guards: ['web_effective'] }] }] },
+  } as never
+  const raw = {
+    [symbols.GUARD_KNOWN_EVENTS]: undefined,
+    driverName: 'session',
+    user: actor as typeof actor | undefined,
+    isAuthenticated: true,
+    authenticationAttempted: true,
+    authenticate: async () => actor,
+    check: async () => true,
+    getUserOrFail: () => actor,
+    authenticateAsClient: async () => ({}),
+  }
+  let admissions = 0
+  ctx.containerResolver.bindValue('masquerade.runtime', {
+    selectGuard,
+    // The service memoises one admission per request; repeated calls answer the same.
+    admit: async () => {
+      admissions++
+      return {
+        context: { isMasquerading: true },
+        actor: { user: actor },
+        effective: { user: target },
+      }
+    },
+  } as never)
+  contextEnforcement.markContextEnforced(ctx)
+  const effective = (name: string) =>
+    new Authenticator(ctx, {
+      default: name,
+      guards: {
+        web: () => raw as unknown as GuardContract<typeof actor>,
+        [name]: () => new EffectiveSessionGuard('web', ctx, raw as never),
+      },
+    })
+  const auth = effective('web_effective')
+  ctx.auth = auth as never
+  assert.isTrue(await auth.check())
+  assert.strictEqual(auth.use('web_effective').user, target)
+
+  // A raw login as another user in the same request.
+  raw.user = other
+  const guard = auth.use('web_effective') as EffectiveSessionGuard<unknown>
+  assert.isFalse(guard.isAuthenticated)
+  assert.isUndefined(guard.user)
+  assert.isUndefined(guard.context)
+  await assert.rejects(() => guard.authenticate(), 'Invalid or expired user session')
+  assert.isFalse(await guard.check())
+  // A facade first used after that login does not inherit the earlier admission either.
+  assert.isFalse(await effective('support_effective').use('support_effective').check())
+
+  // A raw logout.
+  raw.user = undefined
+  raw.isAuthenticated = false
+  assert.isUndefined(guard.user)
+  assert.isFalse(await guard.check())
+  assert.isAtLeast(admissions, 1)
+})
+
+test('a raw login between admission and the first facade use is refused', async ({ assert }) => {
+  const actor = { id: 'actor' }
+  const other = { id: 'other' }
+  const target = { id: 'target' }
+  const ctx = new HttpContextFactory().create()
+  ctx.route = {
+    middleware: { all: () => [{ name: 'auth', args: [{ guards: ['web_effective'] }] }] },
+  } as never
+  const raw = {
+    [symbols.GUARD_KNOWN_EVENTS]: undefined,
+    driverName: 'session',
+    user: actor as typeof actor | undefined,
+    isAuthenticated: true,
+    authenticationAttempted: true,
+    authenticate: async () => actor,
+    check: async () => true,
+    getUserOrFail: () => actor,
+    authenticateAsClient: async () => ({}),
+  }
+  // The service authenticated the raw guard as the actor when it admitted the request.
+  const admission = buildAdmittedProjection(
+    { namespace: 'app', actorId: 'actor', actorIncarnation: 'i' },
+    null,
+    { id: 'actor', incarnation: 'i', user: actor },
+    { id: 'target', incarnation: 'i', user: target }
+  )
+  ctx.containerResolver.bindValue('masquerade.runtime', {
+    selectGuard,
+    admit: async () => admission,
+  } as never)
+  contextEnforcement.markContextEnforced(ctx)
+  const auth = new Authenticator(ctx, {
+    default: 'web_effective',
+    guards: {
+      web: () => raw as unknown as GuardContract<typeof actor>,
+      web_effective: () => new EffectiveSessionGuard('web', ctx, raw as never),
+    },
+  })
+  ctx.auth = auth as never
+
+  // Code running after admission logs the raw guard in as someone else.
+  raw.user = other
+  assert.isFalse(await auth.use('web_effective').check())
 })

@@ -43,7 +43,8 @@ test('native authority uses provider canonical identity rather than model id and
 })
 
 import { errors } from '@adonisjs/auth'
-import { errorCode } from './helpers/core.ts'
+import { errorCode, fixture } from './helpers/core.ts'
+import type { User } from './helpers/core.ts'
 import { errors as masqueradeErrors } from '../index.ts'
 
 test('native adapter rejects malformed canonical identifiers and preserves native authentication errors', async ({
@@ -286,4 +287,72 @@ test('session authority keeps frozen own metadata and detached methods', async (
   } as unknown as HttpContext
   const authenticated = await authenticate(ctx)
   assert.equal(authenticated.id, 'a')
+})
+
+test('a start whose target key the database cannot represent is refused as unknown', async ({
+  assert,
+}) => {
+  for (const [code, expected] of [
+    ['22P02', 'E_MASQUERADE_NOT_ALLOWED'],
+    ['22003', 'E_MASQUERADE_NOT_ALLOWED'],
+    ['57P01', 'E_MASQUERADE_UNAVAILABLE'],
+  ]) {
+    const f = fixture()
+    const native = sessionAuthority({
+      namespace: 'test',
+      guard: 'web',
+      provider: {
+        [symbols.PROVIDER_REAL_USER]: undefined as unknown as User,
+        createUserForGuard: async () => {
+          throw new Error('not used')
+        },
+        findById: async () => {
+          throw Object.assign(new Error('database refused the key'), { code })
+        },
+      },
+      incarnation: 'id',
+      securityStamp: (user) => user.stamp,
+      isActive: () => true,
+    })
+    const inspect = f.config.authority.inspectAccount
+    f.config.authority.inspectAccount = (id) =>
+      id === 'b' ? native.authority.inspectAccount(id) : inspect(id)
+    const service = await f.create()
+    assert.equal(await errorCode(() => f.start(service)), expected, code)
+  }
+})
+
+test('native session identity refuses an over-long ID before the incarnation callback', async ({
+  assert,
+}) => {
+  let calls = 0
+  const user = { id: 'a' }
+  const account = { getId: () => 'x'.repeat(256), getOriginal: () => user }
+  const native = sessionAuthority({
+    namespace: 'users',
+    guard: 'web',
+    provider: {
+      [symbols.PROVIDER_REAL_USER]: undefined as unknown as typeof user,
+      createUserForGuard: async () => account,
+      findById: async () => account,
+    },
+    incarnation: () => {
+      calls++
+      throw new Error('incarnation must not run')
+    },
+    securityStamp: () => 'stamp',
+    isActive: () => true,
+  })
+  const ctx = {
+    auth: { use: () => ({ driverName: 'session', authenticate: async () => user }) },
+  } as unknown as HttpContext
+  await assert.rejects(
+    () => native.authenticateActor(ctx),
+    masqueradeErrors.E_MASQUERADE_AUTHORITY_FAILED
+  )
+  await assert.rejects(
+    () => native.authority.inspectAccount('a'),
+    masqueradeErrors.E_MASQUERADE_AUTHORITY_FAILED
+  )
+  assert.equal(calls, 0)
 })

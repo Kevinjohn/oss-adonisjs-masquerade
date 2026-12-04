@@ -10,6 +10,7 @@ import { effectiveAccessTokensGuard } from '../src/auth/main.ts'
 import { contextEnforcement } from '../src/integration/context_enforcement.ts'
 import { errorCode } from './helpers/core.ts'
 import { errors as masqueradeErrors } from '../index.ts'
+import { bootEffectiveGuards, rawGuardConfig } from './helpers/effective_guard_boot.ts'
 
 test('effective token factory preserves nominal users without inferring actor token metadata', ({
   assert,
@@ -48,6 +49,8 @@ test('default effective token facade uses selected token actor and target, never
     driverName: 'access_tokens',
     isAuthenticated: true,
     authenticate: async () => token,
+    // A native guard that no longer holds a credential fails its own check.
+    check: async () => false,
     authenticateAsClient: async () => ({}),
   } as unknown as GuardContract<typeof token>
   const names: string[] = []
@@ -296,3 +299,31 @@ for (const driver of ['session', 'access_tokens'] as const) {
     assert.equal(runtimeResolutions, 1)
   })
 }
+
+test('boot refuses an effective token guard that wraps another registered raw guard', async ({
+  assert,
+}) => {
+  const { effectiveSessionGuard } = await import('../src/auth/define_config.ts')
+  const web = rawGuardConfig()
+  const api = rawGuardConfig()
+  const admin = rawGuardConfig()
+  const session = { web, web_effective: effectiveSessionGuard(web), api }
+  await assert.rejects(
+    () =>
+      bootEffectiveGuards(
+        { ...session, admin, api_effective: effectiveAccessTokensGuard(admin, { guard: 'api' }) },
+        'web_effective'
+      ),
+    'Effective masquerade guard api_effective wraps the raw guard registered as admin, but authenticates through raw guard api'
+  )
+  const documented = await bootEffectiveGuards(
+    { ...session, api_effective: effectiveAccessTokensGuard(api, { guard: 'api' }) },
+    'web_effective'
+  )
+  assert.equal(documented.effectiveRawGuards.api_effective, 'api')
+  const inline = await bootEffectiveGuards(
+    { ...session, api_effective: effectiveAccessTokensGuard(rawGuardConfig(), { guard: 'api' }) },
+    'web_effective'
+  )
+  assert.equal(inline.effectiveRawGuards.api_effective, 'api')
+})

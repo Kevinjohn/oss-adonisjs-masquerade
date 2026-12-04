@@ -5,7 +5,7 @@ import {
   MasqueradeRequestException,
 } from '../errors.ts'
 import type { HttpContext } from '@adonisjs/core/http'
-import { resolveAccountOwner } from './account_owner.ts'
+import { deriveAccountOwner } from '../account_identity.ts'
 import { resolveRuntime } from '../integration/runtime.ts'
 import type { AccountKitAdapter } from '../types.ts'
 import type { GuardContract } from '@adonisjs/auth/types'
@@ -54,10 +54,10 @@ export default class AccountKitAccountBlocker {
       const user = raw.user
       if (!user) throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
       const account = await adapter.provider.createUserForGuard(user)
-      const { id: actorId, incarnation } = resolveAccountOwner(
-        adapter.authority.incarnation,
+      const { id: actorId, incarnation } = deriveAccountOwner(
+        account.getId(),
         user,
-        account.getId()
+        adapter.authority.incarnation
       )
       const runtime = await resolveRuntime(ctx)
       if (

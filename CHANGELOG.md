@@ -64,6 +64,14 @@
   `transaction` and `seed` options.
 - One prune pass drains audit retention in up to 100 batches, and `masquerade:prune` warns when
   expired events remain.
+- Refuse an effective guard that wraps a raw guard other than the one it authenticates through.
+- A target ID the database cannot represent is refused as unknown, not unavailable.
+- Native and Account Kit authorities share owner derivation and raw actor authentication. An
+  over-long account ID now fails before the incarnation callback runs, and Auth's
+  `E_UNAUTHORIZED_ACCESS` from a token or Account Kit guard lookup passes through as 401.
+- The effective guard stops reporting its user after a raw login or logout in the same request.
+- `admit` fakes authenticate the raw guard and drive transaction checks; `resolve` and `resolveView`
+  fakes need `admit`, and `fakeMasquerade` throws without it.
 
 ## 0.12.2 - 2026-12-02
 

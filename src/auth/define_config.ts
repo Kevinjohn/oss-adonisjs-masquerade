@@ -30,6 +30,7 @@ import { EffectiveSessionGuard } from './effective_session_guard.ts'
 export function effectiveSessionGuard<User>(
   raw: GuardConfigProvider<(ctx: HttpContext) => GuardContract<User>>
 ): GuardConfigProvider<(ctx: HttpContext) => EffectiveSessionGuard<User>> {
+  const resolveRaw = guardRegistration.trackRawConfig(raw)
   return {
     async resolver(name, app) {
       const config = await resolveMasqueradeConfig<HttpContext>(app)
@@ -38,11 +39,12 @@ export function effectiveSessionGuard<User>(
       const guard = native ? native.authority?.guard : config?.authority?.guard
       if (!guard || guard === name)
         throw new InvalidArgumentsException('Configure distinct raw and effective session guards')
-      const rawFactory = await raw.resolver(guard, app)
+      const rawFactory = await resolveRaw(guard, app)
       return guardRegistration.markEffectiveFactory(
         (ctx: HttpContext) => new EffectiveSessionGuard(guard, ctx, rawFactory(ctx)),
         guard,
-        'session'
+        'session',
+        raw
       )
     },
   }

@@ -67,8 +67,8 @@ denial, a `sensitive()` route, an allowed edit-mode mutation and a policy denial
 
 ## Faking the masquerade service
 
-When a unit or functional test needs to stub `MasqueradeService` methods (such as `status`, `start`,
-`stop`, `resolve` or `resolveView`) without mutating properties on the booted service, use
+When a unit or functional test needs to stub `MasqueradeService` methods (such as `status`, `start`
+or `stop`) without mutating properties on the booted service, use
 `fakeMasquerade` from `@kevinjohn/adonisjs-masquerade/testing`:
 
 ```ts
@@ -97,8 +97,11 @@ to restore the real service automatically when the block exits (even on throw), 
 `fake.restore()` manually (`restore()` is idempotent). Only one fake may be active per application
 at a time. The application must be in the test environment with `MasqueradeProvider` registered.
 Overrides can also target the runtime’s `admit`, `actor` and `activeMode` methods. An `admit`
-override supplies the default `resolve` context and `resolveView` projection. Explicit overrides
-for those methods take precedence.
+override supplies the default `resolve` context, `resolveView` projection and
+`assertActiveInTransaction` check, and drives effective routes once the raw guard authenticates
+the operator (for example with `loginAs`). Explicit overrides for those methods take precedence.
+Overriding `resolve` or `resolveView` without `admit` throws a `RuntimeException`, because effective
+guards and middleware admit through `admit`.
 
 ## Reset the database between tests
 

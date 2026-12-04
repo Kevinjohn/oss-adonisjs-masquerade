@@ -124,6 +124,13 @@ export async function resolveRuntimeConfiguration(
       throw new InvalidArgumentsException(
         `Effective masquerade guard ${name} has no registered raw adapter`
       )
+    // A raw config Auth registered under another name would make this facade authenticate
+    // through `raw` while it claims to wrap that other guard.
+    const registeredAs = guardRegistration.getEffectiveFactoryRawConfigNames(factory)
+    if (registeredAs.length > 0 && !registeredAs.includes(raw))
+      throw new InvalidArgumentsException(
+        `Effective masquerade guard ${name} wraps the raw guard registered as ${registeredAs.join(', ')}, but authenticates through raw guard ${raw}`
+      )
     effectiveRawGuards[name] = raw
     const effectiveDriver = guardRegistration.getEffectiveGuardDriver(factory)
     if (!effectiveDriver)

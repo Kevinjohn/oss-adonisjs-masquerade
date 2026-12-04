@@ -11,6 +11,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
 import { accountKitAuthority } from '../src/account_kit/authority.ts'
 import { errorCode } from './helpers/core.ts'
+import { errors as masqueradeErrors } from '../index.ts'
 
 test('Account Kit authority captures one inspected revision with the canonical provider user', async ({
   assert,
@@ -525,4 +526,65 @@ test('Account Kit token ability denial precedes managed and kit access', async (
   } as unknown as HttpContext
   assert.equal(await errorCode(() => adapter.authenticateActor(ctx)), 'E_MASQUERADE_NOT_ALLOWED')
   assert.equal(reads, 0)
+})
+
+test('Account Kit identity matches the native authorities on an over-long ID and a 401 lookup', async ({
+  assert,
+}) => {
+  let calls = 0
+  const user = { key: 'a' }
+  const longId = 'x'.repeat(256)
+  const provider = {
+    [symbols.PROVIDER_REAL_USER]: user,
+    createUserForGuard: async () => ({ getId: () => longId, getOriginal: () => user }),
+    findById: async () => ({ getId: () => longId, getOriginal: () => user }),
+  }
+  const adapter = accountKitAuthority({
+    namespace: 'users',
+    incarnation: () => {
+      calls++
+      throw new Error('incarnation must not run')
+    },
+    kit: async () => ({
+      authentication: {
+        inspectAccountAccess: async () => ({ account: { id: 'a', active: true }, revision: null }),
+        current: async () => ({ id: longId }),
+      },
+    }),
+    managedGuard: {
+      name: 'web',
+      strategy: 'session' as const,
+      current: async () => ({ userId: longId, revision: null }),
+    },
+    provider,
+  })
+  const unauthorized = new errors.E_UNAUTHORIZED_ACCESS('Missing credential', {
+    guardDriverName: 'session',
+  })
+  let lookup: unknown
+  const ctx = {
+    auth: {
+      use: () => {
+        if (lookup) throw lookup
+        return { driverName: 'session', authenticate: async () => user }
+      },
+    },
+  } as unknown as HttpContext
+  await assert.rejects(
+    () => adapter.authenticateActor(ctx),
+    masqueradeErrors.E_MASQUERADE_AUTHORITY_FAILED
+  )
+  await assert.rejects(
+    () => adapter.authority.inspectAccount('a'),
+    masqueradeErrors.E_MASQUERADE_AUTHORITY_FAILED
+  )
+  assert.equal(calls, 0)
+  lookup = unauthorized
+  let caught: unknown
+  try {
+    await adapter.authenticateActor(ctx)
+  } catch (error) {
+    caught = error
+  }
+  assert.strictEqual(caught, unauthorized)
 })
