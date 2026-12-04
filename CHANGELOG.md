@@ -17,6 +17,8 @@
   answers 503 instead of serving managed routes without the blocker.
 - Log the reason when deferred Account Kit route verification fails: `registration`,
   `blocker_missing` or `unexpected`. The response stays generic.
+- `masquerade:routes` verifies Account Kit coverage itself, in every environment; a coverage
+  failure no longer blocks other commands such as `masquerade:stop`.
 
 ## 0.12.2 - 2026-12-02
 

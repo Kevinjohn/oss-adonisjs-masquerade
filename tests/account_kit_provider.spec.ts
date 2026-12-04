@@ -131,7 +131,7 @@ async function fixture(
         throw new Error(`Unexpected container key: ${String(key)}`)
       },
     },
-    getEnvironment: () => options.environment ?? 'console',
+    getEnvironment: () => options.environment ?? 'web',
   } as unknown as ApplicationService
   return {
     app,
@@ -141,6 +141,12 @@ async function fixture(
     providerApp,
     provider: new AccountKitProvider(providerApp),
   }
+}
+
+/** Commit the router as HTTP server boot does before providers become ready. */
+function readyAfterServerBoot(host: Awaited<ReturnType<typeof fixture>>): Promise<void> {
+  host.router.commit()
+  return host.provider.ready()
 }
 
 async function block(
@@ -216,14 +222,12 @@ test.group('Account Kit provider', () => {
     }
   }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
 
-  test('commits and verifies registered routes and installed blocker at console ready', async ({
+  test('verifies registered routes and installed blocker at ready once the server commits', async ({
     assert,
   }) => {
     const host = await fixture()
     try {
-      assert.isFalse(host.router.commited)
-      await host.provider.ready()
-      assert.isTrue(host.router.commited)
+      await readyAfterServerBoot(host)
       assert.isTrue(accountKitBlockerStatus.hasVerifiedAccountKitBlocker(host.providerApp))
     } finally {
       await host.app.terminate()
@@ -235,7 +239,7 @@ test.group('Account Kit provider', () => {
   }) => {
     const host = await fixture({ registered: true })
     try {
-      await host.provider.ready()
+      await readyAfterServerBoot(host)
       assert.strictEqual(await host.app.container.make(NativeAdapter), host.adapter as never)
       assert.isTrue(accountKitBlockerStatus.hasVerifiedAccountKitBlocker(host.providerApp))
     } finally {
@@ -259,10 +263,21 @@ test.group('Account Kit provider', () => {
     }
   }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
 
+  test('leaves route verification to masquerade:routes in the console', async ({ assert }) => {
+    const host = await fixture({ environment: 'console', blocker: false })
+    try {
+      await host.provider.ready()
+      assert.isFalse(host.router.commited)
+      assert.isFalse(accountKitBlockerStatus.hasVerifiedAccountKitBlocker(host.providerApp))
+    } finally {
+      await host.app.terminate()
+    }
+  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+
   test('recognizes an inline lazy loader for the same blocker class', async ({ assert }) => {
     const host = await fixture({ inlineBlocker: true })
     try {
-      await host.provider.ready()
+      await readyAfterServerBoot(host)
       assert.isTrue(accountKitBlockerStatus.hasVerifiedAccountKitBlocker(host.providerApp))
     } finally {
       await host.app.terminate()
@@ -311,7 +326,7 @@ test.group('Account Kit provider', () => {
   test('rejects managed routes renamed by a route group', async ({ assert }) => {
     const host = await fixture({ group: 'api' })
     try {
-      await assert.rejects(() => host.provider.ready(), /is not mounted/)
+      await assert.rejects(() => readyAfterServerBoot(host), /is not mounted/)
     } finally {
       await host.app.terminate()
     }
@@ -320,7 +335,10 @@ test.group('Account Kit provider', () => {
   test('rejects a mounted managed route without the blocker', async ({ assert }) => {
     const host = await fixture({ blocker: false })
     try {
-      await assert.rejects(() => host.provider.ready(), 'Account Kit blocker middleware is missing')
+      await assert.rejects(
+        () => readyAfterServerBoot(host),
+        'Account Kit blocker middleware is missing'
+      )
     } finally {
       await host.app.terminate()
     }
@@ -375,7 +393,7 @@ test.group('Account Kit provider', () => {
     try {
       host.router.get('/rogue', async () => {}).as('accountKit.rogue')
       await assert.rejects(
-        () => host.provider.ready(),
+        () => readyAfterServerBoot(host),
         'Account Kit managed route accountKit.rogue is not registered'
       )
     } finally {
@@ -391,7 +409,7 @@ test.group('Account Kit provider', () => {
         const route = registration.routes[0] as { method: string; path: string }
         route[field] = field === 'method' ? 'DELETE' : '/wrong'
         await assert.rejects(
-          () => host.provider.ready(),
+          () => readyAfterServerBoot(host),
           'Account Kit managed route accountKit.auth.csrf is not registered'
         )
       } finally {

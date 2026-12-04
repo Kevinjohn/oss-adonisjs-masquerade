@@ -82,7 +82,9 @@ remain one protocol; service control and admission ordering remain one lifecycle
 own identity inspection, actor checks and managed-route blocking.
 [Account owners](../../src/account_kit/account_owner.ts) derive the actor’s mode owner. The provider
 and global blocker read the host container’s managed route registration, and
-[route validation](../../src/account_kit/route_validation.ts) checks it against the mounted routes. See
+[route validation](../../src/account_kit/route_validation.ts) checks it against the mounted routes.
+[Managed route verification](../../src/account_kit/managed_route_verification.ts) adds the blocker
+coverage check that the provider, its request gate and `masquerade:routes` share. See
 [SPEC §15](design/spec-masquerade.md#15-v12-account-kit-integration) and the
 [integration guide](../guide/account-kit.md). Focused
 checks are [authority](../../tests/account_kit_authority.spec.ts),

@@ -14,8 +14,9 @@ The report groups routes by matched authentication guard and shows the request m
 and a coverage label. Use it during operator verification alongside the host's route definitions.
 Diagnostics leave startup, authentication and route execution unchanged.
 
-The report and the global Account Kit blocker use the same route-name rule. After the integration
-provider verifies blocker installation and route registration, the report labels
+The report and the global Account Kit blocker use the same route-name rule. When the Account Kit
+provider is registered, the command verifies blocker installation and route registration itself,
+and a failure prints its reason and exits 1. After that verification, the report labels
 `accountKit.account.credential.revoke` and `accountKit.auth.csrf` as `Account Kit managed (exempt)` and other
 `accountKit.*` routes as `Account Kit managed (blocked while active)`. Before verification, the
 report labels every `accountKit.*` route `UNCLASSIFIED` with a missing or unverified blocker note.

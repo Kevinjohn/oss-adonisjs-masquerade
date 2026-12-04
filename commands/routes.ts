@@ -1,9 +1,11 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
+import type { Router } from '@adonisjs/core/http'
 import MasqueradeController from '../src/http/masquerade_controller.ts'
 import { resolveMasqueradeConfig } from '../src/define_config.ts'
 import { routeMarkers } from '../src/integration/route_metadata.ts'
 import { guardRegistration } from '../src/integration/guard_registration.ts'
 import { accountKitBlockerStatus } from '../src/integration/account_kit_status.ts'
+import { verifyManagedRoutes } from '../src/account_kit/managed_route_verification.ts'
 import { checkAccountKitBlockerRegistration } from '../src/integration/account_kit_blocker_registration.ts'
 import { classifyAccountKitRoute } from '../src/integration/account_kit_route_classification.ts'
 import { NativeAdapter } from '../src/integration/native_adapter.ts'
@@ -41,6 +43,9 @@ export default class RoutesCommand extends BaseCommand {
     }
     router.commit()
     const domains = router.toJSON()
+    const accountKitProblem = accountKitBlockerStatus.hasAccountKitProvider(this.app)
+      ? await this.#verifyAccountKitRoutes(router)
+      : undefined
     // Without a configured authority, the runtime holds the native adapter's.
     let authority = config.authority
     if (!authority) {
@@ -75,8 +80,21 @@ export default class RoutesCommand extends BaseCommand {
       }
     )
     for (const section of sections) this.logger.info(section)
+    if (accountKitProblem) findings.unshift(accountKitProblem)
     for (const finding of findings) this.logger.error(finding)
     if (findings.length) this.exitCode = 1
+  }
+
+  /** Run the Account Kit provider's route check here, so it blocks no other command. */
+  async #verifyAccountKitRoutes(router: Router): Promise<string | undefined> {
+    try {
+      const failure = await verifyManagedRoutes(this.app, router)
+      if (failure)
+        return `Account Kit routes failed verification (${failure.reason}): ${failure.error.message}`
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      return `Account Kit routes failed verification (unexpected): ${message}`
+    }
   }
 }
 
