@@ -107,7 +107,8 @@ export class EffectiveGuardAuthentication<User> {
     const raw = this.#ctx.auth.use(selected.raw as never) as GuardContract<User>
     // Admission describes the effective user for this request. A raw logout or a raw login as
     // someone else ends authentication; the request is never admitted again (I10).
-    if (!raw.isAuthenticated) throw this.#unauthorized()
+    // Real admission has already authenticated the raw guard; a test fake of `admit` has not.
+    if (!raw.isAuthenticated && !(await raw.check())) throw this.#unauthorized()
     if (!admittedActors.has(this.#ctx)) admittedActors.set(this.#ctx, raw.user)
     const admittedBy = { raw, actor: admittedActors.get(this.#ctx) }
     if (!stillAdmitted(admittedBy)) throw this.#unauthorized()

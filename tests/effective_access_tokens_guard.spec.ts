@@ -49,6 +49,8 @@ test('default effective token facade uses selected token actor and target, never
     driverName: 'access_tokens',
     isAuthenticated: true,
     authenticate: async () => token,
+    // A native guard that no longer holds a credential fails its own check.
+    check: async () => false,
     authenticateAsClient: async () => ({}),
   } as unknown as GuardContract<typeof token>
   const names: string[] = []

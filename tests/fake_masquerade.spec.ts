@@ -4,9 +4,11 @@ import { RuntimeException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
 import { MasqueradeController, masqueradeAudit, masqueradeEdge } from '../src/http/main.ts'
 import { fakeMasquerade } from '../src/testing/main.ts'
-import type { ModeView, ResolvedContext } from '../src/types.ts'
+import type { ModeView, RequestAdmission, ResolvedContext } from '../src/types.ts'
 import { nativeRuntimeFixture } from './helpers/native_runtime.ts'
 import { sqlFixture } from './helpers/sql_store.ts'
+import type { GuardContract } from '@adonisjs/auth/types'
+import { contextEnforcement } from '../src/integration/context_enforcement.ts'
 
 async function createContext(
   app: Awaited<ReturnType<typeof nativeRuntimeFixture>>['app'],
@@ -40,6 +42,19 @@ const fakeResolvedContext: ResolvedContext = Object.freeze({
   modeId: 'mode-fake',
   access: 'view',
 })
+
+function fakeAdmission(context: ResolvedContext): RequestAdmission<unknown> {
+  return {
+    actor: { id: context.actorId, incarnation: context.actorIncarnation, user: { id: 'a' } },
+    context,
+    view: fakeActiveView,
+    effective: {
+      id: context.effectiveId,
+      incarnation: context.effectiveIncarnation,
+      user: { id: context.effectiveId },
+    },
+  }
+}
 
 test.group('fakeMasquerade', (group) => {
   group.each.setup(() => {
@@ -370,11 +385,11 @@ test.group('fakeMasquerade', (group) => {
       // Install BEFORE masquerade.runtime is first resolved.
       const overrides: {
         status?: () => Promise<ModeView>
-        resolve?: () => Promise<ResolvedContext>
+        admit?: () => Promise<RequestAdmission<unknown>>
         start?: undefined
       } = {
         status: async () => fakeActiveView,
-        resolve: async () => fakeResolvedContext,
+        admit: async () => fakeAdmission(fakeResolvedContext),
         start: undefined,
       }
       using fake = await fakeMasquerade(f.app, overrides)
@@ -420,6 +435,64 @@ test.group('fakeMasquerade', (group) => {
     } finally {
       await f.app.terminate()
       await sql.cleanup()
+    }
+  })
+
+  test('an admit fake drives effective routes and transaction checks', async ({ assert }) => {
+    const f = await nativeRuntimeFixture()
+    try {
+      await f.app.boot()
+      const runtime = await f.app.container.make('masquerade.runtime')
+      const effectiveRoute = {
+        middleware: { all: () => [{ name: 'auth', args: [{ guards: ['web_effective'] }] }] },
+      }
+      let context: ResolvedContext = { ...fakeResolvedContext, access: 'edit' }
+      using fake = await fakeMasquerade(f.app, { admit: async () => fakeAdmission(context) })
+      void fake
+
+      // The fake never authenticates the raw guard; the facade does, as loginAs would allow.
+      const ctx = await createContext(f.app, effectiveRoute)
+      contextEnforcement.markContextEnforced(ctx)
+      const auth = ctx.auth as unknown as { use(name: string): GuardContract<unknown> }
+      assert.deepEqual(await auth.use('web_effective').authenticate(), { id: 'fake-target' })
+      assert.isTrue(auth.use('web').isAuthenticated)
+
+      await runtime.service.assertActiveInTransaction(ctx, {})
+      context = { ...fakeResolvedContext, access: 'view' }
+      await assert.rejects(
+        () => runtime.service.assertActiveInTransaction(ctx, {}),
+        'Action is blocked while masquerading'
+      )
+      context = { ...fakeResolvedContext, isMasquerading: false } as unknown as ResolvedContext
+      await assert.rejects(
+        () => runtime.service.assertActiveInTransaction(ctx, {}),
+        'Masquerade context changed'
+      )
+    } finally {
+      await f.app.terminate()
+    }
+  })
+
+  test('a resolve or resolveView fake without admit is refused at install', async ({ assert }) => {
+    const f = await nativeRuntimeFixture()
+    try {
+      await f.app.boot()
+      for (const overrides of [
+        { resolve: async () => fakeResolvedContext },
+        { resolveView: async () => fakeActiveView },
+      ])
+        await assert.rejects(
+          () => fakeMasquerade(f.app, overrides),
+          RuntimeException,
+          'Override admit in a Masquerade test fake; resolve and resolveView derive from it'
+        )
+      using fake = await fakeMasquerade(f.app, {
+        admit: async () => fakeAdmission(fakeResolvedContext),
+        resolve: async () => fakeResolvedContext,
+      })
+      void fake
+    } finally {
+      await f.app.terminate()
     }
   })
 })

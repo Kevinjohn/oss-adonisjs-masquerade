@@ -10,8 +10,9 @@ import type { MasqueradeFake, MasqueradeOverrides } from '../types.ts'
  * middleware without mutating methods on the service instance. Restore the real service by calling
  * `fake.restore()` or binding the returned handle with `using`.
  *
- * @throws {RuntimeException} Outside the test environment, without `MasqueradeProvider`, or
- *   when a fake is already active for the same application.
+ * @throws {RuntimeException} Outside the test environment, without `MasqueradeProvider`, when a
+ *   fake is already active for the same application, or when `resolve` or `resolveView` is
+ *   overridden without `admit`.
  *
  * @example
  * ```ts

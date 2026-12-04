@@ -525,7 +525,21 @@ export type EffectiveAccessTokensUser<User> = User extends { currentAccessToken:
   ? Omit<User, 'currentAccessToken'>
   : User
 
-/** Partial service and runtime overrides installed in tests via `fakeMasquerade`. */
+/**
+ * Partial service and runtime overrides installed in tests via `fakeMasquerade`.
+ *
+ * Effective guards, middleware and transaction checks admit through `admit`, so fake identity
+ * through it. An explicit override of a method always wins; otherwise:
+ *
+ * | Method                      | With an `admit` override                         | Without one                        |
+ * | --------------------------- | ------------------------------------------------ | ---------------------------------- |
+ * | `resolve`                   | `admit(ctx).context`                             | real; an override alone throws     |
+ * | `resolveView`               | `admit(ctx).view`                                | real; an override alone throws     |
+ * | `assertActiveInTransaction` | edit passes, view is blocked, idle is changed    | real                               |
+ *
+ * On an effective route under an `admit` override, the raw guard still authenticates the actor,
+ * for example through `loginAs`.
+ */
 export type MasqueradeOverrides = Partial<
   MasqueradeService<HttpContext> & Pick<MasqueradeRuntime, 'admit' | 'activeMode' | 'actor'>
 >
