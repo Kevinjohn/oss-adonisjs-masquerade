@@ -45,9 +45,15 @@ async function checkManagedBlockerCoverage(
   return true
 }
 
+/** A verification that found the routes wrong, with the bounded reason the gate logs. */
+type ManagedRouteFailure = {
+  reason: 'registration' | 'blocker_missing'
+  error: InvalidArgumentsException
+}
+
 /** Validates the Account Kit guard and registered routes after HTTP router startup. */
 export default class AccountKitProvider {
-  #verification?: Promise<void>
+  #verification?: Promise<ManagedRouteFailure | undefined>
 
   constructor(protected app: ApplicationService) {}
 
@@ -81,24 +87,34 @@ export default class AccountKitProvider {
     const router = await this.app.container.make('router')
     if (this.app.getEnvironment() === 'console' && !router.commited) router.commit()
     // An uncommitted router is checked by the gate `boot()` installed, before the first dispatch.
-    if (router.commited) await this.#verify(router)
+    if (!router.commited) return
+    const failure = await this.#verify(router)
+    if (failure) throw failure.error
   }
 
   /** One verification per process: the gate and `ready()` share its result. */
-  #verify(router: Router): Promise<void> {
+  #verify(router: Router): Promise<ManagedRouteFailure | undefined> {
     return (this.#verification ??= this.#verifyManagedRoutes(router))
   }
 
-  async #verifyManagedRoutes(router: Router): Promise<void> {
+  async #verifyManagedRoutes(router: Router): Promise<ManagedRouteFailure | undefined> {
     const domains = router.toJSON()
     const managedRoutes = await this.app.container.make('account_kit.managed_routes')
-    assertManagedRouteRegistration(domains, managedRoutes.registration(router))
+    const registration = managedRoutes.registration(router)
+    try {
+      assertManagedRouteRegistration(domains, registration)
+    } catch (error) {
+      return { reason: 'registration', error: error as InvalidArgumentsException }
+    }
     const mounted = Object.values(domains)
       .flat()
       .some((route) => route.name?.startsWith('accountKit.'))
     if (!mounted) return
     if (!(await checkManagedBlockerCoverage(domains)))
-      throw new InvalidArgumentsException('Account Kit blocker middleware is missing')
+      return {
+        reason: 'blocker_missing',
+        error: new InvalidArgumentsException('Account Kit blocker middleware is missing'),
+      }
     accountKitBlockerStatus.recordAccountKitBlocker(this.app)
   }
 }

@@ -310,7 +310,9 @@ if needed. Outside Ace, the provider's `boot` hook registers
 `@kevinjohn/adonisjs-masquerade/account-kit/verify_routes_middleware` as server middleware, so the
 same verification also runs before any request reaches a route. A web process commits its router
 before `ready`, so a failed check there reports the startup error and every request answers
-`503 E_MASQUERADE_UNAVAILABLE` rather than reaching an unblocked managed route. Import `managedRoutes` from
+`503 E_MASQUERADE_UNAVAILABLE` rather than reaching an unblocked managed route. Each refused request logs an
+error whose `reason` is `registration` (mounted routes differ from Account Kit's registration),
+`blocker_missing` (a mounted `accountKit.*` route lacks the blocker) or `unexpected`. Import `managedRoutes` from
 `@kevinjohn/adonisjs-account-kit/services/managed_routes` and call `managedRoutes.register(router, options)` outside any route group that has its own name: a group name prefix would
 commit the routes as `<group>.accountKit.*`, which the blocker does not match, so startup fails with
 `is not mounted`.

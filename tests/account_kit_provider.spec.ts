@@ -11,6 +11,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { test } from '@japa/runner'
 import AccountKitProvider from '../providers/account_kit_provider.ts'
 import AccountKitBlocker from '../src/account_kit/managed_blocker_middleware.ts'
+import VerifyAccountKitRoutesMiddleware from '../src/account_kit/verify_routes_middleware.ts'
 import { inspectRouteCoverage } from '../commands/routes.ts'
 import { errors } from '../index.ts'
 import { accountKitBlockerStatus } from '../src/integration/account_kit_status.ts'
@@ -322,6 +323,50 @@ test.group('Account Kit provider', () => {
       await assert.rejects(() => host.provider.ready(), 'Account Kit blocker middleware is missing')
     } finally {
       await host.app.terminate()
+    }
+  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+
+  test('logs a bounded reason when the request gate finds the routes unverifiable', async ({
+    assert,
+  }) => {
+    for (const reason of ['blocker_missing', 'registration', 'unexpected'] as const) {
+      const host = await fixture({ environment: 'web', blocker: reason !== 'blocker_missing' })
+      try {
+        if (reason === 'registration')
+          host.router.get('/rogue', async () => {}).as('accountKit.rogue')
+        if (reason === 'unexpected') {
+          const container = host.providerApp.container as { make(key: unknown): Promise<unknown> }
+          const make = container.make
+          container.make = async (key) => {
+            if (key === 'account_kit.managed_routes') throw new Error('secret container detail')
+            return make(key)
+          }
+        }
+        await host.provider.boot()
+        host.router.commit()
+        const gate = await host.app.container.make(VerifyAccountKitRoutesMiddleware)
+        const logs: unknown[] = []
+        let nextCalls = 0
+        const ctx = { logger: { error: (...entry: unknown[]) => logs.push(entry) } }
+        await assert.rejects(
+          () => gate.handle(ctx as never, async () => nextCalls++),
+          errors.E_MASQUERADE_ACCOUNT_KIT_ROUTES,
+          'Masquerade is unavailable'
+        )
+        assert.deepEqual(
+          logs,
+          [
+            [
+              { code: 'E_MASQUERADE_UNAVAILABLE', component: 'account_kit', reason },
+              'Account Kit managed routes could not be verified',
+            ],
+          ],
+          reason
+        )
+        assert.equal(nextCalls, 0)
+      } finally {
+        await host.app.terminate()
+      }
     }
   }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
 
