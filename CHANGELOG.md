@@ -26,6 +26,9 @@
 - Report the original setup error when the control store cannot open. Other open failures keep
   their error as `cause`; status and stop no longer flatten a missing store method.
 - Report failed observer delivery to the configured logger with diagnostic operation `deliver`.
+- Report unexpected actor authentication failures as diagnostics (operation `authenticate_actor`).
+  An unknown adapter error becomes `E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED` with the error as
+  its `cause`; native 401s and request refusals pass through unlogged.
 
 ## 0.12.2 - 2026-12-02
 

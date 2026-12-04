@@ -1,3 +1,4 @@
+import { errors as authErrors } from '@adonisjs/auth'
 import { validateConfig } from '../../src/define_config.ts'
 import { createMasqueradeService } from '../../index.ts'
 import { MemoryControlStore } from '../../src/testing/main.ts'
@@ -81,7 +82,10 @@ export function fixture() {
     clock: () => new Date(state.now),
     authenticateActor: async (request) => {
       state.authenticateCount++
-      if (request.credentialInvalid) throw new Error('native authentication failed')
+      if (request.credentialInvalid)
+        throw new authErrors.E_UNAUTHORIZED_ACCESS('native authentication failed', {
+          guardDriverName: 'session',
+        })
       return subject(users.get(request.actorId ?? 'a')!)
     },
     emitter: {

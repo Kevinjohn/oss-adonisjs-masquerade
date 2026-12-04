@@ -1,5 +1,6 @@
 import {
   E_MASQUERADE_ACTION_BLOCKED,
+  E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED,
   E_MASQUERADE_ALREADY_ACTIVE,
   E_MASQUERADE_AUTHORITY_FAILED,
   E_MASQUERADE_CONTEXT_CHANGED,
@@ -12,6 +13,7 @@ import {
   E_MASQUERADE_UNKNOWN_COMMIT,
   MasqueradeRequestException,
 } from './errors.ts'
+import { errors as authErrors } from '@adonisjs/auth'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { completeConfig, validateConfig } from './define_config.ts'
@@ -200,13 +202,36 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     }
   }
   async #authenticateActor(request: Request): Promise<Subject<User>> {
-    // Native authentication errors retain their native rendering and never enter the audit boundary.
-    const subject = await this.#dependencies.authenticateActor(request)
+    let subject: Subject<User>
+    try {
+      subject = await this.#dependencies.authenticateActor(request)
+    } catch (error) {
+      // Native authentication errors and request refusals keep their rendering and are not
+      // diagnostics; an unavailable or unknown failure is reported once.
+      if (
+        error instanceof authErrors.E_UNAUTHORIZED_ACCESS ||
+        (error instanceof MasqueradeRequestException &&
+          !(error instanceof E_MASQUERADE_UNAVAILABLE))
+      )
+        throw error
+      this.#reportActorAuthentication()
+      if (error instanceof E_MASQUERADE_UNAVAILABLE) throw error
+      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED({ cause: error })
+    }
     try {
       return requireValidSubject(subject, this.#config.authority)
     } catch {
+      this.#reportActorAuthentication()
       throw new E_MASQUERADE_AUTHORITY_FAILED()
     }
+  }
+  #reportActorAuthentication(): void {
+    reportDiagnostic(
+      this.#dependencies,
+      'authority',
+      'authenticate_actor',
+      'E_MASQUERADE_UNAVAILABLE'
+    )
   }
   #buildOwnerKey(actor: Subject<User>): OwnerKey {
     return {

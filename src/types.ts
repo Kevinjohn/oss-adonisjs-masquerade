@@ -218,6 +218,7 @@ export type DiagnosticOperation =
   | 'stop'
   | 'error_reporter'
   | 'deliver'
+  | 'authenticate_actor'
 /** A bounded diagnostic for `logger.error`; it carries no reason, user ID or stamp. */
 export interface DiagnosticEntry {
   readonly category: DiagnosticCategory
