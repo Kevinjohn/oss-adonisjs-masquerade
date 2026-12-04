@@ -279,7 +279,7 @@ export async function configure(command: Configure): Promise<void> {
         ]
       : formController
         ? [
-            `Mount GET /masquerade on MasqueradeController and POST /masquerade/start|stop on #controllers/masquerade_form_controller, behind middleware.auth({ guards: [${rawGuardKey}] }) with separate start/stop limiters. Keep Shield CSRF enabled.`,
+            `Mount GET /masquerade on MasqueradeController and POST /masquerade/start|stop on #controllers/masquerade_form_controller as routes named masquerade.status, masquerade.start and masquerade.stop, behind middleware.auth({ guards: [${rawGuardKey}] }) with separate start/stop limiters. Keep Shield CSRF enabled.${banner ? ' The banner shows its stop form only when a POST route is named masquerade.stop.' : ''}`,
           ]
         : [
             `Define separate start and stop limiters, then mount the controls with runtime.registerRoutes(router, { auth: middleware.auth, guard: ${rawGuardKey}, startLimiter, stopLimiter }), importing runtime from @kevinjohn/adonisjs-masquerade/services/main. Keep Shield CSRF enabled.`,

@@ -200,7 +200,21 @@ test.group('Masquerade configure scaffold', (group) => {
         "Access: {{ masquerade.access === 'edit' ? 'Can edit' : 'View only' }}.</p>"
       )
       assert.include(output.banner!, 'datetime="{{ masquerade.expiresAt }}">')
-      assert.include(output.banner!, 'action="{{ route(\'masquerade.stop\') }}">')
+      assert.include(output.banner!, '@if(masquerade.stopUrl)')
+      assert.include(output.banner!, 'action="{{ masquerade.stopUrl }}">')
+      assert.notInclude(output.banner!, 'route(')
+      assert.isTrue(
+        configured.messages.some((message) =>
+          message.includes(
+            'as routes named masquerade.status, masquerade.start and masquerade.stop'
+          )
+        )
+      )
+      assert.isTrue(
+        configured.messages.some((message) =>
+          message.includes('The banner shows its stop form only when a POST route is named')
+        )
+      )
       assert.include(output.banner!, '{{ csrfField() }}')
       assert.include(output.banner!, 'name="_masqueradeContext"')
       assert.include(output.banner!, 'masquerade.contextToken')
@@ -218,9 +232,20 @@ test.group('Masquerade configure scaffold', (group) => {
           ? import.meta.resolve('@kevinjohn/adonisjs-masquerade/http')
           : new URL('../src/http/main.ts', import.meta.url).href
       const source = await readFile(middlewarePath, 'utf8')
+      // A host may name its stop route differently; the fake router answers both cases.
+      const routerPath = join(f.root, 'fake_router.mjs')
+      await writeFile(
+        routerPath,
+        `export const routes = new Map()
+export default { find: (name, domain, method, nameOnly) =>
+  nameOnly && method === 'POST' && domain === undefined ? (routes.get(name) ?? null) : null }\n`
+      )
+      const { routes } = await import(pathToFileURL(routerPath).href)
       await writeFile(
         middlewarePath,
-        source.replace('@kevinjohn/adonisjs-masquerade/http', httpModule)
+        source
+          .replace('@kevinjohn/adonisjs-masquerade/http', httpModule)
+          .replace('@adonisjs/core/services/router', pathToFileURL(routerPath).href)
       )
       const module = await import(pathToFileURL(middlewarePath).href)
       const middleware = new module.default()
@@ -300,12 +325,18 @@ test.group('Masquerade configure scaffold', (group) => {
       const authenticated = await run('effective', true)
       assert.equal(statusReads, 0)
       assert.isTrue(authenticated.admissionCalled)
-      assert.lengthOf(authenticated.edge, 1)
+      assert.lengthOf(authenticated.edge, 2)
       assert.deepEqual(authenticated.edge[0].masquerade, status)
       assert.isFunction(authenticated.edge[0].masqueradeContextField)
+      assert.deepEqual(authenticated.edge[1], { masquerade: { ...status, stopUrl: undefined } })
       assert.equal(authenticated.headers.get('Cache-Control'), 'private, no-store')
       assert.deepEqual(authenticated.varies, [['Accept', 'X-Masquerade-Context']])
-      assert.deepEqual(authenticated.inertia, [{ masquerade: status }])
+      assert.deepEqual(authenticated.inertia, [{ masquerade: { ...status, stopUrl: undefined } }])
+      routes.set('masquerade.stop', { pattern: '/masquerade/stop' })
+      const named = await run('effective', true)
+      assert.deepEqual(named.edge[1], {
+        masquerade: { ...status, stopUrl: '/masquerade/stop' },
+      })
       assert.isTrue(authenticated.continued)
       const authenticatedDuringOutage = await run('effective', true, true)
       assert.equal(statusReads, 0)
