@@ -3,6 +3,7 @@ import { isBoundedString } from './bounded_string.ts'
 import { requireStartReason } from './reason.ts'
 import type { ReasonRequirement } from './reason.ts'
 import type { ModeAccess } from './types.ts'
+import { TARGET_ID_MAX_BYTES } from './mode_limits.ts'
 
 type StartSelectionOptions = {
   actorId: string
@@ -23,7 +24,7 @@ export function requireStartSelection(
   ))
     throw new E_MASQUERADE_INVALID_INPUT()
   const targetId = String(input.targetId)
-  if (!isBoundedString(targetId, 255) || targetId === actorId)
+  if (!isBoundedString(targetId, TARGET_ID_MAX_BYTES) || targetId === actorId)
     throw new E_MASQUERADE_INVALID_INPUT()
   const duration = input.durationSeconds === undefined ? defaultDuration : input.durationSeconds
   if (

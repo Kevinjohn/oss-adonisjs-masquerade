@@ -54,6 +54,16 @@
   files whose `--guard` differs from the guard in the kept `config/masquerade.ts`.
 - Configure warns when it cannot read a custom migrations path.
 - Configure ignores flags from an outer command.
+- Validate owner bounds on every write and keep persisted rows readable when start input rules
+  tighten.
+- The memory store's `activeBatch` skips revision-exhausted and malformed rows and reports their
+  owners through `onSkipped`, as the Lucid store does. `MemoryControlStore.seed` stores a row
+  without validation.
+- The conformance suite checks `activeAt` and that `readForUpdate` rejects a non-transaction for
+  every store, and adds `readForUpdate` and skipped-row cases for stores that pass the new
+  `transaction` and `seed` options.
+- One prune pass drains audit retention in up to 100 batches, and `masquerade:prune` warns when
+  expired events remain.
 
 ## 0.12.2 - 2026-12-02
 

@@ -4,6 +4,9 @@ import { requireValidModeRow } from '../src/row_validation.ts'
 import MasqueradeContextMiddleware from '../src/http/context_middleware.ts'
 import { handleWithDefaultExceptionHandler } from './helpers/exception_handler.ts'
 import { requestContext } from './helpers/http_context.ts'
+import { sqlFixture, transition } from './helpers/sql_store.ts'
+import { MemoryControlStore } from '../src/testing/main.ts'
+import type { ModeRow } from '../src/types.ts'
 
 test('access fails closed', async ({ assert }) => {
   const f = fixture()
@@ -122,4 +125,63 @@ test('an active row longer than the one-hour maximum fails closed', async ({ ass
     () => requireValidModeRow({ ...row, expiresAt: at(3_600_001) }, f.owner),
     'Masquerade is unavailable'
   )
+})
+
+test('a write whose owner breaks the persisted bounds is refused before anything commits', async ({
+  assert,
+}) => {
+  const f = await sqlFixture()
+  const memory = new MemoryControlStore()
+  try {
+    for (const store of [memory, f.store])
+      for (const change of [
+        { namespace: 'n'.repeat(129) },
+        { namespace: '../other' },
+        { actorId: 'a'.repeat(256) },
+        { actorIncarnation: 'i'.repeat(129) },
+      ]) {
+        const start = transition()
+        const owner = { ...start.owner, ...change }
+        await assert.rejects(
+          () =>
+            store.compareAndSet({
+              ...start,
+              owner,
+              next: { ...start.next, ...owner },
+              event: { ...start.event, ...owner },
+            }),
+          'Masquerade is unavailable'
+        )
+        assert.isNull(await memory.read(owner))
+      }
+    assert.lengthOf(memory.events, 0)
+    assert.lengthOf(await f.client.from('masquerade_modes'), 0)
+    assert.lengthOf(await f.client.from('masquerade_events'), 0)
+  } finally {
+    await f.cleanup()
+  }
+})
+
+test('a row stored under the v0.11 rules stays readable', ({ assert }) => {
+  // Literal values, so a later change to start input rules cannot rewrite this fixture.
+  const row: ModeRow = {
+    namespace: 'users.v1:main',
+    actorId: 'a'.repeat(255),
+    actorIncarnation: 'i'.repeat(128),
+    revision: 7,
+    revisionNonce: '0123456789abcdef0123456789abcdef',
+    lastTransitionId: '9b2f6c1e-3a4d-4e5f-8a6b-7c8d9e0f1a2b',
+    updatedAt: '2025-06-01T10:00:00.000Z',
+    state: 'active',
+    access: 'edit',
+    modeId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+    targetId: 't'.repeat(255),
+    targetIncarnation: 'v'.repeat(128),
+    actorStampHash: 'a'.repeat(64),
+    targetStampHash: 'b'.repeat(64),
+    reason: `Ticket 42:\tline one\nline two ${'\u00e9'.repeat(470)}`,
+    startedAt: '2025-06-01T09:00:00.000Z',
+    expiresAt: '2025-06-01T10:00:00.000Z',
+  }
+  assert.deepEqual(requireValidModeRow(row, row), row)
 })

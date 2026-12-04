@@ -24,6 +24,8 @@ import type {
 } from './types.ts'
 
 export const DEFAULT_PRUNE_BATCH_SIZE = 100
+/** Event retention batches one pass may delete, the same bound as a bulk stop. */
+export const MAX_RETENTION_BATCHES = 100
 export { MAX_PRUNE_BATCH_SIZE } from './store_batch_input.ts'
 
 export interface PruneDependencies extends ObserverDependencies {
@@ -41,6 +43,8 @@ export interface PruneOptions {
 export interface PruneResult {
   expired: number
   eventsDeleted: number
+  /** False when retention stopped at `MAX_RETENTION_BATCHES` full batches; run another pass. */
+  retentionDrained: boolean
 }
 
 export type PrunePhase =
@@ -60,8 +64,8 @@ function resolveNow(options: PruneOptions, dependencies: PruneDependencies): Dat
 }
 
 /**
- * Process one bounded housekeeping pass: event retention, then expiry, which is re-read and
- * guarded by CAS per owner.
+ * Process one bounded housekeeping pass: event retention in up to `MAX_RETENTION_BATCHES`
+ * batches, then one expiry batch, which is re-read and guarded by CAS per owner.
  * Retention applies to every namespace visible through this store; use a scoped store when
  * namespaces need different retention policies.
  */
@@ -85,6 +89,7 @@ export async function pruneMasquerade<User, Request>(
 
   // Event retention runs first, so a row that blocks expiry never blocks retention.
   let eventsDeleted = 0
+  let retentionDrained = true
   let expired = 0
   const throwPruneFailure = (
     phase: PrunePhase,
@@ -97,10 +102,16 @@ export async function pruneMasquerade<User, Request>(
     const before = new Date(Date.parse(now) - validated.retention.days * 86_400_000)
     if (!Number.isFinite(before.getTime())) throw new E_MASQUERADE_CLOCK_INVALID()
     try {
-      const deleted = await store.pruneEvents({ before: before.toISOString(), limit: batchSize })
-      if (!Number.isSafeInteger(deleted) || deleted < 0 || deleted > batchSize)
-        throw new E_MASQUERADE_STORE_UNAVAILABLE()
-      eventsDeleted = deleted
+      // Drain in bounded batches, so retention keeps up with a ledger that grows faster than one
+      // batch per pass.
+      retentionDrained = false
+      for (let batch = 0; batch < MAX_RETENTION_BATCHES && !retentionDrained; batch++) {
+        const deleted = await store.pruneEvents({ before: before.toISOString(), limit: batchSize })
+        if (!Number.isSafeInteger(deleted) || deleted < 0 || deleted > batchSize)
+          throw new E_MASQUERADE_STORE_UNAVAILABLE()
+        eventsDeleted += deleted
+        retentionDrained = deleted < batchSize
+      }
     } catch (error) {
       return throwPruneFailure('event_retention', { cause: error }, true)
     }
@@ -188,5 +199,5 @@ export async function pruneMasquerade<User, Request>(
   }
 
   if (malformed) return throwPruneFailure(malformed)
-  return { expired, eventsDeleted }
+  return { expired, eventsDeleted, retentionDrained }
 }

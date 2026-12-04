@@ -17,10 +17,11 @@ node ace masquerade:prune --batch-size=100
 ```
 
 The default batch size is `100`; the accepted range is `1` through `1000`. If omitted, the command
-uses the default. The batch size limits each kind of work in one invocation: at most that many
-expired-mode candidates are examined, and, when event retention is configured, at most that many
-old events are deleted. A pass does not keep fetching batches until all eligible work is gone.
-Concurrent changes can also make an expiry candidate ineligible before it is updated.
+uses the default. The batch size bounds each batch. When event retention is configured, a pass
+deletes old events in batches of that size until a batch comes back short, for at most 100
+batches. When that cap stops it, the command warns that expired audit events remain. A pass then examines one batch of expired-mode candidates; it does not
+keep fetching expiry batches until all eligible work is gone. Concurrent changes can also make an
+expiry candidate ineligible before it is updated.
 
 Prune, status and stop preserve `errors.E_MASQUERADE_INVALID_STORE` and its field when the resolved
 store is missing or lacks a required method, and `errors.E_MASQUERADE_INVALID_CONFIGURATION` when
@@ -63,8 +64,7 @@ backlog metric; any database monitoring or alerting is host-owned.
 
 Configure one of these retention modes:
 
-- `retention: { days: n }` deletes audit events older than `n` days, subject to the per-pass batch
-  limit.
+- `retention: { days: n }` deletes audit events older than `n` days, up to 100 batches per pass.
 - `retention: 'host-managed'` leaves event deletion to the host. Pruning still expires due modes.
 
 One retention setting applies to all validated namespaces visible through the supplied store. The
