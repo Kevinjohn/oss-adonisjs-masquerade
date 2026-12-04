@@ -4,7 +4,7 @@ import { fixture } from './helpers/core.ts'
 import { LucidControlStore } from '../src/stores/lucid.ts'
 import { endingTransition, sqlFixture, transition } from './helpers/sql_store.ts'
 
-test('a post-commit pool hook fault retires the store and leaves the shared host pool available', async ({
+test('a post-commit pool hook fault retires the store, which the service reopens over the live host pool', async ({
   assert,
 }) => {
   // A second checkout lets a regressed service finish its denial write before cleanup.
@@ -18,6 +18,7 @@ test('a post-commit pool hook fault retires the store and leaves the shared host
   const messages: string[] = []
   const request = { actorId: 'a' }
   let checkout: unknown
+  let opens = 0
   const failRelease = (connection: unknown) => {
     pool.removeListener('release', failRelease)
     checkout = connection
@@ -29,7 +30,13 @@ test('a post-commit pool hook fault retires the store and leaves the shared host
   }
   try {
     const service = await createMasqueradeService(
-      { ...core.config, store: async () => f.other },
+      {
+        ...core.config,
+        store: async () => {
+          opens++
+          return new LucidControlStore(f.second)
+        },
+      },
       core.dependencies
     )
     const idle = await service.status(request)
@@ -54,6 +61,10 @@ test('a post-commit pool hook fault retires the store and leaves the shared host
     assert.isFalse(pool.destroyed, 'a release-only failure must leave the host pool live')
     const hostRows = await f.second.from('masquerade_modes').select('state')
     assert.deepEqual(hostRows, [{ state: 'active' }])
+    // The 503 was the retired adapter; the next request reads through a fresh one.
+    const reopened = await service.status(request)
+    assert.isTrue(reopened.isMasquerading)
+    assert.equal(opens, 2)
   } finally {
     pool.removeListener('release', failRelease)
     knex.removeListener('query', installReleaseFault)

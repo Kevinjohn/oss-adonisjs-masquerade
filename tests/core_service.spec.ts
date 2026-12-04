@@ -2,6 +2,7 @@ import { validateConfig } from '../src/define_config.ts'
 import { test } from '@japa/runner'
 import { createMasqueradeService } from '../index.ts'
 import { MemoryControlStore } from '../src/testing/main.ts'
+import type { AuditOutcomeCode, EventKind } from '../src/types.ts'
 
 test('starts, rejects nesting, stops and preserves idle revisions', async ({ assert }) => {
   const store = new MemoryControlStore()
@@ -398,4 +399,68 @@ test('a denied second start records the attempted target without inheriting acti
   assert.notProperty(denied, 'reason')
   const persisted = await f.store.read(f.owner)
   assert.equal(persisted?.state, 'active')
+})
+
+test('every outcome code the service writes is a member of AuditOutcomeCode for its kind', async ({
+  assert,
+}) => {
+  const errorCodes: Record<AuditOutcomeCode<'start_denied'>, true> = {
+    E_MASQUERADE_UNAUTHENTICATED: true,
+    E_MASQUERADE_NOT_ALLOWED: true,
+    E_MASQUERADE_ACTION_BLOCKED: true,
+    E_MASQUERADE_ALREADY_ACTIVE: true,
+    E_MASQUERADE_CONTEXT_CHANGED: true,
+    E_MASQUERADE_INVALID_INPUT: true,
+    E_MASQUERADE_CONTEXT_REQUIRED: true,
+    E_MASQUERADE_UNAVAILABLE: true,
+  }
+  // Each record must list exactly its kind's union, so the table cannot drift from the type.
+  const vocabulary: { [Kind in EventKind]: Record<AuditOutcomeCode<Kind>, true> } = {
+    started: { started: true },
+    stopped: { stopped: true },
+    expired: { expired: true },
+    invalidated: {
+      actor_ineligible: true,
+      target_ineligible: true,
+      actor_stamp: true,
+      target_stamp: true,
+      policy_denied: true,
+      edit_denied: true,
+      operator_stopped: true,
+    },
+    start_denied: errorCodes,
+    stop_denied: errorCodes,
+    control_noop: { idle: true },
+  }
+  const f = fixture()
+  const service = await f.create()
+  const idle = await service.status({})
+  await service.stop({}, { expectedContext: idle.contextToken })
+  const active = await f.start(service, {}, 'edit')
+  await errorCode(() => f.start(service))
+  await errorCode(() => service.stop({}, { expectedContext: 'stale' }))
+  await service.stop({}, { expectedContext: active.contextToken })
+  await f.start(service, {}, 'edit')
+  f.state.edit = false
+  await errorCode(() => service.resolve({}))
+  const lapsed = await f.start(service)
+  if (!lapsed.isMasquerading) throw new Error('Expected active')
+  f.state.now = Date.parse(lapsed.expiresAt)
+  await errorCode(() => service.resolve({}))
+  assert.deepEqual(
+    f.store.events.map((event) => event.kind),
+    [
+      'control_noop',
+      'started',
+      'start_denied',
+      'stop_denied',
+      'stopped',
+      'started',
+      'invalidated',
+      'started',
+      'expired',
+    ]
+  )
+  for (const event of f.store.events)
+    assert.property(vocabulary[event.kind], event.outcomeCode, `${event.kind} ${event.outcomeCode}`)
 })

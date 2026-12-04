@@ -1,16 +1,21 @@
 import type { MiddlewareFn, ParsedNamedMiddleware } from '@adonisjs/core/types/http'
 import type { ModeAccess, SubjectId } from '../types.ts'
 
-/** Safe identity fields for a host business audit record; every key is always present. */
-export interface MasqueradeAuditFields {
-  readonly actorId: SubjectId
-  readonly actorIncarnation: string
-  readonly effectiveId: SubjectId
-  readonly effectiveIncarnation: string
-  readonly isMasquerading: boolean
-  readonly modeId: string | null
-  readonly access: ModeAccess | null
-}
+/**
+ * Safe identity fields for a host business audit record; every key is always present. While
+ * masquerading, `modeId` and `access` are set; otherwise both are `null`.
+ */
+export type MasqueradeAuditFields = Readonly<
+  {
+    actorId: SubjectId
+    actorIncarnation: string
+    effectiveId: SubjectId
+    effectiveIncarnation: string
+  } & (
+    | { isMasquerading: false; modeId: null; access: null }
+    | { isMasquerading: true; modeId: string; access: ModeAccess }
+  )
+>
 
 /** Options for `MasqueradeRuntime.registerRoutes`. */
 export interface MasqueradeRoutesOptions<Guard extends string> {

@@ -390,16 +390,21 @@ routes are mounted.
 Configure generates one migration for `masquerade_modes` and one for `masquerade_events`.
 Fresh installs use database checks on the mode and audit lifecycle. Idle mode rows require a
 nullable `mode_id`.
-Each migration declares its own `protected tableName` and uses the corresponding fixed v1 helper,
+Each migration names its table with the exported `MASQUERADE_MODES_TABLE` or
+`MASQUERADE_EVENTS_TABLE` and uses the corresponding fixed v1 helper,
 `createMasqueradeModesTableV1` or `createMasqueradeEventsTableV1`, from
 `@kevinjohn/adonisjs-masquerade/stores/lucid`:
 
 ```ts
 import { BaseSchema } from '@adonisjs/lucid/schema'
-import { createMasqueradeModesTableV1 } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
+import {
+  MASQUERADE_MODES_TABLE,
+  createMasqueradeModesTableV1,
+} from '@kevinjohn/adonisjs-masquerade/stores/lucid'
 
 export default class extends BaseSchema {
-  protected tableName = 'masquerade_modes'
+  // LucidControlStore reads exactly this table name.
+  protected tableName = MASQUERADE_MODES_TABLE
 
   async up() {
     this.schema.createTable(this.tableName, createMasqueradeModesTableV1)
@@ -411,9 +416,10 @@ export default class extends BaseSchema {
 }
 ```
 
-The events migration follows the same pattern with `masquerade_events` and
+The events migration follows the same pattern with `MASQUERADE_EVENTS_TABLE` and
 `createMasqueradeEventsTableV1`. Each helper defines only that table's columns and indexes;
-the migration owns table creation and rollback. Keep the default table names used by the Lucid store.
+the migration owns table creation and rollback. The Lucid store reads only these two table names,
+so do not rename them.
 Configure preserves existing migration files and identities, including on `--force`.
 
 Review the generated migrations and your database backup plan, then apply it with the host's normal

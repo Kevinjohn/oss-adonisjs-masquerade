@@ -10,6 +10,7 @@ import { sqlFixture, transition } from './helpers/sql_store.ts'
 import { buildModeRecord } from '../src/stores/lucid_row.ts'
 import AccountKitProvider from '../providers/account_kit_provider.ts'
 import { NativeAdapter } from '../src/integration/native_adapter.ts'
+import { bindBootedRuntime } from './helpers/booted_runtime.ts'
 
 async function ace(
   config: unknown,
@@ -295,6 +296,36 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     assert.notEqual(exitCode, 1)
     const row = await f.store.read(f.owner)
     assert.equal(row?.state, 'idle')
+  })
+
+  test('status and stop reuse the store the runtime opened', async ({ assert }) => {
+    for (const argv of [['masquerade:status'], ['masquerade:stop', '--actor=a']]) {
+      const f = fixture()
+      f.state.now = Date.now()
+      await f.start(await f.create())
+      let opens = 0
+      const config = {
+        ...f.config,
+        store: async () => {
+          opens++
+          return f.store
+        },
+      }
+      const exitCode = await ace(
+        config,
+        argv,
+        undefined,
+        undefined,
+        undefined,
+        'test',
+        undefined,
+        (app) => bindBootedRuntime(app, config)
+      )
+      assert.notEqual(exitCode, 1)
+      assert.equal(opens, 1, argv[0])
+      const row = await f.store.read(f.owner)
+      assert.equal(row?.state, argv[0] === 'masquerade:stop' ? 'idle' : 'active')
+    }
   })
 
   test('operator commands accept the test-only store only in the Node test environment', async ({

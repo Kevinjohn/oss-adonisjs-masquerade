@@ -12,6 +12,17 @@
 - Export one `E_MASQUERADE_*` class per unavailable cause. Codes and responses are unchanged.
   An invalid limit or instant passed to a bundled store's batch method throws core
   `InvalidArgumentsException`.
+- Export `MasqueradeFake` and `MasqueradeOverrides` from `./types`.
+- Export `AuditOutcomeCode`.
+- Type `MasqueradeAuditFields` as a union of the two valid shapes. Code that builds an impossible
+  combination stops compiling; the serialised object is unchanged.
+- Narrow `MasqueradeSetupErrorField` to the fields setup exceptions carry. This is a type-level
+  break: code that compares `.field` with a removed member stops compiling. `.field` never carried
+  those values; their checks throw `InvalidArgumentsException`.
+- Export the Lucid table names and use them in generated migrations.
+- Bind `masquerade.runtime` as a container singleton that retries a failed build.
+- Reopen the control store after it fails or retires, without retrying the failed write.
+- Operator commands reuse the runtime's control store.
 - Gate requests when Account Kit route verification fails at web startup. The provider installs
   the verification middleware at `boot`, so a web process whose router committed before `ready`
   answers 503 instead of serving managed routes without the blocker.
