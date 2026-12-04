@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add the `UpgradeMasqueradeTablesV1` migration to upgrade tables created before 0.12 without
+  losing rows. It moves each idle row's ended mode ID into `ended_mode_fingerprint`, drops the mode
+  ID earlier versions recorded on `control_noop` events, and adds the lifecycle checks; SQLite
+  rebuilds both tables. Without it, a 0.12 store answers 503 on those databases.
+
 ## 0.12.2 - 2026-12-02
 
 - Filter lapsed rows before the `masquerade:status` listing limit in both the Lucid and memory

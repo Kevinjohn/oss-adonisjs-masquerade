@@ -1,4 +1,5 @@
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import { modesTableChecks } from './lucid_table_checks.ts'
 
 /**
  * Define the fixed v1 modes table columns and indexes. UTC instants use canonical ISO text.
@@ -44,19 +45,6 @@ export function createMasqueradeModesTableV1(
   table.string('started_at', 24).nullable()
   table.string('expires_at', 24).nullable()
   table.string('updated_at', 24).notNullable()
-  table.check("state IN ('idle', 'active')", [], 'masquerade_modes_state_check')
-  table.check("access IS NULL OR access IN ('view', 'edit')", [], 'masquerade_modes_access_check')
-  table.check('expires_at > started_at', [], 'masquerade_modes_expiry_check')
-  table.check(
-    `(state = 'idle' AND mode_id IS NULL AND access IS NULL AND target_id IS NULL
-      AND target_incarnation IS NULL AND actor_stamp_hash IS NULL AND target_stamp_hash IS NULL
-      AND reason IS NULL AND started_at IS NULL AND expires_at IS NULL
-      AND ended_mode_fingerprint IS NOT NULL AND length(ended_mode_fingerprint) = 64)
-    OR (state = 'active' AND mode_id IS NOT NULL AND access IS NOT NULL AND target_id IS NOT NULL
-      AND target_incarnation IS NOT NULL AND actor_stamp_hash IS NOT NULL AND target_stamp_hash IS NOT NULL
-      AND started_at IS NOT NULL AND expires_at IS NOT NULL AND ended_mode_fingerprint IS NULL)`,
-    [],
-    'masquerade_modes_lifecycle_check'
-  )
+  for (const check of modesTableChecks) table.check(check.expression, [], check.name)
   table.index(['state', 'expires_at', 'updated_at'], 'masquerade_modes_expiry_index')
 }
