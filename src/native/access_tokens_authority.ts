@@ -1,5 +1,9 @@
 import type { AccessTokensAuthorityOptions, NativeAccessTokensAdapter } from '../types.ts'
-import { E_MASQUERADE_NOT_ALLOWED, E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import {
+  E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED,
+  E_MASQUERADE_AUTHORITY_FAILED,
+  E_MASQUERADE_NOT_ALLOWED,
+} from '../errors.ts'
 import { errors } from '@adonisjs/auth'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { GuardContract } from '@adonisjs/auth/types'
@@ -116,30 +120,31 @@ class AccessTokensAdapter<User> implements NativeAccessTokensAdapter<User> {
         User & { currentAccessToken?: { allows(ability: string): unknown } }
       >
     } catch {
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
     }
-    if (raw.driverName !== 'access_tokens') throw new E_MASQUERADE_UNAVAILABLE()
+    if (raw.driverName !== 'access_tokens') throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
     let user: User & { currentAccessToken?: { allows(ability: string): unknown } }
     try {
       user = await raw.authenticate()
     } catch (error) {
       if (error instanceof errors.E_UNAUTHORIZED_ACCESS) throw error
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
     }
 
     let allowed = false
     try {
       allowed = user.currentAccessToken?.allows(this.#ability) === true
     } catch {
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
     }
     if (!allowed) throw new E_MASQUERADE_NOT_ALLOWED()
 
     try {
       const account = await this.#provider.createUserForGuard(user)
       return buildSubject(user, account.getId(), this.#incarnation)
-    } catch {
-      throw new E_MASQUERADE_UNAVAILABLE()
+    } catch (error) {
+      if (error instanceof E_MASQUERADE_AUTHORITY_FAILED) throw error
+      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
     }
   }
 }

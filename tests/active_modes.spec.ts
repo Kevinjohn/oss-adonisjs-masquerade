@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { listActiveModes, MAX_ACTIVE_MODE_LIMIT } from '../src/active_modes.ts'
 import { errorCode, fixture } from './helpers/core.ts'
 
@@ -81,9 +82,9 @@ test.group('active mode listing', () => {
     assert.lengthOf(await listActiveModes(f.config, f.dependencies), 2)
     assert.deepEqual(limits, [1, 50])
     for (const limit of [0, MAX_ACTIVE_MODE_LIMIT + 1, 1.5])
-      assert.equal(
-        await errorCode(() => listActiveModes(f.config, f.dependencies, { limit })),
-        'E_MASQUERADE_UNAVAILABLE'
+      await assert.rejects(
+        () => listActiveModes(f.config, f.dependencies, { limit }),
+        InvalidArgumentsException
       )
   })
 

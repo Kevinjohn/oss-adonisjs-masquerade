@@ -1,6 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
-import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import { E_MASQUERADE_ACCOUNT_KIT_ROUTES } from '../errors.ts'
 
 /** Server middleware installed by the Account Kit provider when the router commits after ready. */
 export default class VerifyAccountKitRoutesMiddleware {
@@ -19,7 +19,7 @@ export default class VerifyAccountKitRoutesMiddleware {
         { code: 'E_MASQUERADE_UNAVAILABLE', component: 'account_kit' },
         'Account Kit managed routes could not be verified'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_ACCOUNT_KIT_ROUTES()
     }
     return next()
   }

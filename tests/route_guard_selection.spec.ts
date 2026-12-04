@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { errors } from '../index.ts'
 import { selectRouteGuard } from '../src/integration/route_guard_selection.ts'
 
 const route = (guards: string[]) => ({
@@ -101,7 +102,7 @@ test('an auth middleware with malformed guard names fails closed', ({ assert }) 
         effectiveRawGuards: effective,
         registeredRawGuards: ['web', 'api'],
       }),
-    'Masquerade is unavailable'
+    errors.E_MASQUERADE_GUARD_WIRING
   )
   const unnamed = { middleware: { all: () => [{ name: 'shield' }, () => {}] } }
   assert.deepEqual(

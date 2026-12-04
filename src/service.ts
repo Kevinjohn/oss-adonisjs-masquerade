@@ -1,12 +1,16 @@
-import { MasqueradeRequestException } from './errors.ts'
 import {
   E_MASQUERADE_ACTION_BLOCKED,
   E_MASQUERADE_ALREADY_ACTIVE,
+  E_MASQUERADE_AUTHORITY_FAILED,
   E_MASQUERADE_CONTEXT_CHANGED,
   E_MASQUERADE_INVALID_INPUT,
+  E_MASQUERADE_INVALID_TRANSITION,
   E_MASQUERADE_NOT_ALLOWED,
+  E_MASQUERADE_PERMISSION_FAILED,
+  E_MASQUERADE_STORE_UNAVAILABLE,
   E_MASQUERADE_UNAVAILABLE,
   E_MASQUERADE_UNKNOWN_COMMIT,
+  MasqueradeRequestException,
 } from './errors.ts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
@@ -63,7 +67,8 @@ import type {
  *
  * @throws `E_MASQUERADE_INVALID_CONFIGURATION` for an invalid config, or
  *   `E_MASQUERADE_INVALID_STORE` for a store that is missing methods or test-only outside tests.
- * @throws `E_MASQUERADE_UNAVAILABLE` when the store factory throws.
+ * @throws `E_MASQUERADE_STORE_UNAVAILABLE` (code `E_MASQUERADE_UNAVAILABLE`) when the store
+ *   factory throws.
  * @throws {InvalidArgumentsException} When `authenticateActor` or an observer or diagnostic port is missing.
  *
  * @example
@@ -182,7 +187,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         'security_stamp',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_AUTHORITY_FAILED()
     }
   }
   async #authenticateActor(request: Request): Promise<Subject<User>> {
@@ -191,7 +196,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     try {
       return requireValidSubject(subject, this.#config.authority)
     } catch {
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_AUTHORITY_FAILED()
     }
   }
   #buildOwnerKey(actor: Subject<User>): OwnerKey {
@@ -206,7 +211,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       return requireValidModeRow(await this.#store.read(owner), owner)
     } catch {
       reportDiagnostic(this.#dependencies, 'store', 'read', 'E_MASQUERADE_UNAVAILABLE')
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_STORE_UNAVAILABLE()
     }
   }
   async [checkActiveMode](owner: OwnerKey): Promise<boolean> {
@@ -215,7 +220,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       typeof owner.actorId !== 'string' ||
       typeof owner.actorIncarnation !== 'string'
     )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_INVALID_TRANSITION()
     const row = await this.#read(owner)
     if (row?.state !== 'active') return false
     advanceRevision(row)
@@ -273,14 +278,15 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         Object.assign(event, attempted)
       }
       await this.#store.recordControlOutcome(event)
-    } catch {
+    } catch (error) {
       reportDiagnostic(
         this.#dependencies,
         'store',
         'record_control_outcome',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      if (error instanceof E_MASQUERADE_INVALID_TRANSITION) throw error
+      throw new E_MASQUERADE_STORE_UNAVAILABLE()
     }
   }
   async #commit(
@@ -327,7 +333,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       const snapshot = await inspectAccount(id)
       if (!snapshot) return null
       requireValidSubject(snapshot.subject, this.#config.authority)
-      if (typeof snapshot.active !== 'boolean') throw new E_MASQUERADE_UNAVAILABLE()
+      if (typeof snapshot.active !== 'boolean') throw new E_MASQUERADE_AUTHORITY_FAILED()
       return snapshot
     } catch {
       reportDiagnostic(
@@ -336,7 +342,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         'inspect_account',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_AUTHORITY_FAILED()
     }
   }
   #isEligibleActor(
@@ -376,7 +382,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         'can_masquerade',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_PERMISSION_FAILED()
     }
   }
   async #assertRequestPermission(
@@ -396,7 +402,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         'can_use_request',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_PERMISSION_FAILED()
     }
     if (allowed !== true) {
       reportDiagnostic(
@@ -425,7 +431,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       return allowed
     } catch {
       reportDiagnostic(this.#dependencies, 'permissions', 'can_edit', 'E_MASQUERADE_UNAVAILABLE')
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_PERMISSION_FAILED()
     }
   }
   async status(request: Request): Promise<ModeView> {
@@ -650,7 +656,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         'inspect_account',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_AUTHORITY_FAILED()
     }
     const result = await this.#checkActiveAdmission(actor, row, request, {
       transaction,
@@ -661,12 +667,12 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
   }
   async #readForUpdate(owner: OwnerKey, transaction: unknown): Promise<ModeRow | null> {
     try {
-      if (!this.#store.readForUpdate) throw new E_MASQUERADE_UNAVAILABLE()
+      if (!this.#store.readForUpdate) throw new E_MASQUERADE_STORE_UNAVAILABLE()
       return requireValidModeRow(await this.#store.readForUpdate(owner, transaction), owner)
     } catch (error) {
       if (error instanceof InvalidArgumentsException) throw error
       reportDiagnostic(this.#dependencies, 'store', 'read_for_update', 'E_MASQUERADE_UNAVAILABLE')
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_STORE_UNAVAILABLE()
     }
   }
   async [admitOnce](request: Request): Promise<RequestAdmission<User>> {

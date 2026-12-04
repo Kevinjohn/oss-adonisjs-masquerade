@@ -1,4 +1,4 @@
-import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import { E_MASQUERADE_AUTHORITY_FAILED } from '../errors.ts'
 import type { NativeAuthority } from '../types.ts'
 import { isBoundedString } from '../bounded_string.ts'
 
@@ -9,9 +9,9 @@ export function requireCanonicalId(value: unknown): string {
     typeof value !== 'bigint' &&
     !(typeof value === 'number' && Number.isSafeInteger(value))
   )
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_AUTHORITY_FAILED()
   const id = String(value)
-  if (!isBoundedString(id, 255)) throw new E_MASQUERADE_UNAVAILABLE()
+  if (!isBoundedString(id, 255)) throw new E_MASQUERADE_AUTHORITY_FAILED()
   return id
 }
 
@@ -26,6 +26,6 @@ export function resolveAccountOwner<User>(
 ): { id: string; incarnation: string } {
   const id = requireCanonicalId(identifier)
   const accountIncarnation = incarnation === 'id' ? id : incarnation(user)
-  if (!isBoundedString(accountIncarnation, 128)) throw new E_MASQUERADE_UNAVAILABLE()
+  if (!isBoundedString(accountIncarnation, 128)) throw new E_MASQUERADE_AUTHORITY_FAILED()
   return { id, incarnation: accountIncarnation }
 }

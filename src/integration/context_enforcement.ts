@@ -1,4 +1,4 @@
-import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import { E_MASQUERADE_GUARD_WIRING } from '../errors.ts'
 import type { HttpContext } from '@adonisjs/core/http'
 
 class ContextEnforcement {
@@ -17,7 +17,7 @@ class ContextEnforcement {
       { code: 'E_MASQUERADE_UNAVAILABLE', component: 'context_middleware' },
       'Masquerade context middleware did not run before effective authentication'
     )
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_GUARD_WIRING()
   }
 }
 

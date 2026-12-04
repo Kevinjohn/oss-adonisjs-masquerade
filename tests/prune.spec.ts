@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { MAX_PRUNE_BATCH_SIZE, pruneMasquerade } from '../src/prune.ts'
 import { createMasqueradeService } from '../src/service.ts'
 import { errors } from '../index.ts'
@@ -70,13 +71,15 @@ test.group('pruneMasquerade', () => {
     f.store.expiredBatch = async () => [candidate, candidate]
     const read = f.store.read.bind(f.store)
     let reads = 0
+    const readFailure = new Error('second read failed')
     f.store.read = async (owner) => {
-      if (++reads === 2) throw new Error('second read failed')
+      if (++reads === 2) throw readFailure
       return read(owner)
     }
     const error = await pruneMasquerade(f.config, f.dependencies).catch((caught: unknown) => caught)
     assert.instanceOf(error, errors.E_MASQUERADE_PRUNE_PROGRESS)
     assert.equal((error as InstanceType<typeof errors.E_MASQUERADE_PRUNE_PROGRESS>).phase, 'read')
+    assert.equal((error as Error).cause, readFailure)
     assert.deepEqual((error as InstanceType<typeof errors.E_MASQUERADE_PRUNE_PROGRESS>).completed, {
       expired: 1,
       eventsDeleted: 1,
@@ -319,9 +322,14 @@ test.group('pruneMasquerade', () => {
 
   test('rejects invalid batch size and invalid clock values', async ({ assert }) => {
     const f = fixture()
-    await assert.rejects(() => pruneMasquerade(f.config, f.dependencies, { batchSize: 0 }))
-    await assert.rejects(() =>
-      pruneMasquerade(f.config, { ...f.dependencies, clock: () => new Date(Number.NaN) })
+    for (const batchSize of [0, MAX_PRUNE_BATCH_SIZE + 1, 1.5])
+      await assert.rejects(
+        () => pruneMasquerade(f.config, f.dependencies, { batchSize }),
+        InvalidArgumentsException
+      )
+    await assert.rejects(
+      () => pruneMasquerade(f.config, { ...f.dependencies, clock: () => new Date(Number.NaN) }),
+      errors.E_MASQUERADE_CLOCK_INVALID
     )
   })
 
