@@ -19,7 +19,8 @@ import type { CompleteMasqueradeConfig } from './define_config.ts'
 import { buildContextToken } from './context_token.ts'
 import { isModeExpired, readModeTimestamp } from './mode_lifecycle.ts'
 import { buildAdmittedProjection, buildModeView } from './mode_projection.ts'
-import { ControlStoreLifetime } from './control_store_lifetime.ts'
+import { ControlStoreLifetime, openedControlStore } from './control_store_lifetime.ts'
+import { requireStoreCapabilities } from './control_store.ts'
 import { requireStartSelection } from './start_input.ts'
 import { requireControlFields, requireControlToken } from './control_fields.ts'
 import { hashSecurityStamp } from './security_stamp.ts'
@@ -40,6 +41,7 @@ import type { RequestAdmission } from './types.ts'
 import type {
   ActiveModeRow,
   AuditEvent,
+  ControlStore,
   ControlOutcomeKind,
   RequestControlStore,
   EventKind,
@@ -216,6 +218,12 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       reportDiagnostic(this.#dependencies, 'store', 'read', 'E_MASQUERADE_UNAVAILABLE')
       throw new E_MASQUERADE_STORE_UNAVAILABLE()
     }
+  }
+  /** The opened store, reopened after a failure, checked for the operator's capabilities. */
+  async [openedControlStore]<K extends keyof ControlStore>(
+    required: readonly K[]
+  ): Promise<RequestControlStore & Pick<ControlStore, K>> {
+    return requireStoreCapabilities(await this.#stores.current(), required)
   }
   async [checkActiveMode](owner: OwnerKey): Promise<boolean> {
     if (

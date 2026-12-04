@@ -4,6 +4,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { pruneMasquerade, DEFAULT_PRUNE_BATCH_SIZE, MAX_PRUNE_BATCH_SIZE } from '../src/prune.ts'
 import { resolveMasqueradeConfig } from '../src/define_config.ts'
+import { runtimeStoreOpener } from '../src/integration/runtime_builder.ts'
 
 /** Expire outdated modes and apply the configured audit-event retention permissions. */
 export default class PruneCommand extends BaseCommand {
@@ -33,6 +34,7 @@ export default class PruneCommand extends BaseCommand {
         emitter: { emit: (name, event) => emitter.emit(name, event) },
         logger: config.logger ?? debugLogger,
         observerErrorHandler: reportObserverError,
+        openStore: await runtimeStoreOpener(this.app),
       },
       { batchSize }
     )

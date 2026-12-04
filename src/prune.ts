@@ -9,6 +9,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import { validateConfig } from './define_config.ts'
 import { openControlStore } from './control_store.ts'
+import type { ControlStoreOpener } from './control_store.ts'
 import { requireActiveCandidate } from './active_modes.ts'
 import { commitTransition, createIdleRowAfterTransition } from './mode_transition.ts'
 import { requireValidModeRow } from './row_validation.ts'
@@ -22,6 +23,8 @@ export { MAX_PRUNE_BATCH_SIZE } from './store_batch_input.ts'
 export interface PruneDependencies extends ObserverDependencies {
   environment: string
   clock?: () => Date
+  /** Reuses the runtime's opened store instead of opening another. */
+  openStore?: ControlStoreOpener
 }
 
 export interface PruneOptions {
@@ -69,12 +72,10 @@ export async function pruneMasquerade<User, Request>(
 
   const now = resolveNow(options, dependencies).toISOString()
   const validated = validateConfig(config)
-  const store = await openControlStore(validated.store, dependencies.environment, [
-    'read',
-    'compareAndSet',
-    'expiredBatch',
-    'pruneEvents',
-  ])
+  const required = ['read', 'compareAndSet', 'expiredBatch', 'pruneEvents'] as const
+  const store = dependencies.openStore
+    ? await dependencies.openStore(required)
+    : await openControlStore(validated.store, dependencies.environment, required)
 
   // Event retention runs first, so a row that blocks expiry never blocks retention.
   let eventsDeleted = 0

@@ -3,6 +3,9 @@ import { E_MASQUERADE_INVALID_TRANSITION } from './errors.ts'
 import { openControlStore } from './control_store.ts'
 import type { ControlStore, RequestControlStore } from './types.ts'
 
+/** Internal service method that lends the service's opened store to operator commands. */
+export const openedControlStore = Symbol('openedControlStore')
+
 /** The shortest interval between two reopen attempts. */
 export const STORE_REOPEN_INTERVAL_MS = 1000
 

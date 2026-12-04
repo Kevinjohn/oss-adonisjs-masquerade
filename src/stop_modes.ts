@@ -14,6 +14,7 @@ import { isBoundedString } from './bounded_string.ts'
 import { commitTransition, createIdleRowAfterTransition } from './mode_transition.ts'
 import { requireValidModeRow } from './row_validation.ts'
 import { requireActiveCandidate, openOperatorStore } from './active_modes.ts'
+import type { ControlStoreOpener } from './control_store.ts'
 import type { ObserverDependencies } from './observers.ts'
 import type {
   ActiveBatchOptions,
@@ -36,6 +37,8 @@ export interface StopModesDependencies extends ObserverDependencies {
   environment: string
   clock?: () => Date
   onSkipped?: ActiveBatchOptions['onSkipped']
+  /** Reuses the runtime's opened store instead of opening another. */
+  openStore?: ControlStoreOpener
 }
 
 export type StopModesSelection =
@@ -137,7 +140,7 @@ export async function stopActiveModes<User, Request>(
   dependencies: StopModesDependencies,
   selection: StopModesSelection
 ): Promise<StopModesResult> {
-  const store = await openOperatorStore(config, dependencies.environment, [
+  const store = await openOperatorStore(config, dependencies, [
     'read',
     'compareAndSet',
     'activeBatch',
