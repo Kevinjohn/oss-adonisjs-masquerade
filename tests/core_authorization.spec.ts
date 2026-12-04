@@ -1,7 +1,10 @@
 import { test } from '@japa/runner'
 import { errors } from '../index.ts'
 import { fixture, errorCode } from './helpers/core.ts'
-import type { Request } from './helpers/core.ts'
+import type { Request, User } from './helpers/core.ts'
+import { symbols } from '@adonisjs/auth'
+import { sessionAuthority } from '../src/native/main.ts'
+import { sqlFixture } from './helpers/sql_store.ts'
 
 test('invalid access values are 422 with start_denied and no revision change', async ({
   assert,
@@ -576,5 +579,59 @@ test('admission invalidates a mode when inspection returns a different account',
     swap = true
     assert.equal(await errorCode(() => service.resolve({})), 'E_MASQUERADE_CONTEXT_CHANGED')
     assert.include(f.store.events.at(-1), { kind: 'invalidated', outcomeCode: code })
+  }
+})
+
+test('a target key the database column cannot represent is the generic denial', async ({
+  assert,
+}) => {
+  // On PostgreSQL an integer key column rejects these spellings (22P02, 22003); SQLite finds no row.
+  const sql = await sqlFixture({ createTables: false })
+  try {
+    await sql.client.schema.createTable('accounts', (table) => table.integer('id').primary())
+    await sql.client.table('accounts').insert({ id: 1 })
+    const f = fixture()
+    const native = sessionAuthority({
+      namespace: 'test',
+      guard: 'web',
+      provider: {
+        [symbols.PROVIDER_REAL_USER]: undefined as unknown as User,
+        createUserForGuard: async () => {
+          throw new Error('not used')
+        },
+        findById: async (id) => {
+          const row = await sql.client
+            .from('accounts')
+            .where('id', id as string)
+            .first()
+          return row ? { getId: () => String(row.id), getOriginal: () => f.users.get('b')! } : null
+        },
+      },
+      incarnation: 'id',
+      securityStamp: (user) => user.stamp,
+      isActive: () => true,
+    })
+    const inspect = f.config.authority.inspectAccount
+    f.config.authority.inspectAccount = (id) =>
+      id === 'a' ? inspect(id) : native.authority.inspectAccount(id)
+    const service = await f.create()
+    for (const targetId of ['abc', '99999999999999999999']) {
+      const idle = await service.status({})
+      assert.equal(
+        await errorCode(() =>
+          service.start({}, { targetId, reason: 'case', expectedContext: idle.contextToken })
+        ),
+        'E_MASQUERADE_NOT_ALLOWED',
+        targetId
+      )
+    }
+    // A refused key is not an authority outage.
+    assert.notDeepInclude(f.diagnostics, {
+      category: 'authority',
+      operation: 'inspect_account',
+      code: 'E_MASQUERADE_UNAVAILABLE',
+    })
+  } finally {
+    await sql.cleanup()
   }
 })

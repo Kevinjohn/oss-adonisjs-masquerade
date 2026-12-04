@@ -21,6 +21,7 @@
   those values; their checks throw `InvalidArgumentsException`.
 - Export the Lucid table names and use them in generated migrations.
 - Refuse an effective guard that wraps a raw guard other than the one it authenticates through.
+- A target ID the database cannot represent is refused as unknown, not unavailable.
 
 ## 0.12.2 - 2026-12-02
 

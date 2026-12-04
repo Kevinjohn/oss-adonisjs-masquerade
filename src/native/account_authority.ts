@@ -22,6 +22,20 @@ export function buildSubject<User>(
   return { id, incarnation: accountIncarnation, user }
 }
 
+/**
+ * PostgreSQL invalid text representation (22P02) and numeric value out of range (22003): no row
+ * can have that key, so the lookup means "no account", not an outage.
+ */
+const UNREPRESENTABLE_KEY_CODES: ReadonlySet<unknown> = new Set(['22P02', '22003'])
+
+function isUnrepresentableKey(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    UNREPRESENTABLE_KEY_CODES.has((error as { code?: unknown }).code)
+  )
+}
+
 export class AccountAuthority<User> implements NativeAuthority<User> {
   declare readonly namespace: string
   declare readonly guard: string
@@ -57,7 +71,13 @@ export class AccountAuthority<User> implements NativeAuthority<User> {
   }
 
   async #inspectAccount(id: string) {
-    const account = await this.#provider.findById(id)
+    let account: SessionGuardUser<User> | null
+    try {
+      account = await this.#provider.findById(id)
+    } catch (error) {
+      if (isUnrepresentableKey(error)) return null
+      throw error
+    }
     if (!account) return null
     return this.#snapshot(account)
   }
