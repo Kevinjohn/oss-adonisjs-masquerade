@@ -106,6 +106,18 @@ class AcceptsAnyTransaction extends DelegatingStore {
   }
 }
 
+class ThrowsSynchronouslyOnNonTransaction extends DelegatingStore {
+  readForUpdate(owner: OwnerKey, transaction: unknown) {
+    if (transaction === null || typeof transaction !== 'object' || !('commit' in transaction))
+      throw new TypeError('A host transaction is required')
+    return this.inner.read(owner)
+  }
+}
+
+test('conformance accepts a locking read that refuses a non-transaction synchronously', async () => {
+  await controlStoreConformance.assert(async () => new ThrowsSynchronouslyOnNonTransaction())
+})
+
 for (const [name, Store] of [
   ['batches in insertion order', InsertionOrderBatches],
   ['a control outcome that creates a row', OutcomeCreatesRow],

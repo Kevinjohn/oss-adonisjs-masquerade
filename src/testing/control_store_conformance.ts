@@ -147,7 +147,8 @@ async function assertReadForUpdate(
   if (!store.readForUpdate) return
   const readForUpdate = store.readForUpdate.bind(store)
   await assert.rejects(
-    () => readForUpdate(row, {}),
+    // A store may refuse synchronously; the service awaits the call inside a try either way.
+    () => Promise.resolve().then(() => readForUpdate(row, {})),
     'readForUpdate rejects an object that is not a host transaction'
   )
   if (!options.transaction) return
