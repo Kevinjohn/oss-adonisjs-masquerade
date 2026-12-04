@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import limiter from '@adonisjs/limiter/services/main'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { cleanUsers, createUsers } from '#tests/helpers/users'
 import { NativeCookieJar } from '#tests/helpers/native_cookie_jar'
 
@@ -62,11 +62,11 @@ test.group('native session credential controls', (group) => {
   }
 
   async function modeRow(actorId: number) {
-    return db.from('masquerade_modes').where('actor_id', String(actorId)).first()
+    return database.from('masquerade_modes').where('actor_id', String(actorId)).first()
   }
 
   async function eventCount(actorId: number) {
-    const result = await db
+    const result = await database
       .from('masquerade_events')
       .where('actor_id', String(actorId))
       .count('* as total')
@@ -82,6 +82,7 @@ test.group('native session credential controls', (group) => {
 
   test('recovers the raw actor through remember-me after native session expiry while the effective guard keeps the admitted target', async ({
     assert,
+    db,
   }) => {
     const { actor, target } = await createUsers()
     const activeJar = new NativeCookieJar()
@@ -240,11 +241,6 @@ test.group('native session credential controls', (group) => {
     assert.equal(finalStatusResponse.status, 200)
     assert.equal(((await finalStatusResponse.json()) as MasqueradeStatus).isMasquerading, false)
 
-    const targetRememberTokens = await db
-      .from('remember_me_tokens')
-      .where('tokenable_id', target.id)
-      .count('* as total')
-      .first()
-    assert.equal(Number(targetRememberTokens?.total), 0)
+    await db.assertMissing('remember_me_tokens', { tokenable_id: target.id })
   })
 })

@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { mock } from 'node:test'
 import testUtils from '@adonisjs/core/services/test_utils'
 import User from '#models/user'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { demoAccounts, resetDemoAccounts, seedDemoAccounts } from '#services/demo_accounts'
 import {
   setCustomerRequestsUnavailable,
@@ -325,6 +325,7 @@ test.group('Inertia Vue browser journey', (group) => {
   test('hides A at the observed visibility trigger and shows B only after current validation', async ({
     browserContext,
     assert,
+    db,
   }) => {
     const workspace = await browserContext.newPage()
     await activeWorkspace(workspace)
@@ -350,8 +351,10 @@ test.group('Inertia Vue browser journey', (group) => {
     assert.notInclude(await workspace.locator('main').innerText(), 'customer-one@example.test')
     const actor = await User.findByOrFail('email', demoAccounts[0].email)
     const customerB = await User.findByOrFail('email', demoAccounts[2].email)
-    const mode = await db.from('masquerade_modes').where('actor_id', String(actor.id)).first()
-    assert.equal(mode.target_id, String(customerB.id))
+    await db.assertHas('masquerade_modes', {
+      actor_id: String(actor.id),
+      target_id: String(customerB.id),
+    })
   })
 
   test('older success and failure cannot reveal a newer pending identity or reset a ready one', async ({
@@ -380,11 +383,12 @@ test.group('Inertia Vue browser journey', (group) => {
     test(`keeps identity hidden on ${failure} failure while current-context raw Stop works`, async ({
       browserContext,
       assert,
+      db,
     }) => {
       const page = await browserContext.newPage()
       await activeWorkspace(page)
       const actor = await User.findByOrFail('email', demoAccounts[0].email)
-      const stopsBefore = await db
+      const stopsBefore = await database
         .from('masquerade_events')
         .where('actor_id', String(actor.id))
         .where('kind', 'stopped')
@@ -396,19 +400,19 @@ test.group('Inertia Vue browser journey', (group) => {
       assert.isTrue(await page.getByRole('button', { name: 'Stop support mode' }).isEnabled())
       await page.getByRole('button', { name: 'Stop support mode' }).click()
       await page.getByRole('button', { name: 'Start support mode' }).waitFor()
-      const mode = await db.from('masquerade_modes').where('actor_id', String(actor.id)).first()
-      assert.isNull(mode.target_id)
-      const stopsAfter = await db
-        .from('masquerade_events')
-        .where('actor_id', String(actor.id))
-        .where('kind', 'stopped')
-      assert.lengthOf(stopsAfter, stopsBefore.length + 1)
+      await db.assertHas('masquerade_modes', { actor_id: String(actor.id), target_id: null })
+      await db.assertHas(
+        'masquerade_events',
+        { actor_id: String(actor.id), kind: 'stopped' },
+        stopsBefore.length + 1
+      )
     })
   }
 
   test('rejects stale raw Stop without ending B and requires a newly chosen action after status', async ({
     browserContext,
     assert,
+    db,
   }) => {
     const retained = await browserContext.newPage()
     await activeWorkspace(retained)
@@ -424,21 +428,32 @@ test.group('Inertia Vue browser journey', (group) => {
     await releaseWorkspaceIdentity(retained, 0, 'network')
     await assertWorkspaceHidden(retained, assert, 'failed')
     const actor = await User.findByOrFail('email', demoAccounts[0].email)
-    const before = await db.from('masquerade_events').where('actor_id', String(actor.id))
-    const modeBefore = await db.from('masquerade_modes').where('actor_id', String(actor.id)).first()
+    const stopsBefore = await database
+      .from('masquerade_events')
+      .where('actor_id', String(actor.id))
+      .where('kind', 'stopped')
+    const modeBefore = await database
+      .from('masquerade_modes')
+      .where('actor_id', String(actor.id))
+      .first()
     const customerB = await User.findByOrFail('email', demoAccounts[2].email)
-    assert.equal(modeBefore.target_id, String(customerB.id))
+    await db.assertHas('masquerade_modes', {
+      actor_id: String(actor.id),
+      target_id: String(customerB.id),
+    })
     await retained.getByRole('button', { name: 'Stop support mode' }).click()
     await retained.waitForURL('**/support/recovery')
     await retained.getByText('The support context changed.', { exact: false }).waitFor()
-    const after = await db.from('masquerade_events').where('actor_id', String(actor.id))
-    assert.equal(
-      after.filter((event) => event.kind === 'stopped').length,
-      before.filter((event) => event.kind === 'stopped').length
+    await db.assertHas(
+      'masquerade_events',
+      { actor_id: String(actor.id), kind: 'stopped' },
+      stopsBefore.length
     )
-    const modeAfter = await db.from('masquerade_modes').where('actor_id', String(actor.id)).first()
-    assert.equal(modeAfter.target_id, String(customerB.id))
-    assert.equal(modeAfter.revision, modeBefore.revision)
+    await db.assertHas('masquerade_modes', {
+      actor_id: String(actor.id),
+      target_id: String(customerB.id),
+      revision: modeBefore.revision,
+    })
     // Rejection uses a full recovery navigation; install a fresh barrier in that document.
     await holdWorkspaceIdentity(retained)
     await retained.getByRole('link', { name: 'Check current status' }).click()
@@ -447,18 +462,13 @@ test.group('Inertia Vue browser journey', (group) => {
     await releaseWorkspaceIdentity(retained, 0)
     await retained.getByText(/Viewing Customer Two/).waitFor()
     // Status did not replay the rejected Stop. The user now chooses a new action for B.
-    const afterStatus = await db
-      .from('masquerade_modes')
-      .where('actor_id', String(actor.id))
-      .first()
-    assert.equal(afterStatus.target_id, String(customerB.id))
+    await db.assertHas('masquerade_modes', {
+      actor_id: String(actor.id),
+      target_id: String(customerB.id),
+    })
     await retained.getByRole('button', { name: 'Stop support mode' }).click()
     await retained.getByRole('button', { name: 'Start support mode' }).waitFor()
-    const afterNewStop = await db
-      .from('masquerade_modes')
-      .where('actor_id', String(actor.id))
-      .first()
-    assert.isNull(afterNewStop.target_id)
+    await db.assertHas('masquerade_modes', { actor_id: String(actor.id), target_id: null })
   })
 
   test('late workspace validation cannot reveal identity after the deadline', async ({
