@@ -3,6 +3,7 @@ import type { SessionAuthorityOptions } from '../types.ts'
 import type { NativeAuthority, Subject } from '../types.ts'
 import { E_MASQUERADE_AUTHORITY_FAILED } from '../errors.ts'
 import { isBoundedString } from '../bounded_string.ts'
+import { ACTOR_ID_MAX_BYTES, INCARNATION_MAX_BYTES } from '../mode_limits.ts'
 
 export function buildSubject<User>(
   user: User,
@@ -17,7 +18,7 @@ export function buildSubject<User>(
     throw new E_MASQUERADE_AUTHORITY_FAILED()
   const id = String(identifier)
   const accountIncarnation = incarnation === 'id' ? id : incarnation(user)
-  if (!isBoundedString(id, 255) || !isBoundedString(accountIncarnation, 128))
+  if (!isBoundedString(id, ACTOR_ID_MAX_BYTES) || !isBoundedString(accountIncarnation, INCARNATION_MAX_BYTES))
     throw new E_MASQUERADE_AUTHORITY_FAILED()
   return { id, incarnation: accountIncarnation, user }
 }

@@ -127,14 +127,16 @@ The conformance suite checks observable contract behaviour, including owner isol
 
 Two optional hooks in the second argument enable store-specific cases. `seed(store, row)` persists a row exactly as given, without validation; the suite then checks that `activeBatch` skips a revision-exhausted row and a malformed row without spending a slot and reports each owner through `onSkipped`. `transaction(store, run)` runs `run` inside a write transaction your store accepts; the suite then checks `readForUpdate` inside it. A store that implements `readForUpdate` must reject an object that is not a transaction, with or without the hook.
 
-````ts
+```ts
 await controlStoreConformance.assert(async () => store, {
   seed: async (_store, row) => {
     await db.table('masquerade_modes').insert(toRecord(row))
   },
   transaction: (_store, run) => db.transaction((trx) => run(trx)),
 })
-``` A pass does not establish database isolation or behaviour under independent connections. Add adapter-level tests for the database guarantees your implementation relies on, at least:
+```
+
+A pass does not establish database isolation or behaviour under independent connections. Add adapter-level tests for the database guarantees your implementation relies on, at least:
 
 - simultaneous CAS through independent connections, including insert-if-absent and update races, with exactly one winner and its event;
 - transaction rollback when row or event writes fail, including duplicate-event and constraint failures;
@@ -143,4 +145,3 @@ await controlStoreConformance.assert(async () => store, {
 - any database-specific row decoding and revision limits, such as safe parsing of PostgreSQL `BIGINT` values.
 
 The built-in Lucid adapter's SQLite and PostgreSQL tests show some of these supplemental checks: CAS races across connections, operator stop races, rollback and commit failures, and `BIGINT` parsing. Its expiry and prune races are tested only on the memory store. The conformance suite alone cannot replace tests against your chosen database and driver.
-````
