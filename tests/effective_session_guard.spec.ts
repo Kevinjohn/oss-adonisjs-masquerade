@@ -160,6 +160,7 @@ import { Authenticator } from '@adonisjs/auth'
 import { HttpContextFactory } from '@adonisjs/core/factories/http'
 import { errors as masqueradeErrors } from '../index.ts'
 import { contextEnforcement } from '../src/integration/context_enforcement.ts'
+import { buildAdmittedProjection } from '../src/mode_projection.ts'
 
 test('business guard owns the facade while the raw guard retains actor identity; failures never fall back', async ({
   assert,
@@ -471,4 +472,49 @@ test('a raw logout or login as another user ends the admitted effective user for
   assert.isUndefined(guard.user)
   assert.isFalse(await guard.check())
   assert.isAtLeast(admissions, 1)
+})
+
+test('a raw login between admission and the first facade use is refused', async ({ assert }) => {
+  const actor = { id: 'actor' }
+  const other = { id: 'other' }
+  const target = { id: 'target' }
+  const ctx = new HttpContextFactory().create()
+  ctx.route = {
+    middleware: { all: () => [{ name: 'auth', args: [{ guards: ['web_effective'] }] }] },
+  } as never
+  const raw = {
+    [symbols.GUARD_KNOWN_EVENTS]: undefined,
+    driverName: 'session',
+    user: actor as typeof actor | undefined,
+    isAuthenticated: true,
+    authenticationAttempted: true,
+    authenticate: async () => actor,
+    check: async () => true,
+    getUserOrFail: () => actor,
+    authenticateAsClient: async () => ({}),
+  }
+  // The service authenticated the raw guard as the actor when it admitted the request.
+  const admission = buildAdmittedProjection(
+    { namespace: 'app', actorId: 'actor', actorIncarnation: 'i' },
+    null,
+    { id: 'actor', incarnation: 'i', user: actor },
+    { id: 'target', incarnation: 'i', user: target }
+  )
+  ctx.containerResolver.bindValue('masquerade.runtime', {
+    selectGuard,
+    admit: async () => admission,
+  } as never)
+  contextEnforcement.markContextEnforced(ctx)
+  const auth = new Authenticator(ctx, {
+    default: 'web_effective',
+    guards: {
+      web: () => raw as unknown as GuardContract<typeof actor>,
+      web_effective: () => new EffectiveSessionGuard('web', ctx, raw as never),
+    },
+  })
+  ctx.auth = auth as never
+
+  // Code running after admission logs the raw guard in as someone else.
+  raw.user = other
+  assert.isFalse(await auth.use('web_effective').check())
 })

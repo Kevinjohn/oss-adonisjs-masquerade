@@ -18,6 +18,14 @@ export function buildModeView(owner: OwnerKey, row: ModeRow | null): ModeView {
   )
 }
 
+// Admissions the service built, as opposed to test fakes of `admit`.
+const serviceAdmissions = new WeakSet<object>()
+
+/** Whether the service built this admission, so its actor is the raw user it authenticated. */
+export function isServiceAdmission(admission: object): boolean {
+  return serviceAdmissions.has(admission)
+}
+
 export function buildAdmittedProjection<User>(
   owner: OwnerKey,
   row: ModeRow | null,
@@ -33,7 +41,7 @@ export function buildAdmittedProjection<User>(
       ? { isMasquerading: true as const, modeId: row.modeId, access: row.access }
       : { isMasquerading: false as const }),
   })
-  return Object.freeze({
+  const admission = Object.freeze({
     context,
     view: buildModeView(owner, row),
     actor: Object.freeze({ id: actor.id, incarnation: actor.incarnation, user: actor.user }),
@@ -43,4 +51,6 @@ export function buildAdmittedProjection<User>(
       user: effective.user,
     }),
   })
+  serviceAdmissions.add(admission)
+  return admission
 }

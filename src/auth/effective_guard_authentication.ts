@@ -6,6 +6,7 @@ import type {} from '@adonisjs/auth/initialize_auth_middleware'
 import { E_UNAUTHORIZED_ACCESS } from '../errors.ts'
 import { contextEnforcement } from '../integration/context_enforcement.ts'
 import { resolveRuntime } from '../integration/runtime.ts'
+import { isServiceAdmission } from '../mode_projection.ts'
 import type { ResolvedContext } from '../types.ts'
 
 type Authenticated<User> = {
@@ -109,7 +110,10 @@ export class EffectiveGuardAuthentication<User> {
     // someone else ends authentication; the request is never admitted again (I10).
     // Real admission has already authenticated the raw guard; a test fake of `admit` has not.
     if (!raw.isAuthenticated && !(await raw.check())) throw this.#unauthorized()
-    if (!admittedActors.has(this.#ctx)) admittedActors.set(this.#ctx, raw.user)
+    // The service's admission carries the raw user it authenticated; compare against that, so a
+    // raw login between admission and the first facade use is refused. A fake has only the raw user.
+    if (!admittedActors.has(this.#ctx))
+      admittedActors.set(this.#ctx, isServiceAdmission(admitted) ? admitted.actor.user : raw.user)
     const admittedBy = { raw, actor: admittedActors.get(this.#ctx) }
     if (!stillAdmitted(admittedBy)) throw this.#unauthorized()
     return {
