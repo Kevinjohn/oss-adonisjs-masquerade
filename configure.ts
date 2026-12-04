@@ -125,27 +125,61 @@ export async function configure(command: Configure): Promise<void> {
       return
     }
   }
-  const destinations = [
-    ...fileDestinations,
-    ...(banner ? bannerDestinations : []),
-    ...(formController ? [formControllerDestination] : []),
-    ...(controlRoutes ? routeDestinations : []),
-  ].map((destination) => command.app.makePath(destination))
-  destinations.push(...migrations.map((migration) => migration.path))
-  if (!command.force) {
-    const existingPaths = await Promise.all(
-      destinations.map(async (destination) =>
-        (await fileExists(destination)) ? command.app.relativePath(destination) : null
-      )
-    ).then((paths) => paths.filter((path): path is string => path !== null))
-    if (existingPaths.length) {
-      command.logger.error(
-        `Existing Masquerade files were left unchanged: ${existingPaths.join(', ')}. Rerun with --force to refresh the scaffolds and preserve existing migrations.`
-      )
-      command.exitCode = 1
-      return
-    }
-  }
+  const scaffolds: { destination: string; stub: string; state?: Record<string, unknown> }[] = [
+    { destination: fileDestinations[0], stub: 'app/services/masquerade_user_provider.stub' },
+    {
+      destination: fileDestinations[1],
+      stub: 'config/masquerade.stub',
+      state: { namespaceLiteral: JSON.stringify(namespace), guardLiteral: JSON.stringify(guard) },
+    },
+    { destination: fileDestinations[2], stub: 'providers/masquerade_native_provider.stub' },
+    ...(banner
+      ? [
+          {
+            destination: bannerDestinations[0],
+            stub: 'app/middleware/share_masquerade_status_middleware.stub',
+          },
+          {
+            destination: bannerDestinations[1],
+            stub: 'resources/views/components/masquerade/banner.stub',
+            state: { edgeOpen: '{{', edgeClose: '}}' },
+          },
+        ]
+      : []),
+    ...(formController
+      ? [
+          {
+            destination: formControllerDestination,
+            stub: 'app/controllers/masquerade_form_controller.stub',
+          },
+        ]
+      : []),
+    ...(controlRoutes
+      ? [
+          {
+            destination: routeDestinations[1],
+            stub: 'start/masquerade_limiter.stub',
+            state: { guardQuoted: JSON.stringify(guard) },
+          },
+          {
+            destination: routeDestinations[0],
+            stub: formController
+              ? 'start/masquerade_form_routes.stub'
+              : 'start/masquerade_routes.stub',
+            state: { guardQuoted: JSON.stringify(guard) },
+          },
+        ]
+      : []),
+  ]
+  const existing = new Set<string>()
+  for (const { destination } of scaffolds)
+    if (await fileExists(command.app.makePath(destination))) existing.add(destination)
+  if (existing.size)
+    command.logger.info(
+      command.force
+        ? `--force replaces the existing Masquerade files ${[...existing].join(', ')}. Existing migrations are kept.`
+        : `Kept the existing Masquerade files ${[...existing].join(', ')}. Rerun with --force to replace every listed file; existing migrations are always kept.`
+    )
 
   if (banner && !formControllerRequested)
     command.logger.info(
@@ -157,60 +191,11 @@ export async function configure(command: Configure): Promise<void> {
   codemods.on('error', (error: unknown) => {
     codemodError = error
   })
-  const generated = [
-    await codemods.makeUsingStub(
-      command.stubsRoot,
-      'app/services/masquerade_user_provider.stub',
-      {}
-    ),
-    await codemods.makeUsingStub(command.stubsRoot, 'config/masquerade.stub', {
-      namespaceLiteral: JSON.stringify(namespace),
-      guardLiteral: JSON.stringify(guard),
-    }),
-    await codemods.makeUsingStub(
-      command.stubsRoot,
-      'providers/masquerade_native_provider.stub',
-      {}
-    ),
-    ...(banner
-      ? [
-          await codemods.makeUsingStub(
-            command.stubsRoot,
-            'app/middleware/share_masquerade_status_middleware.stub',
-            {}
-          ),
-          await codemods.makeUsingStub(
-            command.stubsRoot,
-            'resources/views/components/masquerade/banner.stub',
-            {
-              edgeOpen: '{{',
-              edgeClose: '}}',
-            }
-          ),
-        ]
-      : []),
-    ...(formController
-      ? [
-          await codemods.makeUsingStub(
-            command.stubsRoot,
-            'app/controllers/masquerade_form_controller.stub',
-            {}
-          ),
-        ]
-      : []),
-    ...(controlRoutes
-      ? [
-          await codemods.makeUsingStub(command.stubsRoot, 'start/masquerade_limiter.stub', {
-            guardQuoted: JSON.stringify(guard),
-          }),
-          await codemods.makeUsingStub(
-            command.stubsRoot,
-            formController ? 'start/masquerade_form_routes.stub' : 'start/masquerade_routes.stub',
-            { guardQuoted: JSON.stringify(guard) }
-          ),
-        ]
-      : []),
-  ]
+  const generated = []
+  for (const { destination, stub, state } of scaffolds) {
+    if (command.force || !existing.has(destination))
+      generated.push(await codemods.makeUsingStub(command.stubsRoot, stub, state ?? {}))
+  }
   for (const migration of migrations.filter((entry) => !entry.exists)) {
     codemods.overwriteExisting = false
     generated.push(

@@ -136,8 +136,11 @@ test.group('Masquerade configure scaffold', (group) => {
       const before = await snapshot(f.root)
       const second = f.command({ namespace: 'support', guard: 'web' })
       await configure(second as never)
-      assert.equal(second.exitCode, 1)
-      assert.isTrue(second.errors.some((message) => message.includes('--force')))
+      assert.equal(second.exitCode, 0, second.errors.join('\n'))
+      assert.include(
+        second.messages[0],
+        'Kept the existing Masquerade files app/services/masquerade_user_provider.ts, config/masquerade.ts, providers/masquerade_native_provider.ts.'
+      )
       assert.deepEqual(await snapshot(f.root), before)
 
       const pathsBeforeForce = await listScaffoldPaths(f.root)
@@ -147,6 +150,7 @@ test.group('Masquerade configure scaffold', (group) => {
       await writeFile(join(f.root, 'unrelated.txt'), 'untouched')
       const forced = f.command({ namespace: 'support', guard: 'web' }, true)
       await configure(forced as never)
+      assert.include(forced.messages[0], '--force replaces the existing Masquerade files')
       const forcedConfig = await readFile(configPath, 'utf8')
       assert.include(forcedConfig, 'namespace: "support"')
       assert.include(forcedConfig, "contextEnforcement: 'enforce'")
@@ -355,16 +359,14 @@ export default { find: (name, domain, method, nameOnly) =>
     try {
       await f.fs.create('config/limiter.ts', 'export default {}')
       await f.fs.create('start/masquerade_limiter.ts', 'tuned limiter')
-      const refused = f.command({ 'namespace': 'support', 'guard': 'web', 'control-routes': true })
-      await configure(refused as never)
-      assert.equal(refused.exitCode, 1)
-      assert.isTrue(
-        refused.errors.some((message) => message.includes('start/masquerade_limiter.ts'))
+      const routes = f.command({ 'namespace': 'support', 'guard': 'web', 'control-routes': true })
+      await configure(routes as never)
+      assert.equal(routes.exitCode, 0, routes.errors.join('\n'))
+      assert.include(
+        routes.messages[0],
+        'Kept the existing Masquerade files start/masquerade_limiter.ts.'
       )
-      assert.deepEqual(await listScaffoldPaths(f.root), [])
-      const scaffold = f.command({ namespace: 'support', guard: 'web' })
-      await configure(scaffold as never)
-      assert.equal(scaffold.exitCode, 0)
+      assert.isTrue(await f.fs.exists('start/masquerade_routes.ts'))
       assert.equal(await f.fs.contents('start/masquerade_limiter.ts'), 'tuned limiter')
     } finally {
       await f.dispose()
@@ -389,6 +391,39 @@ export default { find: (name, domain, method, nameOnly) =>
       } finally {
         await f.dispose()
       }
+    }
+  })
+
+  test('adds optional scaffolds to an existing install without --force', async ({ assert, fs }) => {
+    const f = await configureFixture(fs)
+    try {
+      const base = await runCommand(f, { namespace: 'support', guard: 'web' })
+      assert.equal(base.exitCode, 0)
+      const configPath = join(f.root, 'config/masquerade.ts')
+      await writeFile(configPath, '// Host-implemented callbacks\n' + (await readFile(configPath)))
+      const config = await readFile(configPath)
+      const before = await listScaffoldPaths(f.root)
+      const migrations = before.filter((path) => path.startsWith('database/migrations/'))
+
+      const banner = await runCommand(f, { namespace: 'support', guard: 'web', banner: true })
+      assert.equal(banner.exitCode, 0, banner.errors.join('\n'))
+      assert.deepEqual(await readFile(configPath), config)
+      const paths = await listScaffoldPaths(f.root)
+      for (const file of [
+        'app/middleware/share_masquerade_status_middleware.ts',
+        'resources/views/components/masquerade/banner.edge',
+        'app/controllers/masquerade_form_controller.ts',
+      ])
+        assert.include(paths, file)
+      assert.deepEqual(
+        paths.filter((path) => path.startsWith('database/migrations/')),
+        migrations
+      )
+      assert.include(f.registered, 'router:after:#middleware/share_masquerade_status_middleware')
+      assert.include(banner.messages[0], 'config/masquerade.ts')
+      assert.include(banner.messages[0], 'Rerun with --force to replace every listed file')
+    } finally {
+      await f.dispose()
     }
   })
 
@@ -857,7 +892,7 @@ export default { find: (name, domain, method, nameOnly) =>
       )
       const rerun = f.command(flags)
       await configure(rerun as never)
-      assert.equal(rerun.exitCode, 1)
+      assert.equal(rerun.exitCode, 0, rerun.errors.join('\n'))
       assert.deepEqual(await readdir(directory), ['prior#archive'])
       for (const [file, source] of sources)
         assert.equal(await readFile(join(nested, file), 'utf8'), source)
