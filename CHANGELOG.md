@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- Add the `UpgradeMasqueradeTablesV1` migration to upgrade tables created before 0.12 without
+  losing rows. It moves each idle row's ended mode ID into `ended_mode_fingerprint`, drops the mode
+  ID earlier versions recorded on `control_noop` events, and adds the lifecycle checks; SQLite
+  rebuilds both tables. Without it, a 0.12 store answers 503 on those databases.
+- Export `E_MASQUERADE_INVALID_MODE_ROW` from the `errors` namespace.
+- Setup exception messages name the configuration field.
+- Progress exceptions carry their own message; a failed bulk stop reports expired clears.
+- Export one `E_MASQUERADE_*` class per unavailable cause. Codes and responses are unchanged.
+  An invalid limit or instant passed to a bundled store's batch method throws core
+  `InvalidArgumentsException`.
+- Export `MasqueradeFake` and `MasqueradeOverrides` from `./types`.
+- Export `AuditOutcomeCode`.
+- Type `MasqueradeAuditFields` as a union of the two valid shapes. Code that builds an impossible
+  combination stops compiling; the serialised object is unchanged.
+- Narrow `MasqueradeSetupErrorField` to the fields setup exceptions carry. This is a type-level
+  break: code that compares `.field` with a removed member stops compiling. `.field` never carried
+  those values; their checks throw `InvalidArgumentsException`.
+- Export the Lucid table names and use them in generated migrations.
+- Bind `masquerade.runtime` as a container singleton that retries a failed build.
+- Reopen the control store after it fails or retires, without retrying the failed write.
+- Operator commands reuse the runtime's control store.
+- Gate requests when Account Kit route verification fails at web startup. The provider installs
+  the verification middleware at `boot`, so a web process whose router committed before `ready`
+  answers 503 instead of serving managed routes without the blocker.
+- Log the reason when deferred Account Kit route verification fails: `registration`,
+  `blocker_missing` or `unexpected`. The response stays generic.
+- `masquerade:routes` verifies Account Kit coverage itself, in every environment; a coverage
+  failure no longer blocks other commands such as `masquerade:stop`.
+- Name the Account Kit blocker class in route messages: the managed-route blocker
+  (`AccountKitBlocker`) and the account blocker (`AccountKitAccountBlocker`).
 - `sensitive()` and `allowMutation()` now return a reference to `MasqueradeRouteMarkerMiddleware`,
   the same shape `middleware.masquerade({ marker })` builds. `.use()` usage is unchanged.
 

@@ -2,7 +2,6 @@ import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import type { TestContext } from '@japa/runner/core'
 import testUtils from '@adonisjs/core/services/test_utils'
-import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -152,6 +151,7 @@ test.group('support workspace browser journey', (group) => {
   test('view-only start blocks the edit and renders the host page', async ({
     browserContext,
     assert,
+    db,
   }) => {
     const operator = await User.findByOrFail('email', demoAccounts[0].email)
     const customer = await User.findByOrFail('email', demoAccounts[1].email)
@@ -173,7 +173,7 @@ test.group('support workspace browser journey', (group) => {
     assert.equal(errorTitle?.trim(), 'View-only support mode')
     assert.include(await page.locator('body').innerText(), 'cannot change it')
     assert.notInclude(await page.locator('body').innerText(), 'route configuration')
-    assert.isNull(await db.from('demo_preferences').where('user_id', customer.id).first())
+    await db.assertMissing('demo_preferences', { user_id: customer.id })
 
     await page.getByRole('link', { name: 'Check current status' }).click()
     await page.waitForURL('**/support')

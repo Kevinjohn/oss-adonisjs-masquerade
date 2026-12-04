@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
 import testUtils from '@adonisjs/core/services/test_utils'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { cleanUsers, createAccessToken, createUsers } from '#tests/helpers/users'
 import User from '#models/user'
 import {
@@ -51,7 +51,7 @@ test.group('native access-token authority', (group) => {
   }
 
   async function eventCount(actorId: number) {
-    const rows = await db
+    const rows = await database
       .from('masquerade_events')
       .where('actor_id', String(actorId))
       .count('* as total')
@@ -89,14 +89,15 @@ test.group('native access-token authority', (group) => {
   test('uses an opaque token for idle, status, start, effective reads, mutation and stop', async ({
     client,
     assert,
+    db,
   }) => {
     const { actor, target } = await createUsers()
     const { token, value } = await createAccessToken(actor)
-    const [credentialBefore] = await db
+    const [credentialBefore] = await database
       .from('auth_access_tokens')
       .where('id', String(token.identifier))
       .select('id', 'hash', 'expires_at')
-    const beforeCount = await db
+    const beforeCount = await database
       .from('auth_access_tokens')
       .where('tokenable_id', actor.id)
       .count('* as total')
@@ -146,17 +147,13 @@ test.group('native access-token authority', (group) => {
       .json({})
     sensitive.assertStatus(403)
 
-    const countAfterJourney = await db
-      .from('auth_access_tokens')
-      .where('tokenable_id', actor.id)
-      .count('* as total')
-    assert.equal(Number(countAfterJourney[0].total), Number(beforeCount[0].total))
-    const targetTokenCount = await db
-      .from('auth_access_tokens')
-      .where('tokenable_id', target.id)
-      .count('* as total')
-    assert.equal(Number(targetTokenCount[0].total), 0)
-    const [credentialAfter] = await db
+    await db.assertHas(
+      'auth_access_tokens',
+      { tokenable_id: actor.id },
+      Number(beforeCount[0].total)
+    )
+    await db.assertMissing('auth_access_tokens', { tokenable_id: target.id })
+    const [credentialAfter] = await database
       .from('auth_access_tokens')
       .where('id', String(token.identifier))
       .select('id', 'hash', 'expires_at')
@@ -367,7 +364,7 @@ test.group('native access-token authority', (group) => {
     const revoked = await createAccessToken(actor)
     await User.accessTokens.invalidate(revoked.token.value!)
     const expired = await createAccessToken(actor)
-    await db
+    await database
       .from('auth_access_tokens')
       .where('id', String(expired.token.identifier))
       .update({ expires_at: new Date(Date.now() - 60_000) })

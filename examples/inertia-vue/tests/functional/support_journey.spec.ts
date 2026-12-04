@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { mock } from 'node:test'
 import testUtils from '@adonisjs/core/services/test_utils'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { cleanUsers, createUsers } from '#tests/helpers/users'
 import { setMasqueradeStoreUnavailable } from '#services/masquerade_fixture_boundary'
 
@@ -23,6 +23,7 @@ test.group('Inertia Vue support journey', (group) => {
   test('keeps the raw actor, admits customer work, and rejects sensitive and stale intent', async ({
     client,
     assert,
+    db,
   }) => {
     const { actor, target } = await createUsers()
     const idle = await client.get('/masquerade').loginAs(actor)
@@ -71,8 +72,7 @@ test.group('Inertia Vue support journey', (group) => {
       })
       .loginAs(actor)
     changed.assertStatus(302)
-    const preference = await db.from('demo_preferences').where('user_id', target.id).first()
-    assert.equal(preference?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: target.id, email_updates: true })
 
     const denied = await client
       .post('/support/customer/sensitive')
@@ -80,11 +80,7 @@ test.group('Inertia Vue support journey', (group) => {
       .form({ _masqueradeContext: activeToken })
       .loginAs(actor)
     denied.assertStatus(403)
-    const preferenceAfterDenied = await db
-      .from('demo_preferences')
-      .where('user_id', target.id)
-      .first()
-    assert.equal(preferenceAfterDenied?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: target.id, email_updates: true })
 
     const stop = await client
       .post('/support/stop')
@@ -99,16 +95,13 @@ test.group('Inertia Vue support journey', (group) => {
       .form({ emailUpdates: '0', _masqueradeContext: activeToken })
       .loginAs(actor)
     stale.assertStatus(409)
-    const preferenceAfterStaleIntent = await db
-      .from('demo_preferences')
-      .where('user_id', target.id)
-      .first()
-    assert.equal(preferenceAfterStaleIntent?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: target.id, email_updates: true })
   })
 
   test('requires context while idle and never rebinds a retained action across customer A to B', async ({
     client,
     assert,
+    db,
   }) => {
     const { actor, target: customerA } = await createUsers()
     const { target: customerB } = await createUsers()
@@ -166,13 +159,9 @@ test.group('Inertia Vue support journey', (group) => {
       })
       .loginAs(actor)
     oldIntent.assertStatus(409)
-    const preferenceForCustomerB = await db
-      .from('demo_preferences')
-      .where('user_id', customerB.id)
-      .first()
-    assert.isNull(preferenceForCustomerB)
+    await db.assertMissing('demo_preferences', { user_id: customerB.id })
 
-    const stopsBefore = await db
+    const stopsBefore = await database
       .from('masquerade_events')
       .where('actor_id', String(actor.id))
       .where('kind', 'stopped')
@@ -187,13 +176,15 @@ test.group('Inertia Vue support journey', (group) => {
     freshStatus.assertStatus(200)
     assert.isTrue(freshStatus.body().mode.isMasquerading)
     assert.equal(freshStatus.body().mode.targetId, String(customerB.id))
-    const stopsAfterRejection = await db
-      .from('masquerade_events')
-      .where('actor_id', String(actor.id))
-      .where('kind', 'stopped')
-    assert.lengthOf(stopsAfterRejection, stopsBefore.length)
-    const stored = await db.from('masquerade_modes').where('actor_id', String(actor.id)).first()
-    assert.equal(stored.target_id, String(customerB.id))
+    await db.assertHas(
+      'masquerade_events',
+      { actor_id: String(actor.id), kind: 'stopped' },
+      stopsBefore.length
+    )
+    await db.assertHas('masquerade_modes', {
+      actor_id: String(actor.id),
+      target_id: String(customerB.id),
+    })
     // Only a newly chosen Stop with freshly observed B context may end B.
     const newStop = await client
       .post('/support/stop')
@@ -204,14 +195,18 @@ test.group('Inertia Vue support journey', (group) => {
     newStop.assertStatus(302)
     const stopped = await client.get('/support/identity').loginAs(actor)
     assert.isFalse(stopped.body().mode.isMasquerading)
-    const stopsAfterNewAction = await db
-      .from('masquerade_events')
-      .where('actor_id', String(actor.id))
-      .where('kind', 'stopped')
-    assert.lengthOf(stopsAfterNewAction, stopsBefore.length + 1)
+    await db.assertHas(
+      'masquerade_events',
+      { actor_id: String(actor.id), kind: 'stopped' },
+      stopsBefore.length + 1
+    )
   })
 
-  test('view-only start blocks the edit and renders the host page', async ({ client, assert }) => {
+  test('view-only start blocks the edit and renders the host page', async ({
+    client,
+    assert,
+    db,
+  }) => {
     const { actor, target } = await createUsers()
     const idle = await client.get('/support').loginAs(actor)
     const started = await client
@@ -250,11 +245,10 @@ test.group('Inertia Vue support journey', (group) => {
     const props = pageData(recovery.text()).props
     assert.equal(props.title, 'Edit blocked in view-only mode')
     assert.include(props.message, 'This support session is view only')
-    const preference = await db.from('demo_preferences').where('user_id', target.id).first()
-    assert.isNull(preference)
+    await db.assertMissing('demo_preferences', { user_id: target.id })
   })
 
-  test('rejects covered work at the fixed expiry instant', async ({ client, assert }) => {
+  test('rejects covered work at the fixed expiry instant', async ({ client, assert, db }) => {
     const { actor, target } = await createUsers()
     try {
       const idle = await client.get('/masquerade').loginAs(actor)
@@ -282,11 +276,7 @@ test.group('Inertia Vue support journey', (group) => {
         .form({ emailUpdates: '1', _masqueradeContext: token })
         .loginAs(actor)
       denied.assertStatus(409)
-      const preferenceAtExpiry = await db
-        .from('demo_preferences')
-        .where('user_id', target.id)
-        .first()
-      assert.isNull(preferenceAtExpiry)
+      await db.assertMissing('demo_preferences', { user_id: target.id })
     } finally {
       mock.timers.reset()
     }

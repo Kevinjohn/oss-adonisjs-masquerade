@@ -5,17 +5,18 @@ import { createRuntime, resolveRuntimeConfiguration } from '../src/integration/r
 import type { RuntimeConfiguration } from '../src/integration/runtime_builder.ts'
 import { MasqueradeCallbackRegistration, resolveCallbacks } from '../src/callback_registration.ts'
 import { MasqueradeFakes } from '../src/masquerade_fakes.ts'
+import { bindRetryingSingleton } from '../src/integration/retrying_singleton.ts'
 import type { MasqueradeRuntime } from '../src/integration/runtime.ts'
 import type { ObserverEvent } from '../src/types.ts'
 
 /** Validate the complete configured runtime at boot; request auth never reads state on raw routes. */
 export default class MasqueradeProvider {
   #wiring?: Promise<RuntimeConfiguration>
-  #runtime?: Promise<MasqueradeRuntime>
   constructor(protected app: ApplicationService) {}
   /**
    * Bind the test fake registry, callback registration and runtime. Resolve the native adapter
-   * from the registered callbacks when the application has not bound an adapter itself.
+   * from the registered callbacks when the application has not bound an adapter itself. The
+   * runtime and the fallback adapter are singletons that retry a failed build on the next `make`.
    */
   register(): void {
     this.app.container.singleton(
@@ -27,7 +28,7 @@ export default class MasqueradeProvider {
       () => new MasqueradeCallbackRegistration()
     )
     if (!this.app.container.hasBinding(NativeAdapter))
-      this.app.container.bind(NativeAdapter, async (resolver) => {
+      bindRetryingSingleton(this.app.container, NativeAdapter, async (resolver) => {
         const registry = await resolver.make(MasqueradeCallbackRegistration)
         const callbacks = await registry[resolveCallbacks]()
         if (!callbacks?.native)
@@ -36,14 +37,7 @@ export default class MasqueradeProvider {
           )
         return callbacks.native
       })
-    // Fold caches rejected singletons. Keep the successful runtime shared while allowing a
-    // transient callback failure to be retried by a subsequent resolution.
-    this.app.container.bind('masquerade.runtime', () => {
-      return (this.#runtime ??= this.#createRuntime().catch((error: unknown) => {
-        this.#runtime = undefined
-        throw error
-      }))
-    })
+    bindRetryingSingleton(this.app.container, 'masquerade.runtime', () => this.#createRuntime())
   }
   /**
    * Validate configuration and native guard wiring at boot without opening the control store.

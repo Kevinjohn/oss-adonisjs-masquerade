@@ -8,6 +8,9 @@ import { OPERATOR_STOP_OUTCOME } from '../src/stop_modes.ts'
 import { fixture } from './helpers/core.ts'
 import { sqlFixture, transition } from './helpers/sql_store.ts'
 import { buildModeRecord } from '../src/stores/lucid_row.ts'
+import AccountKitProvider from '../providers/account_kit_provider.ts'
+import { NativeAdapter } from '../src/integration/native_adapter.ts'
+import { bindBootedRuntime } from './helpers/booted_runtime.ts'
 
 async function ace(
   config: unknown,
@@ -17,7 +20,8 @@ async function ace(
   output?: string[],
   nodeEnvironment = 'test',
   onError?: (error: unknown) => void,
-  prepare?: (app: ApplicationService) => void
+  prepare?: (app: ApplicationService) => void | Promise<void>,
+  providers: Array<() => Promise<{ default: unknown }>> = []
 ) {
   const previousNodeEnvironment = process.env.NODE_ENV
   const previousExitCode = process.exitCode
@@ -35,7 +39,7 @@ async function ace(
       },
       rcFileContents: {
         commands: [() => import('./helpers/commands.js')],
-        providers: [() => import('@adonisjs/core/providers/app_provider')],
+        providers: [() => import('@adonisjs/core/providers/app_provider'), ...providers],
       },
     })
     .create(new URL('../', import.meta.url))
@@ -51,7 +55,7 @@ async function ace(
     await kernel
       .configure(async (app) => {
         await app.boot()
-        prepare?.(app)
+        await prepare?.(app)
         if (onError) {
           const commands = await app.container.make('ace')
           commands.executed((command) => onError(command.error))
@@ -294,6 +298,36 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     assert.equal(row?.state, 'idle')
   })
 
+  test('status and stop reuse the store the runtime opened', async ({ assert }) => {
+    for (const argv of [['masquerade:status'], ['masquerade:stop', '--actor=a']]) {
+      const f = fixture()
+      f.state.now = Date.now()
+      await f.start(await f.create())
+      let opens = 0
+      const config = {
+        ...f.config,
+        store: async () => {
+          opens++
+          return f.store
+        },
+      }
+      const exitCode = await ace(
+        config,
+        argv,
+        undefined,
+        undefined,
+        undefined,
+        'test',
+        undefined,
+        (app) => bindBootedRuntime(app, config)
+      )
+      assert.notEqual(exitCode, 1)
+      assert.equal(opens, 1, argv[0])
+      const row = await f.store.read(f.owner)
+      assert.equal(row?.state, argv[0] === 'masquerade:stop' ? 'idle' : 'active')
+    }
+  })
+
   test('operator commands accept the test-only store only in the Node test environment', async ({
     assert,
   }) => {
@@ -452,6 +486,31 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     )
   })
 
+  test('stop --all reports expired clears confirmed before a failed commit', async ({ assert }) => {
+    const f = fixture()
+    // Start both modes a day ago so the command's clock sees them lapsed.
+    f.state.now = Date.now() - 24 * 60 * 60 * 1000
+    const service = await f.create()
+    await f.start(service)
+    await f.start(service, { actorId: 'c' })
+    const compareAndSet = f.store.compareAndSet.bind(f.store)
+    let commits = 0
+    f.store.compareAndSet = async (input) => {
+      if (++commits === 2) throw new Error('second commit failed')
+      return compareAndSet(input)
+    }
+    const output: string[] = []
+
+    assert.equal(
+      await ace(f.config, ['masquerade:stop', '--all', '--force'], undefined, undefined, output),
+      1
+    )
+    assert.include(
+      output.join('\n'),
+      'Bulk stop failed during stop_commit: confirmed stopped 0 mode(s) and cleared 1 expired mode(s).'
+    )
+  })
+
   test('stop --all reports an uncertain commit separately from confirmed stops', async ({
     assert,
   }) => {
@@ -534,6 +593,39 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
         ['invalidated', OPERATOR_STOP_OUTCOME],
       ]
     )
+  })
+
+  test('stop --all runs when Account Kit route coverage is invalid', async ({ assert }) => {
+    const f = fixture()
+    f.state.now = Date.now()
+    const service = await f.create()
+    await f.start(service)
+    const commandErrors: unknown[] = []
+    const exitCode = await ace(
+      f.config,
+      ['masquerade:stop', '--all', '--force'],
+      undefined,
+      undefined,
+      undefined,
+      'test',
+      (error) => commandErrors.push(error),
+      async (app) => {
+        app.container.bindValue(NativeAdapter, {
+          managedGuard: { name: 'web', strategy: 'session' },
+          kit: async () => ({ authentication: { assertGuard: () => {} } }),
+        } as never)
+        app.container.bindValue('account_kit.managed_routes', {
+          registration: () => ({ routes: [{ name: 'auth.csrf', method: 'GET', path: '/csrf' }] }),
+        } as never)
+        // A managed route without the blocker.
+        const router = await app.container.make('router')
+        router.get('/csrf', async () => {}).as('accountKit.auth.csrf')
+      },
+      [async () => ({ default: AccountKitProvider })]
+    )
+    assert.deepEqual(commandErrors, [undefined])
+    assert.notEqual(exitCode, 1)
+    assert.deepEqual(await f.store.activeBatch({ limit: 10 }), [])
   })
 
   test('stop reports an unknown operator account without stopping anything', async ({ assert }) => {

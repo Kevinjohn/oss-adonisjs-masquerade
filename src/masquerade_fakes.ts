@@ -4,14 +4,7 @@ import { checkActiveMode } from './active_mode.ts'
 import { authenticateActorIdentity } from './actor_identity.ts'
 import { admitOnce } from './request_admission.ts'
 import { MasqueradeFakeScope } from './masquerade_fake_scope.ts'
-import type { MasqueradeFake } from './masquerade_fake_scope.ts'
-import type { MasqueradeRuntime } from './integration/runtime.ts'
-import type { MasqueradeService } from './types.ts'
-
-/** Partial service and runtime overrides installed in tests via `fakeMasquerade`. */
-export type MasqueradeOverrides = Partial<
-  MasqueradeService<HttpContext> & Pick<MasqueradeRuntime, 'admit' | 'activeMode' | 'actor'>
->
+import type { MasqueradeFake, MasqueradeOverrides, MasqueradeService } from './types.ts'
 
 type FakeState = { kind: 'inactive' } | { kind: 'installed'; overrides: MasqueradeOverrides }
 

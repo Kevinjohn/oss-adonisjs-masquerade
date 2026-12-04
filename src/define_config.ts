@@ -22,7 +22,27 @@ export type CompleteMasqueradeConfig<
 > = MasqueradeConfig<User, Request, Store> &
   Required<Pick<MasqueradeConfig<User, Request, Store>, 'authority' | 'permissions'>>
 
-const fail = (field: MasqueradeSetupErrorField): never => {
+/** Every configuration field `validateConfig` checks, named in its exception message. */
+type ConfigFieldName =
+  | MasqueradeSetupErrorField
+  | 'config'
+  | 'logger'
+  | 'authority.namespace'
+  | 'authority.guard'
+  | 'authority.incarnation'
+  | 'authority.inspectAccount'
+  | 'authority.inspectAccountInTransaction'
+  | 'permissions.canMasquerade'
+  | 'permissions.canEdit'
+  | 'permissions.canUseRequest'
+  | 'durationSeconds'
+  | 'maxDurationSeconds'
+  | 'reason'
+  | 'contextEnforcement'
+  | 'retention'
+  | 'retention.days'
+
+const fail = (field: ConfigFieldName): never => {
   throw new InvalidArgumentsException(`Invalid masquerade configuration: ${field}`)
 }
 
@@ -38,6 +58,8 @@ export function completeConfig<User, Request, Store extends RequestControlStore>
 /**
  * Validate synchronously and return an AdonisJS config provider. The store receives the booted application. `authority` and
  * `permissions` may be left out when the native adapter and `MasqueradeCallbackRegistration` supply them.
+ *
+ * @throws {InvalidArgumentsException} When a field check fails; the message names the field.
  *
  * @example
  * ```ts

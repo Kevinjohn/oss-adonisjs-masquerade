@@ -1,15 +1,20 @@
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import { eventsTableChecks } from './lucid_table_checks.ts'
 
 /**
  * Define the fixed v1 events table columns and indexes. UTC instants use canonical ISO text.
  *
  * @example
  * ```ts
- * import { createMasqueradeEventsTableV1 } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
+ * import {
+ *   MASQUERADE_EVENTS_TABLE,
+ *   createMasqueradeEventsTableV1,
+ * } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
  * import { BaseSchema } from '@adonisjs/lucid/schema'
  *
  * export default class extends BaseSchema {
- *   protected tableName = 'masquerade_events'
+ *   // LucidControlStore reads exactly this table name.
+ *   protected tableName = MASQUERADE_EVENTS_TABLE
  *
  *   async up() {
  *     this.schema.createTable(this.tableName, createMasqueradeEventsTableV1)
@@ -33,19 +38,6 @@ export function createMasqueradeEventsTableV1(
   table.string('access', 8).nullable()
   table.bigInteger('revision').notNullable()
   table.text('reason').nullable()
-  table.check(
-    "kind IN ('started', 'stopped', 'expired', 'invalidated', 'start_denied', 'stop_denied', 'control_noop')",
-    [],
-    'masquerade_events_kind_check'
-  )
-  table.check("access IS NULL OR access IN ('view', 'edit')", [], 'masquerade_events_access_check')
-  table.check(
-    `(kind NOT IN ('started', 'stopped', 'expired', 'invalidated')
-      OR (mode_id IS NOT NULL AND target_id IS NOT NULL AND target_incarnation IS NOT NULL AND access IS NOT NULL))
-    AND (reason IS NULL OR kind = 'started')
-    AND (kind <> 'control_noop' OR mode_id IS NULL)`,
-    [],
-    'masquerade_events_lifecycle_check'
-  )
+  for (const check of eventsTableChecks) table.check(check.expression, [], check.name)
   table.index(['at', 'id'], 'masquerade_events_retention_index')
 }

@@ -1,11 +1,15 @@
-import { E_UNAUTHORIZED_ACCESS } from '../errors.ts'
+import {
+  E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED,
+  E_MASQUERADE_AUTHORITY_FAILED,
+  E_MASQUERADE_NOT_ALLOWED,
+  E_UNAUTHORIZED_ACCESS,
+} from '../errors.ts'
 import type {
   AccountKitAccessSnapshot,
   AccountKitAdapter,
   AccountKitAuthorityOptions,
   AccountKitManagedGuard,
 } from '../types.ts'
-import { E_MASQUERADE_NOT_ALLOWED, E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
 import { errors } from '@adonisjs/auth'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -20,7 +24,7 @@ function isKitDenial(error: unknown, code: string): boolean {
 
 function stamp(revision: string | null): string {
   if (revision === null) return 'account-kit:null'
-  if (typeof revision !== 'string' || !revision) throw new E_MASQUERADE_UNAVAILABLE()
+  if (typeof revision !== 'string' || !revision) throw new E_MASQUERADE_AUTHORITY_FAILED()
   return `account-kit:revision:${revision}`
 }
 
@@ -119,9 +123,10 @@ class AccountKitNativeAdapter<User> implements AccountKitAdapter<User> {
         if (canonical !== id) return null
         const account = await provider.findById(canonical)
         if (!account) return null
-        if (requireCanonicalId(account.getId()) !== canonical) throw new E_MASQUERADE_UNAVAILABLE()
+        if (requireCanonicalId(account.getId()) !== canonical)
+          throw new E_MASQUERADE_AUTHORITY_FAILED()
         const user = account.getOriginal()
-        if (!user || typeof user !== 'object') throw new E_MASQUERADE_UNAVAILABLE()
+        if (!user || typeof user !== 'object') throw new E_MASQUERADE_AUTHORITY_FAILED()
         return {
           subject: buildAccountSubject(user, canonical),
           active: snapshot.account.active,
@@ -140,22 +145,22 @@ class AccountKitNativeAdapter<User> implements AccountKitAdapter<User> {
       try {
         raw = ctx.auth.use(guard as never) as typeof raw
       } catch {
-        throw new E_MASQUERADE_UNAVAILABLE()
+        throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
       }
-      if (raw.driverName !== strategy) throw new E_MASQUERADE_UNAVAILABLE()
+      if (raw.driverName !== strategy) throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
       let user: User & { currentAccessToken?: { allows(ability: string): unknown } }
       try {
         user = await raw.authenticate()
       } catch (error) {
         if (error instanceof errors.E_UNAUTHORIZED_ACCESS) throw error
-        throw new E_MASQUERADE_UNAVAILABLE()
+        throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
       }
       if (ability) {
         let allowed = false
         try {
           allowed = user.currentAccessToken?.allows(ability) === true
         } catch {
-          throw new E_MASQUERADE_UNAVAILABLE()
+          throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
         }
         if (!allowed) throw new E_MASQUERADE_NOT_ALLOWED()
       }
@@ -166,15 +171,16 @@ class AccountKitNativeAdapter<User> implements AccountKitAdapter<User> {
         const providerAccount = await provider.createUserForGuard(user)
         const id = requireCanonicalId(providerAccount.getId())
         if (requireCanonicalId(account.id) !== id || requireCanonicalId(input.userId) !== id)
-          throw new E_MASQUERADE_UNAVAILABLE()
+          throw new E_MASQUERADE_AUTHORITY_FAILED()
         return buildAccountSubject(user, id)
       } catch (error) {
         if (error instanceof errors.E_UNAUTHORIZED_ACCESS) throw error
+        if (error instanceof E_MASQUERADE_AUTHORITY_FAILED) throw error
         if (isKitDenial(error, 'E_ACCOUNT_KIT_INVALID_SESSION'))
           throw new E_UNAUTHORIZED_ACCESS('Invalid session', {
             guardDriverName: strategy,
           })
-        throw new E_MASQUERADE_UNAVAILABLE()
+        throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
       }
     }
   }

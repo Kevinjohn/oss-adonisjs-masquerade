@@ -30,15 +30,17 @@ class MasqueradeAudit {
       })
     }
     const identity = await runtime.service.resolve(ctx)
-    return Object.freeze({
+    const identities = {
       actorId: identity.actorId,
       actorIncarnation: identity.actorIncarnation,
       effectiveId: identity.effectiveId,
       effectiveIncarnation: identity.effectiveIncarnation,
-      isMasquerading: identity.isMasquerading,
-      modeId: identity.modeId ?? null,
-      access: identity.access ?? null,
-    })
+    }
+    return Object.freeze(
+      identity.isMasquerading
+        ? { ...identities, isMasquerading: true, modeId: identity.modeId, access: identity.access }
+        : { ...identities, isMasquerading: false, modeId: null, access: null }
+    )
   }
 }
 

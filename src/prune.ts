@@ -1,18 +1,27 @@
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import {
+  E_MASQUERADE_CLOCK_INVALID,
   E_MASQUERADE_INVALID_MODE_ROW,
   E_MASQUERADE_PRUNE_PROGRESS,
-  E_MASQUERADE_UNAVAILABLE,
+  E_MASQUERADE_STORE_UNAVAILABLE,
   E_MASQUERADE_UNKNOWN_COMMIT,
 } from './errors.ts'
 import { randomUUID } from 'node:crypto'
 import { validateConfig } from './define_config.ts'
 import { openControlStore } from './control_store.ts'
+import type { ControlStoreOpener } from './control_store.ts'
 import { requireActiveCandidate } from './active_modes.ts'
 import { commitTransition, createIdleRowAfterTransition } from './mode_transition.ts'
 import { requireValidModeRow } from './row_validation.ts'
 import { MAX_PRUNE_BATCH_SIZE } from './store_batch_input.ts'
 import type { ObserverDependencies } from './observers.ts'
-import type { MasqueradeConfig, ModeRow, RequestControlStore, TransitionEvent } from './types.ts'
+import type {
+  AuditOutcomeCode,
+  MasqueradeConfig,
+  ModeRow,
+  RequestControlStore,
+  TransitionEvent,
+} from './types.ts'
 
 export const DEFAULT_PRUNE_BATCH_SIZE = 100
 export { MAX_PRUNE_BATCH_SIZE } from './store_batch_input.ts'
@@ -20,6 +29,8 @@ export { MAX_PRUNE_BATCH_SIZE } from './store_batch_input.ts'
 export interface PruneDependencies extends ObserverDependencies {
   environment: string
   clock?: () => Date
+  /** Reuses the runtime's opened store instead of opening another. */
+  openStore?: ControlStoreOpener
 }
 
 export interface PruneOptions {
@@ -39,12 +50,12 @@ function resolveNow(options: PruneOptions, dependencies: PruneDependencies): Dat
   try {
     const value = options.now ?? (dependencies.clock ?? (() => new Date()))()
     if (!(value instanceof Date) || !Number.isFinite(value.getTime()))
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_CLOCK_INVALID()
     // Instants compare as text, which holds only for four-digit years.
-    if (!/^\d{4}-/.test(value.toISOString())) throw new E_MASQUERADE_UNAVAILABLE()
+    if (!/^\d{4}-/.test(value.toISOString())) throw new E_MASQUERADE_CLOCK_INVALID()
     return new Date(value.getTime())
   } catch {
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_CLOCK_INVALID()
   }
 }
 
@@ -61,42 +72,46 @@ export async function pruneMasquerade<User, Request>(
 ): Promise<PruneResult> {
   const batchSize = options.batchSize ?? DEFAULT_PRUNE_BATCH_SIZE
   if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > MAX_PRUNE_BATCH_SIZE)
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new InvalidArgumentsException(
+      `Masquerade prune batch size must be an integer from 1 to ${MAX_PRUNE_BATCH_SIZE}`
+    )
 
   const now = resolveNow(options, dependencies).toISOString()
   const validated = validateConfig(config)
-  const store = await openControlStore(validated.store, dependencies.environment, [
-    'read',
-    'compareAndSet',
-    'expiredBatch',
-    'pruneEvents',
-  ])
+  const required = ['read', 'compareAndSet', 'expiredBatch', 'pruneEvents'] as const
+  const store = dependencies.openStore
+    ? await dependencies.openStore(required)
+    : await openControlStore(validated.store, dependencies.environment, required)
 
   // Event retention runs first, so a row that blocks expiry never blocks retention.
   let eventsDeleted = 0
   let expired = 0
-  const throwPruneFailure = (phase: PrunePhase, indeterminate = false): never => {
-    throw new E_MASQUERADE_PRUNE_PROGRESS(phase, { expired, eventsDeleted }, indeterminate)
+  const throwPruneFailure = (
+    phase: PrunePhase,
+    failure?: { cause: unknown },
+    indeterminate = false
+  ): never => {
+    throw new E_MASQUERADE_PRUNE_PROGRESS(phase, { expired, eventsDeleted }, indeterminate, failure)
   }
   if (validated.retention !== 'host-managed') {
     const before = new Date(Date.parse(now) - validated.retention.days * 86_400_000)
-    if (!Number.isFinite(before.getTime())) throw new E_MASQUERADE_UNAVAILABLE()
+    if (!Number.isFinite(before.getTime())) throw new E_MASQUERADE_CLOCK_INVALID()
     try {
       const deleted = await store.pruneEvents({ before: before.toISOString(), limit: batchSize })
       if (!Number.isSafeInteger(deleted) || deleted < 0 || deleted > batchSize)
-        throw new E_MASQUERADE_UNAVAILABLE()
+        throw new E_MASQUERADE_STORE_UNAVAILABLE()
       eventsDeleted = deleted
-    } catch {
-      return throwPruneFailure('event_retention', true)
+    } catch (error) {
+      return throwPruneFailure('event_retention', { cause: error }, true)
     }
   }
   let candidates: ModeRow[]
   try {
     candidates = await store.expiredBatch({ now, limit: batchSize })
     if (!Array.isArray(candidates) || candidates.length > batchSize)
-      throw new E_MASQUERADE_UNAVAILABLE()
-  } catch {
-    return throwPruneFailure('expired_batch')
+      throw new E_MASQUERADE_STORE_UNAVAILABLE()
+  } catch (error) {
+    return throwPruneFailure('expired_batch', { cause: error })
   }
 
   let malformed: PrunePhase | undefined
@@ -117,7 +132,8 @@ export async function pruneMasquerade<User, Request>(
     try {
       current = requireValidModeRow(await store.read(owner), owner)
     } catch (error) {
-      if (!(error instanceof E_MASQUERADE_INVALID_MODE_ROW)) return throwPruneFailure('read')
+      if (!(error instanceof E_MASQUERADE_INVALID_MODE_ROW))
+        return throwPruneFailure('read', { cause: error })
       malformed ??= 'read'
       continue
     }
@@ -144,14 +160,14 @@ export async function pruneMasquerade<User, Request>(
       access: current.access,
       at: now,
       kind: 'expired',
-      outcomeCode: 'expired',
+      outcomeCode: 'expired' satisfies AuditOutcomeCode<'expired'>,
       revision: current.revision + 1,
     }
     let next
     try {
       next = createIdleRowAfterTransition(current, event)
-    } catch {
-      return throwPruneFailure('expiry_commit')
+    } catch (error) {
+      return throwPruneFailure('expiry_commit', { cause: error })
     }
     try {
       const outcome = await commitTransition(store, dependencies, {
@@ -162,7 +178,11 @@ export async function pruneMasquerade<User, Request>(
       })
       if (outcome === 'conflict') continue
     } catch (error) {
-      return throwPruneFailure('expiry_commit', error instanceof E_MASQUERADE_UNKNOWN_COMMIT)
+      return throwPruneFailure(
+        'expiry_commit',
+        { cause: error },
+        error instanceof E_MASQUERADE_UNKNOWN_COMMIT
+      )
     }
     expired++
   }

@@ -1,6 +1,5 @@
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
-import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { cleanUsers, createUsers } from '#tests/helpers/users'
 import { setMasqueradeStoreUnavailable } from '#services/masquerade_fixture_boundary'
@@ -13,7 +12,11 @@ test.group('support operator browser journey', (group) => {
     await cleanUsers()
   })
 
-  test('view-only start blocks the edit and renders the host page', async ({ client, assert }) => {
+  test('view-only start blocks the edit and renders the host page', async ({
+    client,
+    assert,
+    db,
+  }) => {
     const { actor, target } = await createUsers()
     const idle = await client.get('/masquerade').loginAs(actor)
     const started = await client
@@ -41,7 +44,7 @@ test.group('support operator browser journey', (group) => {
     assert.include(blocked.text(), 'View-only support mode')
     assert.include(blocked.text(), 'cannot change it')
     assert.notInclude(blocked.text(), 'route configuration')
-    assert.isNull(await db.from('demo_preferences').where('user_id', target.id).first())
+    await db.assertMissing('demo_preferences', { user_id: target.id })
 
     const customer = await client
       .get('/support/customer')
@@ -105,6 +108,7 @@ test.group('support operator browser journey', (group) => {
   test('renders raw control, customer read, reversible mutation and sensitive denial', async ({
     client,
     assert,
+    db,
   }) => {
     const { actor, target } = await createUsers()
     target.email = 'customer-one@example.test'
@@ -156,8 +160,7 @@ test.group('support operator browser journey', (group) => {
       .form({ emailUpdates: '1', _masqueradeContext: activeToken })
       .loginAs(actor)
     mutation.assertStatus(302)
-    const saved = await db.from('demo_preferences').where('user_id', target.id).first()
-    assert.equal(saved?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: target.id, email_updates: true })
 
     const sensitive = await client
       .post('/support/customer/sensitive')
@@ -167,8 +170,7 @@ test.group('support operator browser journey', (group) => {
       .loginAs(actor)
     sensitive.assertStatus(403)
     assert.include(sensitive.text(), 'Sensitive action blocked')
-    const afterSensitive = await db.from('demo_preferences').where('user_id', target.id).first()
-    assert.equal(afterSensitive?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: target.id, email_updates: true })
 
     const stop = await client
       .post('/support/stop')
@@ -188,8 +190,7 @@ test.group('support operator browser journey', (group) => {
       .loginAs(actor)
     stale.assertStatus(409)
     assert.include(stale.text(), 'Support context changed')
-    const afterStale = await db.from('demo_preferences').where('user_id', target.id).first()
-    assert.equal(afterStale?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: target.id, email_updates: true })
   })
 
   test('keeps raw status and stop available when the customer is invalid', async ({
@@ -295,6 +296,7 @@ test.group('support operator browser journey', (group) => {
   test('uses customer permission instead of the operator permission', async ({
     client,
     assert,
+    db,
   }) => {
     const { actor, target } = await createUsers()
     actor.canMutate = true
@@ -324,7 +326,7 @@ test.group('support operator browser journey', (group) => {
       .form({ emailUpdates: '1', _masqueradeContext: activeToken })
       .loginAs(actor)
     denied.assertStatus(403)
-    assert.isNull(await db.from('demo_preferences').where('user_id', target.id).first())
+    await db.assertMissing('demo_preferences', { user_id: target.id })
   })
 
   test('renders HTML recovery for unavailable status and limiter denial', async ({

@@ -1,4 +1,4 @@
-import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import { E_MASQUERADE_GUARD_WIRING } from '../errors.ts'
 import { hasAuthMiddleware, routeGuards } from './route_guards.ts'
 import type { RouteGuardSelection } from '../types.ts'
 
@@ -26,7 +26,7 @@ type ClassifiedRouteGuard = {
 /** Resolve a route to one credential transport before authenticating or reading mode state. */
 export function selectRouteGuard(input: RouteGuardInput): RouteGuardSelection {
   const { selection } = classifyRouteGuard(input)
-  if (selection.kind === 'invalid') throw new E_MASQUERADE_UNAVAILABLE()
+  if (selection.kind === 'invalid') throw new E_MASQUERADE_GUARD_WIRING()
   return selection
 }
 
