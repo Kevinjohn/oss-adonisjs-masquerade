@@ -83,7 +83,9 @@ own identity inspection, actor checks and managed-route blocking.
 [Account identity](../../src/account_identity.ts) derives the actor’s mode owner and authenticates
 the raw actor for native and Account Kit authorities alike. The provider
 and global blocker read the host container’s managed route registration, and
-[route validation](../../src/account_kit/route_validation.ts) checks it against the mounted routes. See
+[route validation](../../src/account_kit/route_validation.ts) checks it against the mounted routes.
+[Managed route verification](../../src/account_kit/managed_route_verification.ts) adds the blocker
+coverage check that the provider, its request gate and `masquerade:routes` share. See
 [SPEC §15](design/spec-masquerade.md#15-v12-account-kit-integration) and the
 [integration guide](../guide/account-kit.md). Focused
 checks are [authority](../../tests/account_kit_authority.spec.ts),

@@ -87,7 +87,10 @@ test.group('Account Kit managed route coverage', () => {
   }) => {
     const uncoveredSections = await inspectRouteCoverage(managed, 'web')
     const uncovered = uncoveredSections.join('\n')
-    assert.include(uncovered, '[UNCLASSIFIED MUTATION] (blocker missing or unverified)')
+    assert.include(
+      uncovered,
+      '[UNCLASSIFIED MUTATION] (managed-route blocker AccountKitBlocker missing or unverified)'
+    )
     const coveredSections = await inspectRouteCoverage(managed, 'web', 'web', ['web'], {}, true)
     const covered = coveredSections.join('\n')
     assert.include(covered, 'Account Kit managed\n')

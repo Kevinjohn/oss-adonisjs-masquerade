@@ -6,6 +6,8 @@ import { Kernel } from '@adonisjs/core/ace'
 import { inspectRouteCoverage } from '../commands/routes.ts'
 import { sensitive } from '../src/integration/route_metadata.ts'
 import { NativeAdapter } from '../src/integration/native_adapter.ts'
+import AccountKitProvider from '../providers/account_kit_provider.ts'
+import AccountKitBlocker from '../src/account_kit/managed_blocker_middleware.ts'
 
 test.group('masquerade:routes Ace command', () => {
   test('reports routes from the actual router grouped by guard and marker', async ({ assert }) => {
@@ -325,7 +327,7 @@ test.group('masquerade:routes Ace command', () => {
         'root POST /preferences — business marker needs compatible effective auth',
         'root GET,HEAD /projects — incompatible effective guards',
         'root POST /masquerade/stop — package control needs one raw guard with a native adapter',
-        'root POST /account/managed — Account Kit blocker missing or unverified',
+        'root POST /account/managed — managed-route blocker (AccountKitBlocker) missing or unverified',
         'root POST /preferences — unused --allow-outside-effective entry',
       ])
     } finally {
@@ -386,6 +388,48 @@ test.group('masquerade:routes Ace command', () => {
       await app.terminate()
     }
   })
+
+  for (const coverage of ['covered', 'missing', 'no provider'] as const)
+    test(`verifies Account Kit routes itself in a test environment (${coverage})`, async ({
+      assert,
+    }) => {
+      const app = await createConsoleApp({
+        environment: 'test',
+        accountKitProvider: coverage !== 'no provider',
+      })
+      try {
+        const router = await app.container.make('router')
+        const csrf = router.get('/csrf', async () => {}).as('accountKit.auth.csrf')
+        if (coverage === 'covered')
+          csrf.use(
+            router.named({ blocker: async () => ({ default: AccountKitBlocker }) }).blocker()
+          )
+
+        const kernel = new Kernel(app)
+        kernel.addLoader(() => import('./helpers/commands.js'))
+        const findings: string[] = []
+        kernel.ui.logger.info = () => {}
+        kernel.ui.logger.error = (message) => {
+          findings.push(String(message))
+        }
+        const command = await kernel.exec(
+          'masquerade:routes',
+          coverage === 'no provider' ? [] : ['--verify']
+        )
+        assert.deepEqual(
+          findings,
+          coverage === 'missing'
+            ? [
+                'Account Kit routes failed verification (blocker_missing): Account Kit managed-route blocker (AccountKitBlocker) is missing',
+                'root GET,HEAD /csrf — managed-route blocker (AccountKitBlocker) missing or unverified',
+              ]
+            : []
+        )
+        assert.equal(command.exitCode, coverage === 'missing' ? 1 : 0)
+      } finally {
+        await app.terminate()
+      }
+    })
 
   test('runs through Ace and commits registered routes before reporting them', async ({
     assert,
@@ -455,23 +499,36 @@ class AuthMiddleware {
 
 const controllerSpecifier = new URL('../src/http/masquerade_controller.ts', import.meta.url).href
 
-async function createConsoleApp() {
+async function createConsoleApp(
+  options: { environment?: 'console' | 'test'; accountKitProvider?: boolean } = {}
+) {
   const f = fixture()
   const app = new IgnitorFactory()
     .withCoreProviders()
     .withCoreConfig()
     .merge({
       config: { masquerade: defineConfig(f.config) },
-      rcFileContents: { providers: [() => import('./helpers/auth_manager_provider.js')] },
+      rcFileContents: {
+        providers: [
+          () => import('./helpers/auth_manager_provider.js'),
+          ...(options.accountKitProvider ? [async () => ({ default: AccountKitProvider })] : []),
+        ],
+      },
     })
     .create(new URL('../', import.meta.url), { importer: (specifier) => import(specifier) })
-    .createApp('console')
+    .createApp(options.environment ?? 'console')
   await app.init()
   await app.boot()
   app.container.bindValue(NativeAdapter, {
     authority: f.config.authority,
     authenticateActor: () => f.dependencies.authenticateActor({}),
-  })
+    managedGuard: { name: 'web', strategy: 'session' },
+    kit: async () => ({ authentication: { assertGuard: () => {} } }),
+  } as never)
+  // Account Kit's registration for the one managed route the Account Kit tests mount.
+  app.container.bindValue('account_kit.managed_routes', {
+    registration: () => ({ routes: [{ name: 'auth.csrf', method: 'GET', path: '/csrf' }] }),
+  } as never)
   await app.start(() => {})
   return app
 }
