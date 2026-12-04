@@ -501,6 +501,52 @@ export default { find: (name, domain, method, nameOnly) =>
     }
   })
 
+  test('refuses route profiles that duplicate controls mounted by hand in start/routes.ts', async ({
+    assert,
+    fs,
+  }) => {
+    const cases = [
+      ['runtime.registerRoutes(router, options)', { 'control-routes': true }, 'JSON'],
+      ['runtime.registerRoutes(router, options)', { banner: true }, 'JSON'],
+      ['runtime.registerRoutes(router, options)', { 'form-controller': true }, 'JSON'],
+      ["import('#controllers/masquerade_form_controller')", { 'control-routes': true }, 'form'],
+      [
+        "import('#controllers/masquerade_form_controller')",
+        { 'control-routes': true, 'form-controller': true },
+        'form',
+      ],
+    ] as const
+    for (const [routes, flags, profile] of cases) {
+      const f = await configureFixture(fs)
+      try {
+        await f.fs.create('config/limiter.ts', 'export default {}')
+        await f.fs.create('start/routes.ts', routes)
+        const refused = await runCommand(f, { namespace: 'support', guard: 'web', ...flags })
+        assert.equal(refused.exitCode, 1, JSON.stringify(flags))
+        assert.match(refused.errors[0], new RegExp(`^start/routes\\.ts .* ${profile} `))
+        assert.deepEqual(await listScaffoldPaths(f.root), [])
+      } finally {
+        await f.dispose()
+      }
+    }
+
+    const sameProfile = await configureFixture(fs)
+    try {
+      await sameProfile.fs.create(
+        'start/routes.ts',
+        "import('#controllers/masquerade_form_controller')"
+      )
+      const banner = await runCommand(sameProfile, {
+        namespace: 'support',
+        guard: 'web',
+        banner: true,
+      })
+      assert.equal(banner.exitCode, 0, banner.errors.join('\n'))
+    } finally {
+      await sameProfile.dispose()
+    }
+  })
+
   test('reads a numeric namespace as it was typed', async ({ assert, fs }) => {
     const f = await configureFixture(fs)
     const argv = process.argv

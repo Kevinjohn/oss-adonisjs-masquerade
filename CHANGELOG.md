@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Configure refuses to add a second control-route profile.
+- Configure refuses to add a second control-route profile, including over controls mounted by hand
+  in `start/routes.ts`.
 - `--banner` also generates the form controller.
 - The generated banner renders when no stop route is named `masquerade.stop`.
 - Configure adds optional scaffolds to an existing install without `--force`.

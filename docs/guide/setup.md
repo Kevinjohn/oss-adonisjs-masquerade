@@ -81,7 +81,10 @@ Configure preserves the path and contents of an existing Masquerade migration, e
 Without `--force` it keeps and lists every existing scaffold and generates only the missing ones,
 so you can add `--banner` or `--control-routes` to an existing install. `--force` replaces every
 listed file except migrations. Configure refuses to switch an existing control-route profile
-between JSON and form routes, because both register the same route names. Multiple Masquerade
+between JSON and form routes, because both register the same route names. It also refuses
+`--control-routes` when `start/routes.ts` already mounts the controls by hand (a
+`registerRoutes(` call or the form controller), and refuses `--banner` or `--form-controller` over
+hand-mounted JSON controls. Multiple Masquerade
 migrations stop generation. For statically inspected database configuration, use literal
 `DB_CONNECTION` settings and list custom migration directories as non-empty string literals.
 When a connection or its `migrations` is not a static object literal, configure warns and uses

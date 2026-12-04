@@ -124,8 +124,24 @@ export async function configure(command: Configure): Promise<void> {
       command.exitCode = 1
       return
     }
+    // Controls mounted by hand in start/routes.ts use the same route names. A call to
+    // registerRoutes( mounts the JSON profile; a reference to the form controller mounts the form
+    // profile. A generated route file would register them twice, and a banner over JSON controls
+    // would post its stop form to the JSON route.
+    const routesFile = join(directories.start, 'routes.ts')
+    const routes = await readHostFile(command.app.makePath(routesFile))
+    const jsonByHand = /\bregisterRoutes\s*\(/.test(routes)
+    const formByHand = /masquerade_form_controller/.test(routes)
+    const handProfile = jsonByHand ? 'JSON' : 'form'
+    if ((controlRoutes && (jsonByHand || formByHand)) || (formController && jsonByHand)) {
+      command.logger.error(
+        `${routesFile} already mounts the ${handProfile} Masquerade control routes by hand, which register masquerade.status, masquerade.start and masquerade.stop. ${controlRoutes ? 'Drop --control-routes or remove those routes' : 'Remove those routes before switching to the form controller'}, then rerun configure.`
+      )
+      command.exitCode = 1
+      return
+    }
   }
-  const scaffolds: { destination: string; stub: string; state?: Record<string, unknown> }[] = [
+  const scaffolds:{ destination: string; stub: string; state?: Record<string, unknown> }[] = [
     { destination: fileDestinations[0], stub: 'app/services/masquerade_user_provider.stub' },
     {
       destination: fileDestinations[1],
@@ -632,8 +648,13 @@ async function readEnvironmentConnection(root: string): Promise<string | undefin
 
 /** The host's adonisrc.ts source, or an empty string when the file is absent. */
 async function readRcFile(command: Configure): Promise<string> {
+  return readHostFile(command.app.makePath('adonisrc.ts'))
+}
+
+/** A host file's text, or an empty string when it does not exist. */
+async function readHostFile(path: string): Promise<string> {
   try {
-    return await readFile(command.app.makePath('adonisrc.ts'), 'utf8')
+    return await readFile(path, 'utf8')
   } catch (error) {
     if (isNotFound(error)) return ''
     throw error
