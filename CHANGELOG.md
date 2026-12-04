@@ -20,6 +20,7 @@
   break: code that compares `.field` with a removed member stops compiling. `.field` never carried
   those values; their checks throw `InvalidArgumentsException`.
 - Export the Lucid table names and use them in generated migrations.
+- Refuse an effective guard that wraps a raw guard other than the one it authenticates through.
 
 ## 0.12.2 - 2026-12-02
 

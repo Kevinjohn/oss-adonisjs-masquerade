@@ -7,6 +7,7 @@ import type { GuardConfigProvider, GuardContract } from '@adonisjs/auth/types'
 import type { HttpContext } from '@adonisjs/core/http'
 import { EffectiveSessionGuard } from '../src/auth/effective_session_guard.ts'
 import { selectRouteGuard } from '../src/integration/route_guard_selection.ts'
+import { bootEffectiveGuards, rawGuardConfig } from './helpers/effective_guard_boot.ts'
 
 const selectGuard = (ctx: HttpContext) =>
   selectRouteGuard({
@@ -377,4 +378,30 @@ test('effectiveSessionGuard preserves the User type on the resolved effective gu
   expectTypeOf(effective).toEqualTypeOf<
     GuardConfigProvider<(ctx: HttpContext) => EffectiveSessionGuard<User>>
   >()
+})
+
+test('boot refuses an effective session guard that wraps another registered raw guard', async ({
+  assert,
+}) => {
+  const { effectiveSessionGuard } = await import('../src/auth/define_config.ts')
+  const web = rawGuardConfig()
+  const member = rawGuardConfig()
+  await assert.rejects(
+    () =>
+      bootEffectiveGuards(
+        { web, member, member_effective: effectiveSessionGuard(member) },
+        'member_effective'
+      ),
+    'Effective masquerade guard member_effective wraps the raw guard registered as member, but authenticates through raw guard web'
+  )
+  const documented = await bootEffectiveGuards(
+    { web, web_effective: effectiveSessionGuard(web) },
+    'web_effective'
+  )
+  assert.equal(documented.effectiveRawGuards.web_effective, 'web')
+  const inline = await bootEffectiveGuards(
+    { web: rawGuardConfig(), web_effective: effectiveSessionGuard(rawGuardConfig()) },
+    'web_effective'
+  )
+  assert.equal(inline.effectiveRawGuards.web_effective, 'web')
 })
