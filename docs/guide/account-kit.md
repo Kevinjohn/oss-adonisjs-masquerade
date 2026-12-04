@@ -305,11 +305,15 @@ option removes an endpoint from its route registration, so that omitted endpoint
 Account Kit. The remaining registered routes are still covered by the global blocker. A host-added
 `accountKit.*` route that is absent from Account Kit's registration fails provider validation rather
 than becoming an unprotected replacement. The provider verifies registration and blocker coverage
-in its `ready` hook when the router has committed. Ace commands commit the router during that hook
-if needed. If HTTP server boot commits later, verification runs before the first request can reach
-a route. Failed deferred verification returns `503 E_MASQUERADE_UNAVAILABLE`. The provider
-registers `@kevinjohn/adonisjs-masquerade/account-kit/verify_routes_middleware` automatically
-when verification is deferred. Import `managedRoutes` from
+in its `ready` hook when the router has committed. Ace commands check only the guard there;
+`masquerade:routes` runs the route check itself, so a coverage problem does not stop
+`masquerade:stop` or any other command. Outside Ace, the provider's `boot` hook registers
+`@kevinjohn/adonisjs-masquerade/account-kit/verify_routes_middleware` as server middleware, so the
+same verification also runs before any request reaches a route. A web process commits its router
+before `ready`, so a failed check there reports the startup error and every request answers
+`503 E_MASQUERADE_UNAVAILABLE` rather than reaching an unblocked managed route. Each refused request logs an
+error whose `reason` is `registration` (mounted routes differ from Account Kit's registration),
+`blocker_missing` (a mounted `accountKit.*` route lacks the blocker) or `unexpected`. Import `managedRoutes` from
 `@kevinjohn/adonisjs-account-kit/services/managed_routes` and call `managedRoutes.register(router, options)` outside any route group that has its own name: a group name prefix would
 commit the routes as `<group>.accountKit.*`, which the blocker does not match, so startup fails with
 `is not mounted`.
@@ -406,9 +410,11 @@ continue to apply. Hosts that do not install the named middleware keep their exi
 
 ## Review the route report
 
-Run `node ace masquerade:routes` after routes are registered. Account Kit routes are reported as
-managed and blocked only when the provider has verified the blocker. If the blocker is absent or
-unverified, the routes remain `UNCLASSIFIED` with an explanatory note. Review that report alongside
+Run `node ace masquerade:routes` after routes are registered. With the provider registered, the
+command verifies registration and blocker coverage itself and exits 1 with the reason when that
+check fails. Account Kit routes are reported as managed and blocked only when the blocker is
+verified. If the blocker is absent or unverified, the routes remain `UNCLASSIFIED` with an
+explanatory note. Review that report alongside
 the [route coverage guide](route-report.md); host-owned routes using the named blocker are not classified as managed Account Kit routes. The
 report does not replace review of host middleware or route behaviour.
 

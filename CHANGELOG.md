@@ -23,6 +23,15 @@
 - Bind `masquerade.runtime` as a container singleton that retries a failed build.
 - Reopen the control store after it fails or retires, without retrying the failed write.
 - Operator commands reuse the runtime's control store.
+- Gate requests when Account Kit route verification fails at web startup. The provider installs
+  the verification middleware at `boot`, so a web process whose router committed before `ready`
+  answers 503 instead of serving managed routes without the blocker.
+- Log the reason when deferred Account Kit route verification fails: `registration`,
+  `blocker_missing` or `unexpected`. The response stays generic.
+- `masquerade:routes` verifies Account Kit coverage itself, in every environment; a coverage
+  failure no longer blocks other commands such as `masquerade:stop`.
+- Name the Account Kit blocker class in route messages: the managed-route blocker
+  (`AccountKitBlocker`) and the account blocker (`AccountKitAccountBlocker`).
 - Report the original setup error when the control store cannot open. Other open failures keep
   their error as `cause`; status and stop no longer flatten a missing store method.
 - Report failed observer delivery to the configured logger with diagnostic operation `deliver`.
@@ -32,8 +41,8 @@
 - Log why a route's guards cannot be selected (`component: 'guard_wiring'` with its `reason`), once
   per request.
 - Name clock skew when a transition would move a mode back in time: stop, start and admission
-  throw `E_MASQUERADE_CLOCK_INVALID` and log a `store`/`clock` diagnostic, and `masquerade:stop
---all` leaves such a row for a later pass as a stall.
+  throw `E_MASQUERADE_CLOCK_INVALID` and log a `store`/`clock` diagnostic. A bulk stop
+  (`masquerade:stop --all`) leaves such a row for a later pass as a stall.
 
 ## 0.12.2 - 2026-12-02
 
