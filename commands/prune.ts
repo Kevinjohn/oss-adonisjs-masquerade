@@ -11,7 +11,9 @@ export default class PruneCommand extends BaseCommand {
   static description = 'Expire outdated masquerade modes and prune retained events'
   static options = { startApp: true }
 
-  @flags.number({ description: 'Maximum rows and events processed in this pass' })
+  @flags.number({
+    description: 'Maximum rows or events per batch; retention runs up to 100 batches per pass',
+  })
   declare batchSize: number
 
   async run(): Promise<void> {
@@ -37,6 +39,8 @@ export default class PruneCommand extends BaseCommand {
       { batchSize }
     )
     this.logger.info(`Expired ${result.expired} mode(s); deleted ${result.eventsDeleted} event(s).`)
+    if (!result.retentionDrained)
+      this.logger.warning('Expired audit events remain. Run masquerade:prune again.')
   }
 
   completed(): boolean {

@@ -15,7 +15,7 @@ As a host operator, I want a scheduled bounded cleanup pass so that expired mode
 | -------------- | ----------- | -------------------------------------------- |
 | `--batch-size` | Number flag | Defaults to 100; safe integer from 1 to 1000 |
 
-- One invocation prunes a bounded batch of eligible events first, then processes one bounded batch of expired mode rows; compare-and-set protects mode transitions. It clears expired rows to idle rather than deleting the mode rows. Ace exits with code 1 on failure. A housekeeping operation failure produces one diagnostic with the failed phase and confirmed counts, plus a notice if that operation may have committed. Ace uses its usual diagnostic for validation or setup failures.
+- One invocation prunes eligible events first, in batches until one comes back short or for at most 100 batches, and warns when expired events remain, then processes one bounded batch of expired mode rows; compare-and-set protects mode transitions. It clears expired rows to idle rather than deleting the mode rows. Ace exits with code 1 on failure. A housekeeping operation failure produces one diagnostic with the failed phase and confirmed counts, plus a notice if that operation may have committed. Ace uses its usual diagnostic for validation or setup failures.
 - Configured event retention applies to every namespace visible through the store; use a scoped store for different retention periods. `host-managed` event retention is not pruned by this command.
 - `E_MASQUERADE_PRUNE_PROGRESS` is a progress exception class whose public code is `E_MASQUERADE_UNAVAILABLE`. Counts cover this invocation only.
 - Malformed returned candidates, invalid reread rows and rows that cannot advance are skipped while other candidates are processed; the pass then reports a progress failure. The built-in Lucid store filters some unprocessable rows and skips malformed rows within its bounded scan before returning candidates; see [store batch behavior](../REFERENCE.md#configuration-and-persistence). Other read or commit failures stop the pass. No background worker starts automatically; the host scheduler must invoke this command.
@@ -44,17 +44,17 @@ flowchart TD
     C --> D["validateConfig and openControlStore"]
     B -->|Validation or setup fails| Y["Ace stores the error and sets exit code 1"]
     D -->|Setup fails| Y
-    D -->|Retention enabled| E["store.pruneEvents"]
+    D -->|Retention enabled| E["store.pruneEvents until a short batch, at most 100 batches"]
     D -->|Host-managed retention| F["store.expiredBatch"]
     E -->|Retention succeeds| F
     E -->|Retention fails| X["Throw E_MASQUERADE_PRUNE_PROGRESS class with phase, confirmed counts and uncertainty"]
     F -->|Batch fails| X
     F --> G["Read candidate and compare-and-set clear per owner"]
-    G --> H["Return expired and eventsDeleted counts, skipping conflicts"]
+    G --> H["Return expired and eventsDeleted counts and whether retention drained, skipping conflicts"]
     G -->|Malformed candidate or row| M["Continue other candidates; report progress failure after batch"]
     M --> X
     G -->|Other read or commit fails| X
-    H --> I["Log result"]
+    H --> I["Log result and warn when retention is not drained"]
     X --> Y
     Y --> Z{"PruneCommand.completed sees E_MASQUERADE_PRUNE_PROGRESS?"}
     Z -->|Yes| P["Log progress once and return true"]

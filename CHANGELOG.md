@@ -20,6 +20,8 @@
 - The conformance suite checks `activeAt` and that `readForUpdate` rejects a non-transaction for
   every store, and adds `readForUpdate` and skipped-row cases for stores that pass the new
   `transaction` and `seed` options.
+- One prune pass drains audit retention in up to 100 batches, and `masquerade:prune` warns when
+  expired events remain.
 
 ## 0.12.2 - 2026-12-02
 

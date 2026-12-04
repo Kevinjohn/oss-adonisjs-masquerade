@@ -92,6 +92,19 @@ test.group('masquerade:prune Ace command', () => {
     assert.equal(f.store.events.find((event) => event.kind === 'expired')?.outcomeCode, 'expired')
   })
 
+  test('says when retention stopped at the batch cap', async ({ assert }) => {
+    const f = fixture()
+    f.config.retention = { days: 1 }
+    f.store.pruneEvents = async ({ limit }) => limit
+    const { output, result } = await captureAce(async () => {
+      await createIgnitor(f.config).ace().handle(['masquerade:prune', '--batch-size=1'])
+      return process.exitCode
+    })
+    assert.equal(result, 0)
+    assert.include(output, 'Expired 0 mode(s); deleted 100 event(s).')
+    assert.include(output, 'Expired audit events remain. Run masquerade:prune again.')
+  })
+
   test('reports confirmed partial progress and fails after a later read error', async ({
     assert,
   }) => {
@@ -130,6 +143,7 @@ test.group('masquerade:prune Ace command', () => {
     assert.deepEqual(await pruneMasquerade(f.config, f.dependencies), {
       expired: 0,
       eventsDeleted: 0,
+      retentionDrained: true,
     })
   })
 

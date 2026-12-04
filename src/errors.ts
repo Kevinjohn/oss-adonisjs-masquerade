@@ -202,7 +202,7 @@ class StopProgressException extends UnavailableException {
 class PruneProgressException extends UnavailableException {
   constructor(
     readonly phase: PrunePhase,
-    readonly completed: PruneResult,
+    readonly completed: Pick<PruneResult, 'expired' | 'eventsDeleted'>,
     readonly indeterminate: boolean = false,
     options?: { cause?: unknown }
   ) {
