@@ -311,13 +311,20 @@ Lucid supports SQLite and PostgreSQL through an optional subpath. On PostgreSQL,
 retires only that connection, because the server discards the transaction with its session. On
 SQLite, if native cleanup fails after a failed `COMMIT`, the store fails closed and shuts down its shared Lucid write pool rather than
 returning a connection with uncertain transaction state. This can also fail unrelated application
-queries using that pool. After the host reconnects or restarts, create a new store adapter; do not
-reuse the retired connection. The adapter rejects externally managed pools because it cannot
-safely retire them. Treat this rare path as an application database outage and use the host's
-normal recovery and alerting procedures.
+queries using that pool. The adapter rejects externally managed pools because it cannot safely
+retire them. Treat this rare path as an application database outage and use the host's normal
+recovery and alerting procedures.
+
+A request that reaches a retired adapter, or one whose connection the host closed, fails with 503.
+The service never retries the failed operation, so a write with an uncertain outcome is not
+repeated. The next request reopens the store through the configured `store` factory, with one
+reopen at a time and at most one per second. A factory that builds a new adapter over
+`database.connection()`, as the generated config does, picks up Lucid's new connection once the
+host has reconnected. A factory that returns one fixed adapter instance stays unavailable until
+the process restarts.
 
 If a post-transaction connection release throws, Masquerade keeps the known transaction result
 and retires the affected adapter while leaving the host's pool running. Enable
-`NODE_DEBUG=adonisjs:masquerade` to see the diagnostic. Correct the host pool hook and create a
-fresh adapter once the pool is healthy. A hook that prevents the checkout from returning can
-leave that connection occupied.
+`NODE_DEBUG=adonisjs:masquerade` to see the diagnostic. Correct the host pool hook; the reopen
+described above builds a fresh adapter while the pool is healthy. A hook that prevents the
+checkout from returning can leave that connection occupied.

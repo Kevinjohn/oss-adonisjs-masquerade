@@ -7,6 +7,7 @@ import {
 } from '../src/active_modes.ts'
 import { resolveMasqueradeConfig } from '../src/define_config.ts'
 import { SkippedModeReporter } from '../src/skipped_mode_reporter.ts'
+import { runtimeStoreOpener } from '../src/integration/runtime_builder.ts'
 
 /** List active modes so an operator can see who is viewing which account. */
 export default class StatusCommand extends BaseCommand {
@@ -27,7 +28,7 @@ export default class StatusCommand extends BaseCommand {
     const skipped = new SkippedModeReporter(this.logger)
     const modes = await listActiveModes(
       config,
-      { environment: this.app.nodeEnvironment },
+      { environment: this.app.nodeEnvironment, openStore: await runtimeStoreOpener(this.app) },
       { limit, onSkipped: skipped.report }
     )
     if (modes.length === 0) {

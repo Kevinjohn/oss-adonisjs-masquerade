@@ -20,6 +20,9 @@
   break: code that compares `.field` with a removed member stops compiling. `.field` never carried
   those values; their checks throw `InvalidArgumentsException`.
 - Export the Lucid table names and use them in generated migrations.
+- Bind `masquerade.runtime` as a container singleton that retries a failed build.
+- Reopen the control store after it fails or retires, without retrying the failed write.
+- Operator commands reuse the runtime's control store.
 - Refuse an effective guard that wraps a raw guard other than the one it authenticates through.
 - A target ID the database cannot represent is refused as unknown, not unavailable.
 - Native and Account Kit authorities share owner derivation and raw actor authentication. An

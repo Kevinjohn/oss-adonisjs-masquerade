@@ -239,6 +239,11 @@ export interface CompareAndSetInput {
 /**
  * Durable mode and audit storage. An implementation must pass the conformance suite in
  * `@kevinjohn/adonisjs-masquerade/testing`.
+ *
+ * Through the provider, the package calls the `store` factory once per process: the runtime opens
+ * the store and the operator commands reuse it. It calls the factory again only to replace a store
+ * after an operation on it failed. The store has no close hook; the host owns the resources the
+ * factory uses, such as the Lucid connection, and their teardown.
  */
 export interface ControlStore {
   /** Test stores must expose this flag so production boot rejects them. */
@@ -328,7 +333,7 @@ export interface MasqueradeConfig<User, Request, Store extends RequestControlSto
   authority?: NativeAuthority<User>
   /** May instead be registered through `MasqueradeCallbackRegistration`. */
   permissions?: MasqueradePermissions<User, Request>
-  /** Opens the control store when the service is created. */
+  /** Opens the control store when the service is created, and again after a store failure. */
   store: () => Promise<Store>
   /** Default mode length, 60 to `maxDurationSeconds`; defaults to 900. */
   durationSeconds?: number

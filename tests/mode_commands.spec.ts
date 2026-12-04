@@ -8,6 +8,7 @@ import { OPERATOR_STOP_OUTCOME } from '../src/stop_modes.ts'
 import { fixture } from './helpers/core.ts'
 import { sqlFixture, transition } from './helpers/sql_store.ts'
 import { buildModeRecord } from '../src/stores/lucid_row.ts'
+import { bindBootedRuntime } from './helpers/booted_runtime.ts'
 
 async function ace(
   config: unknown,
@@ -17,7 +18,7 @@ async function ace(
   output?: string[],
   nodeEnvironment = 'test',
   onError?: (error: unknown) => void,
-  prepare?: (app: ApplicationService) => void
+  prepare?: (app: ApplicationService) => void | Promise<void>
 ) {
   const previousNodeEnvironment = process.env.NODE_ENV
   const previousExitCode = process.exitCode
@@ -51,7 +52,7 @@ async function ace(
     await kernel
       .configure(async (app) => {
         await app.boot()
-        prepare?.(app)
+        await prepare?.(app)
         if (onError) {
           const commands = await app.container.make('ace')
           commands.executed((command) => onError(command.error))
@@ -292,6 +293,36 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     assert.notEqual(exitCode, 1)
     const row = await f.store.read(f.owner)
     assert.equal(row?.state, 'idle')
+  })
+
+  test('status and stop reuse the store the runtime opened', async ({ assert }) => {
+    for (const argv of [['masquerade:status'], ['masquerade:stop', '--actor=a']]) {
+      const f = fixture()
+      f.state.now = Date.now()
+      await f.start(await f.create())
+      let opens = 0
+      const config = {
+        ...f.config,
+        store: async () => {
+          opens++
+          return f.store
+        },
+      }
+      const exitCode = await ace(
+        config,
+        argv,
+        undefined,
+        undefined,
+        undefined,
+        'test',
+        undefined,
+        (app) => bindBootedRuntime(app, config)
+      )
+      assert.notEqual(exitCode, 1)
+      assert.equal(opens, 1, argv[0])
+      const row = await f.store.read(f.owner)
+      assert.equal(row?.state, argv[0] === 'masquerade:stop' ? 'idle' : 'active')
+    }
   })
 
   test('operator commands accept the test-only store only in the Node test environment', async ({

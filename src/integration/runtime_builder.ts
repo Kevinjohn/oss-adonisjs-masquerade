@@ -15,7 +15,7 @@ import { createMasqueradeService } from '../service.ts'
 import { admitOnce } from '../request_admission.ts'
 import { checkActiveMode } from '../active_mode.ts'
 import { authenticateActorIdentity } from '../actor_identity.ts'
-import type { RequestAdmission } from '../types.ts'
+import type { ControlStore, RequestAdmission } from '../types.ts'
 import type { MasqueradePermissions, NativeAuthority, OwnerKey } from '../types.ts'
 import type { MasqueradeRoutesOptions, NativeRuntimeAdapter } from '../types.ts'
 import { MasqueradeRuntime } from './runtime.ts'
@@ -24,6 +24,8 @@ import type { NativeGuardDriver } from './guard_registration.ts'
 import { routeGuards } from './route_guards.ts'
 import { selectRouteGuard } from './route_guard_selection.ts'
 import { mountControlRoutes } from '../http/control_routes.ts'
+import { openedControlStore } from '../control_store_lifetime.ts'
+import type { ControlStoreOpener } from '../control_store.ts'
 
 type TransitionName =
   'masquerade:started' | 'masquerade:stopped' | 'masquerade:expired' | 'masquerade:invalidated'
@@ -242,6 +244,7 @@ type InternalService = MasqueradeRuntime['service'] & {
   [admitOnce](ctx: HttpContext): Promise<RequestAdmission<unknown>>
   [checkActiveMode](owner: OwnerKey): Promise<boolean>
   [authenticateActorIdentity](ctx: HttpContext): Promise<{ id: string; incarnation: string }>
+  [openedControlStore]: ControlStoreOpener
 }
 
 class BootedMasqueradeRuntime extends MasqueradeRuntime {
@@ -285,6 +288,10 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
     return this.#internal[authenticateActorIdentity](ctx)
   }
 
+  [openedControlStore]<K extends keyof ControlStore>(required: readonly K[]) {
+    return this.#internal[openedControlStore](required)
+  }
+
   registerRoutes<Guard extends string>(router: Router, options: MasqueradeRoutesOptions<Guard>) {
     return mountControlRoutes(router, options, (guard) => {
       if (this.effectiveGuardNames.includes(guard))
@@ -295,4 +302,18 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
         throw new InvalidArgumentsException(`registerRoutes guard ${guard} has no native adapter`)
     })
   }
+}
+
+/**
+ * Lend the runtime's opened control store to an operator command, so a `startApp` command opens
+ * the store once per process. Returns undefined when the application bound no runtime, or a
+ * runtime this package did not build; the command then opens the store from its config.
+ */
+export async function runtimeStoreOpener(
+  app: ApplicationService
+): Promise<ControlStoreOpener | undefined> {
+  if (!app.container.hasBinding('masquerade.runtime')) return undefined
+  const runtime = await app.container.make('masquerade.runtime')
+  if (!(runtime instanceof BootedMasqueradeRuntime)) return undefined
+  return (required) => runtime[openedControlStore](required)
 }
