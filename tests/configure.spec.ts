@@ -103,8 +103,10 @@ test.group('Masquerade configure scaffold', (group) => {
         output.eventsMigration,
         'this.schema.createTable(this.tableName, createMasqueradeEventsTableV1)'
       )
-      assert.include(output.migration, "protected tableName = 'masquerade_modes'")
-      assert.include(output.eventsMigration, "protected tableName = 'masquerade_events'")
+      assert.include(output.migration, 'MASQUERADE_MODES_TABLE,')
+      assert.include(output.migration, 'protected tableName = MASQUERADE_MODES_TABLE')
+      assert.include(output.eventsMigration, 'MASQUERADE_EVENTS_TABLE,')
+      assert.include(output.eventsMigration, 'protected tableName = MASQUERADE_EVENTS_TABLE')
       assert.include(output.migration, 'async up()')
       assert.include(output.migration, 'async down()')
       assert.deepEqual(f.registered, [

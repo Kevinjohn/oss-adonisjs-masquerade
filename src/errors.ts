@@ -330,13 +330,17 @@ export const E_MASQUERADE_INVALID_TRANSITION = InvalidTransitionException
 export const E_MASQUERADE_STOP_CONFLICT = StopConflictException
 
 /**
- * Invalid masquerade configuration. The message and `.field` name the field.
+ * Invalid masquerade configuration: `authority` or `permissions` is missing, or the
+ * `LucidControlStore` options are invalid (`.field` is `store`). The message and `.field` name the
+ * field. Field checks in `defineConfig` throw `InvalidArgumentsException`.
  * @class
  */
 export const E_MASQUERADE_INVALID_CONFIGURATION = InvalidConfigurationException
 
 /**
- * Invalid masquerade store for environment. The message and `.field` name the field.
+ * Invalid masquerade store for environment: absent, test-only outside tests, or missing a method
+ * its caller needs. The message and `.field` name the field. Field checks in `defineConfig` throw
+ * `InvalidArgumentsException`.
  * @class
  */
 export const E_MASQUERADE_INVALID_STORE = InvalidStoreException

@@ -2,6 +2,8 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { debug } from '../debug.ts'
 import type { LucidControlClient, LucidControlStoreOptions } from './types.ts'
 export type { LucidControlClient, LucidControlStoreOptions } from './types.ts'
+import { MASQUERADE_EVENTS_TABLE, MASQUERADE_MODES_TABLE } from './lucid_table_names.ts'
+export { MASQUERADE_EVENTS_TABLE, MASQUERADE_MODES_TABLE } from './lucid_table_names.ts'
 import {
   E_MASQUERADE_INVALID_CONFIGURATION,
   E_MASQUERADE_INVALID_MODE_ROW,
@@ -144,7 +146,7 @@ export class LucidControlStore implements ControlStore {
     this.#assertAvailable()
     const raw = await this.#client
       .knexQuery()
-      .from('masquerade_modes')
+      .from(MASQUERADE_MODES_TABLE)
       .where(buildOwnerRecord(owner))
       .first()
     return raw ? decodeRow(raw, owner) : null
@@ -175,7 +177,7 @@ export class LucidControlStore implements ControlStore {
         'Masquerade requires a live transaction from the configured Lucid write client'
       )
 
-    const modes = trx.knexClient.table('masquerade_modes')
+    const modes = trx.knexClient.table(MASQUERADE_MODES_TABLE)
     const query = modes.clone().where(buildOwnerRecord(owner))
     if (this.#client.dialect.name === 'postgres') {
       query.forUpdate()
@@ -233,7 +235,7 @@ export class LucidControlStore implements ControlStore {
         if (!outcome.ok) throw outcome.error
         return { kind: 'settled', outcome: { status: 'conflict' } }
       }
-      await transaction.table('masquerade_events').insert(buildAuditRecord(input.event))
+      await transaction.table(MASQUERADE_EVENTS_TABLE).insert(buildAuditRecord(input.event))
       state = { ...state, kind: 'committing' }
       await transaction.commit()
       const outcome = await completion
@@ -254,12 +256,12 @@ export class LucidControlStore implements ControlStore {
 
   async #writeMode(transaction: Transaction, input: CompareAndSetInput): Promise<boolean> {
     const owner = buildOwnerRecord(input.owner)
-    const raw = await transaction.from('masquerade_modes').where(owner).forUpdate().first()
+    const raw = await transaction.from(MASQUERADE_MODES_TABLE).where(owner).forUpdate().first()
     const current = raw ? decodeRow(raw, input.owner) : null
     if ((current?.revision ?? null) !== input.expected) return false
     const endedModeFingerprint = validateTransition(input, current, raw?.ended_mode_fingerprint)
     const record = buildModeRecord(input.next, endedModeFingerprint)
-    const query = transaction.table('masquerade_modes')
+    const query = transaction.table(MASQUERADE_MODES_TABLE)
     const changed =
       input.expected === null
         ? await query.insert(record).onConflict(ownerColumns).ignore().returning('revision')
@@ -331,7 +333,7 @@ export class LucidControlStore implements ControlStore {
   async recordControlOutcome(event: ControlOutcomeEvent): Promise<void> {
     this.#assertAvailable()
     assertControlOutcome(event)
-    await this.#client.knexQuery().table('masquerade_events').insert(buildAuditRecord(event))
+    await this.#client.knexQuery().table(MASQUERADE_EVENTS_TABLE).insert(buildAuditRecord(event))
   }
   /**
    * Fetch one bounded batch of expired mode rows.
@@ -347,7 +349,7 @@ export class LucidControlStore implements ControlStore {
     const columns = ['updated_at', ...ownerColumns]
     const source = this.#client
       .knexQuery()
-      .from('masquerade_modes')
+      .from(MASQUERADE_MODES_TABLE)
       .where('state', 'active')
       .where('expires_at', '<=', input.now)
       .where('updated_at', '<=', input.now)
@@ -394,7 +396,7 @@ export class LucidControlStore implements ControlStore {
     const columns = ['updated_at', ...ownerColumns]
     const source = this.#client
       .knexQuery()
-      .from('masquerade_modes')
+      .from(MASQUERADE_MODES_TABLE)
       .where('state', 'active')
       .orderBy(columns)
     if (activeAt !== undefined) source.where('expires_at', '>', activeAt)
@@ -473,14 +475,14 @@ export class LucidControlStore implements ControlStore {
     // One statement avoids double-counting events deleted by a concurrent pruner.
     const selected = this.#client
       .knexQuery()
-      .from('masquerade_events')
+      .from(MASQUERADE_EVENTS_TABLE)
       .select('id')
       .where('at', '<', input.before)
       .orderBy('at')
       .orderBy('id')
       .limit(input.limit)
     return Number(
-      await this.#client.knexQuery().from('masquerade_events').whereIn('id', selected).delete()
+      await this.#client.knexQuery().from(MASQUERADE_EVENTS_TABLE).whereIn('id', selected).delete()
     )
   }
 }
