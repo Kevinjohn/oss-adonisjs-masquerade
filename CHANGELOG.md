@@ -23,6 +23,15 @@
 - Bind `masquerade.runtime` as a container singleton that retries a failed build.
 - Reopen the control store after it fails or retires, without retrying the failed write.
 - Operator commands reuse the runtime's control store.
+- Gate requests when Account Kit route verification fails at web startup. The provider installs
+  the verification middleware at `boot`, so a web process whose router committed before `ready`
+  answers 503 instead of serving managed routes without the blocker.
+- Log the reason when deferred Account Kit route verification fails: `registration`,
+  `blocker_missing` or `unexpected`. The response stays generic.
+- `masquerade:routes` verifies Account Kit coverage itself, in every environment; a coverage
+  failure no longer blocks other commands such as `masquerade:stop`.
+- Name the Account Kit blocker class in route messages: the managed-route blocker
+  (`AccountKitBlocker`) and the account blocker (`AccountKitAccountBlocker`).
 
 ## 0.12.2 - 2026-12-02
 
