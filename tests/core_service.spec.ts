@@ -1,6 +1,6 @@
 import { validateConfig } from '../src/define_config.ts'
 import { test } from '@japa/runner'
-import { createMasqueradeService } from '../index.ts'
+import { createMasqueradeService, errors } from '../index.ts'
 import { MemoryControlStore } from '../src/testing/main.ts'
 import type { AuditOutcomeCode, EventKind } from '../src/types.ts'
 
@@ -463,4 +463,41 @@ test('every outcome code the service writes is a member of AuditOutcomeCode for 
   )
   for (const event of f.store.events)
     assert.property(vocabulary[event.kind], event.outcomeCode, `${event.kind} ${event.outcomeCode}`)
+})
+
+test('a lagging clock refuses a backdated transition with a clock diagnostic', async ({
+  assert,
+}) => {
+  const f = fixture()
+  const service = await f.create()
+  const writerNow = f.state.now
+  await f.start(service)
+  const active = await service.status({})
+  const clockEntries = () =>
+    f.diagnostics.filter((entry) => (entry as { operation?: string }).operation === 'clock')
+
+  f.state.now = writerNow - 1000
+  const refused = await service
+    .stop({}, { expectedContext: active.contextToken })
+    .catch((error: unknown) => error)
+  assert.instanceOf(refused, errors.E_MASQUERADE_CLOCK_INVALID)
+  assert.deepEqual(clockEntries(), [
+    { category: 'store', operation: 'clock', code: 'E_MASQUERADE_UNAVAILABLE' },
+  ])
+  const kept = await f.store.read(f.owner)
+  assert.equal(kept?.state, 'active')
+
+  f.state.now = writerNow + 1000
+  const stopped = await service.stop({}, { expectedContext: active.contextToken })
+  assert.isFalse(stopped.isMasquerading)
+
+  f.state.now = writerNow
+  const idle = await service.status({})
+  const refusedStart = await service
+    .start({}, { targetId: 'b', reason: 'case', expectedContext: idle.contextToken })
+    .catch((error: unknown) => error)
+  assert.instanceOf(refusedStart, errors.E_MASQUERADE_CLOCK_INVALID)
+  assert.lengthOf(clockEntries(), 2)
+  const idleRow = await f.store.read(f.owner)
+  assert.equal(idleRow?.state, 'idle')
 })

@@ -34,6 +34,18 @@
   (`AccountKitBlocker`) and the account blocker (`AccountKitAccountBlocker`).
 - `sensitive()` and `allowMutation()` now return a reference to `MasqueradeRouteMarkerMiddleware`,
   the same shape `middleware.masquerade({ marker })` builds. `.use()` usage is unchanged.
+- Report the original setup error when the control store cannot open. Other open failures keep
+  their error as `cause`; status and stop no longer flatten a missing store method.
+- Report failed observer delivery to the configured logger with diagnostic operation `deliver`.
+- Report unexpected actor authentication failures as diagnostics (operation `authenticate_actor`). An adapter's
+  client errors (status below 500) still pass through unchanged.
+  An unknown adapter error becomes `E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED` with the error as
+  its `cause`; native 401s and request refusals pass through unlogged.
+- Log why a route's guards cannot be selected (`component: 'guard_wiring'` with its `reason`), once
+  per request.
+- Name clock skew when a transition would move a mode back in time: stop, start and admission
+  throw `E_MASQUERADE_CLOCK_INVALID` and log a `store`/`clock` diagnostic. A bulk stop
+  (`masquerade:stop --all`) leaves such a row for a later pass as a stall.
 
 ## 0.12.2 - 2026-12-02
 

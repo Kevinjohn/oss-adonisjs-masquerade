@@ -36,8 +36,38 @@ test('a throwing store factory is a store outage', async ({ assert }) => {
       throw new Error('factory failed')
     },
   }
-  await assert.rejects(
-    () => createMasqueradeService(config, f.dependencies),
-    errors.E_MASQUERADE_STORE_UNAVAILABLE
-  )
+  const failure = new Error('factory failed')
+  config.store = async () => {
+    throw failure
+  }
+  let error: unknown
+  try {
+    await createMasqueradeService(config, f.dependencies)
+  } catch (caught) {
+    error = caught
+  }
+  assert.instanceOf(error, errors.E_MASQUERADE_STORE_UNAVAILABLE)
+  assert.strictEqual((error as Error).cause, failure)
+})
+
+test('a store factory setup error reaches the caller unchanged', async ({ assert }) => {
+  for (const setup of [
+    new errors.E_MASQUERADE_INVALID_CONFIGURATION('store'),
+    new errors.E_MASQUERADE_INVALID_STORE('store.read'),
+  ]) {
+    const f = fixture()
+    const config = {
+      ...f.config,
+      store: async () => {
+        throw setup
+      },
+    }
+    let error: unknown
+    try {
+      await createMasqueradeService(config, f.dependencies)
+    } catch (caught) {
+      error = caught
+    }
+    assert.strictEqual(error, setup)
+  }
 })

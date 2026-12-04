@@ -120,6 +120,34 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     assert.equal(f.store.events.at(-1)?.outcomeCode, OPERATOR_STOP_OUTCOME)
   })
 
+  test('stop reports a rejecting listener to the configured logger', async ({ assert }) => {
+    const f = fixture()
+    f.state.now = Date.now()
+    await f.start(await f.create())
+    const errorsLogged: unknown[] = []
+    const logger = { info: () => {}, error: (event: unknown) => errorsLogged.push(event) }
+    const exitCode = await ace(
+      f.config,
+      ['masquerade:stop', '--actor=a'],
+      logger,
+      undefined,
+      undefined,
+      'test',
+      undefined,
+      async (app) => {
+        const emitter = await app.container.make('emitter')
+        emitter.on('masquerade:invalidated' as never, async () => {
+          throw new Error('private listener failure')
+        })
+      }
+    )
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.notEqual(exitCode, 1)
+    assert.deepEqual(errorsLogged, [
+      { category: 'observer', operation: 'deliver', code: 'E_MASQUERADE_UNAVAILABLE' },
+    ])
+  })
+
   for (const adapter of ['memory', 'lucid'] as const) {
     test(`status applies its limit after expiry filtering in the ${adapter} store`, async ({
       assert,
@@ -325,6 +353,34 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
       assert.equal(opens, 1, argv[0])
       const row = await f.store.read(f.owner)
       assert.equal(row?.state, argv[0] === 'masquerade:stop' ? 'idle' : 'active')
+    }
+  })
+
+  test('status and stop report the store setup error, not an outage', async ({ assert }) => {
+    for (const argv of [['masquerade:status'], ['masquerade:stop', '--actor=a']]) {
+      const f = fixture()
+      const setup = new errors.E_MASQUERADE_INVALID_CONFIGURATION('store')
+      const config = {
+        ...f.config,
+        store: async () => {
+          throw setup
+        },
+      }
+      let error: unknown
+      const exitCode = await ace(config, argv, undefined, undefined, [], 'test', (caught) => {
+        error = caught
+      })
+      assert.equal(exitCode, 1, argv[0])
+      assert.strictEqual(error, setup, argv[0])
+
+      const missing = fixture()
+      Object.defineProperty(missing.store, 'activeBatch', { value: undefined })
+      error = undefined
+      await ace(missing.config, argv, undefined, undefined, [], 'test', (caught) => {
+        error = caught
+      })
+      assert.instanceOf(error, errors.E_MASQUERADE_INVALID_STORE, argv[0])
+      assert.equal((error as { field?: string }).field, 'store.activeBatch', argv[0])
     }
   })
 

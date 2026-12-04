@@ -217,6 +217,9 @@ export type DiagnosticOperation =
   | 'start'
   | 'stop'
   | 'error_reporter'
+  | 'deliver'
+  | 'authenticate_actor'
+  | 'clock'
 /** A bounded diagnostic for `logger.error`; it carries no reason, user ID or stamp. */
 export interface DiagnosticEntry {
   readonly category: DiagnosticCategory
@@ -487,7 +490,11 @@ export interface MasqueradeService<Request> {
 /** Runtime dependencies are ports, never serializable application configuration. */
 export interface ServiceDependencies<User, Request> {
   environment: string
-  /** Authenticate the actor through the raw native guard; native errors pass through unchanged. */
+  /**
+   * Authenticate the actor through the raw native guard. `E_UNAUTHORIZED_ACCESS` and any other
+   * exception with a status below 500 pass through unchanged; other failures become
+   * `E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED` and are reported once.
+   */
   authenticateActor(request: Request): Promise<Subject<User>>
   /** Replaces `new Date()` for expiry; tests inject a fixed clock. */
   clock?: () => Date
