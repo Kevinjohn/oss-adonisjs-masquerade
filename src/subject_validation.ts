@@ -7,7 +7,11 @@ export function requireValidSubject<User>(
   subject: Subject<User>,
   authority: NativeAuthority<User>
 ): Subject<User> {
-  if (!subject || !isBoundedString(subject.id, ACTOR_ID_MAX_BYTES) || !isBoundedString(subject.incarnation, INCARNATION_MAX_BYTES))
+  if (
+    !subject ||
+    !isBoundedString(subject.id, ACTOR_ID_MAX_BYTES) ||
+    !isBoundedString(subject.incarnation, INCARNATION_MAX_BYTES)
+  )
     throw new E_MASQUERADE_AUTHORITY_FAILED()
   const incarnation =
     authority.incarnation === 'id' ? subject.id : authority.incarnation(subject.user)

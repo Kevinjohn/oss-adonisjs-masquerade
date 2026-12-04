@@ -145,13 +145,15 @@ export async function stopActiveModes<User, Request>(
   ])
   if ('actorId' in selection) {
     // Bound the operator's input before it reaches the host authority.
-    if (!isBoundedString(selection.actorId, ACTOR_ID_MAX_BYTES)) throw new E_MASQUERADE_INVALID_INPUT()
+    if (!isBoundedString(selection.actorId, ACTOR_ID_MAX_BYTES))
+      throw new E_MASQUERADE_INVALID_INPUT()
     const actorIncarnation = await resolveIncarnation(
       config,
       selection.actorId,
       selection.actorIncarnation
     )
-    if (!isBoundedString(actorIncarnation, INCARNATION_MAX_BYTES)) throw new E_MASQUERADE_INVALID_INPUT()
+    if (!isBoundedString(actorIncarnation, INCARNATION_MAX_BYTES))
+      throw new E_MASQUERADE_INVALID_INPUT()
     const owner = {
       namespace: config.authority.namespace,
       actorId: selection.actorId,

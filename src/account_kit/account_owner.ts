@@ -27,6 +27,7 @@ export function resolveAccountOwner<User>(
 ): { id: string; incarnation: string } {
   const id = requireCanonicalId(identifier)
   const accountIncarnation = incarnation === 'id' ? id : incarnation(user)
-  if (!isBoundedString(accountIncarnation, INCARNATION_MAX_BYTES)) throw new E_MASQUERADE_AUTHORITY_FAILED()
+  if (!isBoundedString(accountIncarnation, INCARNATION_MAX_BYTES))
+    throw new E_MASQUERADE_AUTHORITY_FAILED()
   return { id, incarnation: accountIncarnation }
 }

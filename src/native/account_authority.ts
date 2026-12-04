@@ -18,7 +18,10 @@ export function buildSubject<User>(
     throw new E_MASQUERADE_AUTHORITY_FAILED()
   const id = String(identifier)
   const accountIncarnation = incarnation === 'id' ? id : incarnation(user)
-  if (!isBoundedString(id, ACTOR_ID_MAX_BYTES) || !isBoundedString(accountIncarnation, INCARNATION_MAX_BYTES))
+  if (
+    !isBoundedString(id, ACTOR_ID_MAX_BYTES) ||
+    !isBoundedString(accountIncarnation, INCARNATION_MAX_BYTES)
+  )
     throw new E_MASQUERADE_AUTHORITY_FAILED()
   return { id, incarnation: accountIncarnation, user }
 }
