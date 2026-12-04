@@ -13,6 +13,7 @@ import { requireActiveCandidate, openOperatorStore } from './active_modes.ts'
 import type { ObserverDependencies } from './observers.ts'
 import type {
   ActiveBatchOptions,
+  AuditOutcomeCode,
   ActiveModeRow,
   RequestControlStore,
   MasqueradeConfig,
@@ -23,7 +24,13 @@ import type {
 } from './types.ts'
 
 /** Outcome code of an invalidation requested through `masquerade:stop`. */
-export const OPERATOR_STOP_OUTCOME = 'operator_stopped'
+export const OPERATOR_STOP_OUTCOME = 'operator_stopped' satisfies AuditOutcomeCode<'invalidated'>
+
+type AuditOutcomeFields<Kind extends TransitionEvent['kind']> = {
+  kind: Kind
+  outcomeCode: AuditOutcomeCode<Kind>
+}
+
 export const DEFAULT_STOP_BATCH_SIZE = 100
 const CONFLICT_RETRIES = 3
 export const MAX_STOP_BATCHES = 100
@@ -81,8 +88,12 @@ async function invalidate(
     targetIncarnation: current.targetIncarnation,
     access: current.access,
     at,
-    kind: lapsed ? 'expired' : 'invalidated',
-    outcomeCode: lapsed ? 'expired' : OPERATOR_STOP_OUTCOME,
+    ...(lapsed
+      ? ({ kind: 'expired', outcomeCode: 'expired' } satisfies AuditOutcomeFields<'expired'>)
+      : ({
+          kind: 'invalidated',
+          outcomeCode: OPERATOR_STOP_OUTCOME,
+        } satisfies AuditOutcomeFields<'invalidated'>)),
     revision: current.revision + 1,
   }
   const outcome = await commitTransition(store, dependencies, {

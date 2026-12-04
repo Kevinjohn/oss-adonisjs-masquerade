@@ -36,6 +36,7 @@ import type { RequestAdmission } from './types.ts'
 import type {
   ActiveModeRow,
   AuditEvent,
+  AuditOutcomeCode,
   ControlOutcomeKind,
   RequestControlStore,
   EventKind,
@@ -119,7 +120,7 @@ type AuditEventInput<Kind extends EventKind> = {
   owner: OwnerKey
   row: ModeRow | null
   kind: Kind
-  outcomeCode: string
+  outcomeCode: AuditOutcomeCode<Kind>
   reason?: string
 }
 type TransactionScope<User> = {
@@ -142,12 +143,14 @@ type StartPhase =
 type StopPhase = ControlReadPhase | { kind: 'no_op' }
 
 type ControlOutcomeInput = {
-  owner: OwnerKey
-  row: ModeRow | null
-  kind: ControlOutcomeKind
-  outcomeCode: string
-  attempted?: AttemptedStart
-}
+  [Kind in ControlOutcomeKind]: {
+    owner: OwnerKey
+    row: ModeRow | null
+    kind: Kind
+    outcomeCode: AuditOutcomeCode<Kind>
+    attempted?: AttemptedStart
+  }
+}[ControlOutcomeKind]
 
 /**
  * Ordered orchestration of the SPEC §6.4 transition table. Admission, transitions, audit emission
@@ -307,11 +310,11 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       throw new E_MASQUERADE_CONTEXT_CHANGED()
     }
   }
-  async #clear(
+  async #clear<Kind extends 'stopped' | 'expired' | 'invalidated'>(
     owner: OwnerKey,
     row: ActiveModeRow,
-    kind: 'stopped' | 'expired' | 'invalidated',
-    code: string
+    kind: Kind,
+    code: AuditOutcomeCode<Kind>
   ): Promise<IdleModeRow> {
     const event = this.#createAuditEvent({ owner, row, kind, outcomeCode: code })
     const next = createIdleRowAfterTransition(row, event)
@@ -705,7 +708,10 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       }
     }
     const { code } = result
-    const idle = await this.#clear(owner, row, code === 'expired' ? 'expired' : 'invalidated', code)
+    const idle =
+      code === 'expired'
+        ? await this.#clear(owner, row, 'expired', code)
+        : await this.#clear(owner, row, 'invalidated', code)
     return {
       kind: 'rejected',
       cause: new E_MASQUERADE_CONTEXT_CHANGED(),

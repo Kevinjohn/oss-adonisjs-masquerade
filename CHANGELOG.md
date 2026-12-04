@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Export `MasqueradeFake` and `MasqueradeOverrides` from `./types`.
+- Export `AuditOutcomeCode`.
 
 ## 0.12.2 - 2026-12-02
 

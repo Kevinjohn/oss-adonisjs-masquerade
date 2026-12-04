@@ -167,10 +167,31 @@ export interface AuditEvent extends OwnerKey {
   access?: ModeAccess
   at: Instant
   kind: EventKind
-  outcomeCode: string
+  /** Why the event happened: an `AuditOutcomeCode`, or a value a custom writer stored. */
+  outcomeCode: AuditOutcomeCode | (string & {})
   revision: Revision
   reason?: string
 }
+/**
+ * The outcome codes Masquerade writes, per event kind. Denials carry the request error code;
+ * invalidations name the failed admission check or `operator_stopped` from `masquerade:stop`.
+ */
+export type AuditOutcomeCode<Kind extends EventKind = EventKind> = {
+  started: 'started'
+  stopped: 'stopped'
+  expired: 'expired'
+  invalidated:
+    | 'actor_ineligible'
+    | 'target_ineligible'
+    | 'actor_stamp'
+    | 'target_stamp'
+    | 'policy_denied'
+    | 'edit_denied'
+    | 'operator_stopped'
+  start_denied: MasqueradeErrorCode
+  stop_denied: MasqueradeErrorCode
+  control_noop: 'idle'
+}[Kind]
 /** An audit event written atomically with a mode transition. */
 export type TransitionEvent = AuditEvent & { kind: TransitionKind }
 /** An audit event written without changing a mode row. */

@@ -12,7 +12,13 @@ import { commitTransition, createIdleRowAfterTransition } from './mode_transitio
 import { requireValidModeRow } from './row_validation.ts'
 import { MAX_PRUNE_BATCH_SIZE } from './store_batch_input.ts'
 import type { ObserverDependencies } from './observers.ts'
-import type { MasqueradeConfig, ModeRow, RequestControlStore, TransitionEvent } from './types.ts'
+import type {
+  AuditOutcomeCode,
+  MasqueradeConfig,
+  ModeRow,
+  RequestControlStore,
+  TransitionEvent,
+} from './types.ts'
 
 export const DEFAULT_PRUNE_BATCH_SIZE = 100
 export { MAX_PRUNE_BATCH_SIZE } from './store_batch_input.ts'
@@ -144,7 +150,7 @@ export async function pruneMasquerade<User, Request>(
       access: current.access,
       at: now,
       kind: 'expired',
-      outcomeCode: 'expired',
+      outcomeCode: 'expired' satisfies AuditOutcomeCode<'expired'>,
       revision: current.revision + 1,
     }
     let next
