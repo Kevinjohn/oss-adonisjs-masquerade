@@ -86,7 +86,7 @@ test.group('Masquerade exceptions', () => {
   })
 
   test('uses the AdonisJS runtime exception base for setup errors', ({ assert }) => {
-    const setupError = new errors.E_MASQUERADE_INVALID_CONFIGURATION('config')
+    const setupError = new errors.E_MASQUERADE_INVALID_CONFIGURATION('authority')
 
     assert.instanceOf(setupError, RuntimeException)
     assert.isFalse(isMasqueradeRequestError(setupError))

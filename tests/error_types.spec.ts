@@ -14,7 +14,7 @@ test('root and type entries expose identical exception types', ({ expectTypeOf }
     const code: MasqueradeErrorCode = 'E_MASQUERADE_UNAVAILABLE'
     const blockedBy: MasqueradeBlockedBy = 'view_only'
     const setupCode: MasqueradeSetupErrorCode = 'E_MASQUERADE_INVALID_CONFIGURATION'
-    const field: MasqueradeSetupErrorField = 'permissions.canEdit'
+    const field: MasqueradeSetupErrorField = 'store.activeBatch'
     const rootCode: root.MasqueradeErrorCode = code
     const rootBlockedBy: root.MasqueradeBlockedBy = blockedBy
     const rootSetupCode: root.MasqueradeSetupErrorCode = setupCode
@@ -22,8 +22,10 @@ test('root and type entries expose identical exception types', ({ expectTypeOf }
 
     // @ts-expect-error Unknown codes stay outside the public union.
     const unknown: MasqueradeErrorCode = 'E_MASQUERADE_UNKNOWN'
+    // @ts-expect-error Field checks throw InvalidArgumentsException, so `.field` never names them.
+    const checkedField: MasqueradeSetupErrorField = 'durationSeconds'
 
-    void [rootCode, rootBlockedBy, rootSetupCode, rootField, unknown]
+    void [rootCode, rootBlockedBy, rootSetupCode, rootField, unknown, checkedField]
 
     // @ts-expect-error The blocked-action constructor requires the route cause.
     new root.errors.E_MASQUERADE_ACTION_BLOCKED()

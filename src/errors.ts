@@ -233,13 +233,15 @@ export const E_MASQUERADE_CONTEXT_REQUIRED = ContextRequiredException
 export const E_MASQUERADE_UNAVAILABLE = UnavailableException
 
 /**
- * Invalid masquerade configuration.
+ * Invalid masquerade configuration: `authority` or `permissions` is missing, or the
+ * `LucidControlStore` options are invalid (`.field` is `store`). Field checks in `defineConfig` throw `InvalidArgumentsException`.
  * @class
  */
 export const E_MASQUERADE_INVALID_CONFIGURATION = InvalidConfigurationException
 
 /**
- * Invalid masquerade store for environment.
+ * Invalid masquerade store for environment: absent, test-only outside tests, or missing a method
+ * its caller needs. Field checks in `defineConfig` throw `InvalidArgumentsException`.
  * @class
  */
 export const E_MASQUERADE_INVALID_STORE = InvalidStoreException

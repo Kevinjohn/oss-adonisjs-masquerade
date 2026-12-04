@@ -5,6 +5,7 @@
 - Export `MasqueradeFake` and `MasqueradeOverrides` from `./types`.
 - Export `AuditOutcomeCode`.
 - Type `MasqueradeAuditFields` as a union of the two valid shapes.
+- Narrow `MasqueradeSetupErrorField` to the fields setup exceptions carry.
 
 ## 0.12.2 - 2026-12-02
 
