@@ -27,6 +27,28 @@ const EVENT_COLUMNS = [
   'revision',
   'reason',
 ]
+const MODE_COLUMNS = [
+  'authority_namespace',
+  'actor_id',
+  'actor_incarnation',
+  'revision',
+  'revision_nonce',
+  'state',
+  'access',
+  'mode_id',
+  FINGERPRINT,
+  'last_transition_id',
+  'target_id',
+  'target_incarnation',
+  'actor_stamp_hash',
+  'target_stamp_hash',
+  'reason',
+  'started_at',
+  'expires_at',
+  'updated_at',
+]
+// The indexes each rebuild creates again; SQLite names its own `sqlite_autoindex_*`.
+const KNOWN_INDEXES = ['masquerade_modes_expiry_index', 'masquerade_events_retention_index']
 
 interface TableState {
   columns: Map<string, { notNull: boolean }>
@@ -47,16 +69,16 @@ interface ModesUpgrade {
  * to the current v1 schema, keeping every row. Idle mode rows move their ended `mode_id` into
  * `ended_mode_fingerprint`, `control_noop` events drop the mode ID earlier versions recorded on
  * them, and both tables gain the lifecycle CHECK constraints. SQLite rebuilds the tables because it
- * cannot alter a column or add a CHECK in place, so it refuses while a view or trigger refers to
- * them.
+ * cannot alter a column or add a CHECK in place, so it refuses while a view, trigger or foreign key
+ * refers to them, or while they have a column or index the package does not define.
  *
  * It runs in the migration's transaction, or in its own when the migration disables transactions.
  * Tables that are already current are left unchanged, so it does nothing on a database created
  * by 0.12 or later. `down` changes nothing: the current store needs the upgraded schema.
  *
  * @throws `RuntimeException` naming the table when a table is missing, each CHECK constraint an
- * existing row would violate, or each SQLite view and trigger a rebuild would break. Nothing is
- * changed in any of these cases.
+ * existing row would violate, or each SQLite view, trigger, referencing table, index and column a
+ * rebuild would break or lose. Nothing is changed in any of these cases.
  * @throws `InvalidArgumentsException` for a dialect other than SQLite or PostgreSQL.
  *
  * @example
@@ -101,8 +123,10 @@ async function upgradeInTransaction(trx: TransactionClientContract): Promise<voi
   const missingEventChecks = eventsTableChecks.filter((check) => !events.checks.has(check.name))
   if (!postgres)
     await assertNoSqliteDependents(trx, [
-      ...(modesUpgrade.needed ? [MODES] : []),
-      ...(missingEventChecks.length > 0 ? [EVENTS] : []),
+      ...(modesUpgrade.needed ? [{ table: MODES, state: modes, known: MODE_COLUMNS }] : []),
+      ...(missingEventChecks.length > 0
+        ? [{ table: EVENTS, state: events, known: EVENT_COLUMNS }]
+        : []),
     ])
 
   // Refuse before any change when a row would break a constraint the upgrade adds.
@@ -169,7 +193,9 @@ async function upgradeEventsTable(
 ): Promise<void> {
   if (missingChecks.length === 0) return
   if (postgres) {
-    await trx.rawQuery(`UPDATE ${EVENTS} SET mode_id = ${NOOP_MODE_ID} WHERE mode_id IS NOT NULL`)
+    await trx.rawQuery(
+      `UPDATE ${EVENTS} SET mode_id = NULL WHERE kind = 'control_noop' AND mode_id IS NOT NULL`
+    )
     return addChecks(trx, EVENTS, missingChecks)
   }
   await replaceSqliteTable(trx, EVENTS, 'masquerade_events_retention_index', async (old) => {
@@ -268,20 +294,43 @@ async function addChecks(trx: TransactionClientContract, table: string, checks: 
 }
 
 /**
- * Refuse a SQLite rebuild that would break a view or drop a trigger the application defined over
- * one of the tables: renaming a table rewrites those references, and dropping it drops its triggers.
+ * Refuse a SQLite rebuild that would break or lose something the application added to one of the
+ * tables: renaming a table rewrites the views and foreign keys that refer to it, dropping it drops
+ * its triggers and indexes, and the new table has only the columns the package defines.
  */
-async function assertNoSqliteDependents(trx: TransactionClientContract, tables: string[]) {
-  if (tables.length === 0) return
+async function assertNoSqliteDependents(
+  trx: TransactionClientContract,
+  rebuilt: { table: string; state: TableState; known: string[] }[]
+) {
+  if (rebuilt.length === 0) return
+  const tables = rebuilt.map(({ table }) => table)
   const objects: { type: string; name: string; sql: string | null }[] = await trx.rawQuery(
     "SELECT type, name, sql FROM sqlite_master WHERE type IN ('view', 'trigger')"
   )
-  const dependents = objects.filter(({ sql }) =>
-    tables.some((table) => new RegExp(`\\b${table}\\b`, 'i').test(sql ?? ''))
+  const dependents = objects
+    .filter(({ sql }) => tables.some((table) => new RegExp(`\\b${table}\\b`, 'i').test(sql ?? '')))
+    .map(({ type, name }) => `${type} ${name}`)
+  const references: { name: string; target: string }[] = await trx.rawQuery(
+    `SELECT DISTINCT m.name AS name, f."table" AS target
+     FROM sqlite_master AS m, pragma_foreign_key_list(m.name) AS f
+     WHERE m.type = 'table' AND m.name NOT IN (?, ?)`,
+    [MODES, EVENTS]
   )
+  const referencing = references.filter(({ target }) => tables.includes(target.toLowerCase()))
+  dependents.push(...new Set(referencing.map(({ name }) => `table ${name}`)))
+  const indexes: { name: string }[] = await trx.rawQuery(
+    `SELECT name FROM sqlite_master
+     WHERE type = 'index' AND tbl_name IN (${tables.map(() => '?').join(', ')})
+       AND name NOT LIKE 'sqlite_autoindex_%' AND name NOT IN (?, ?)`,
+    [...tables, ...KNOWN_INDEXES]
+  )
+  dependents.push(...indexes.map(({ name }) => `index ${name}`))
+  for (const { table, state, known } of rebuilt)
+    for (const column of state.columns.keys())
+      if (!known.includes(column)) dependents.push(`column ${table}.${column}`)
   if (dependents.length > 0)
     throw new RuntimeException(
-      `Masquerade cannot upgrade its tables: SQLite rebuilds ${tables.join(' and ')}, which would break ${dependents.map(({ type, name }) => `${type} ${name}`).join(', ')}. Drop them before the upgrade and create them again afterwards`
+      `Masquerade cannot upgrade its tables: SQLite rebuilds ${tables.join(' and ')}, which would break ${dependents.join(', ')}. Drop them before the upgrade and create them again afterwards`
     )
 }
 

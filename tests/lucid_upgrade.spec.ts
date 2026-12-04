@@ -340,6 +340,72 @@ test('a view over the tables survives a PostgreSQL upgrade and stops a SQLite re
   }
 })
 
+test('a SQLite rebuild refuses what it would lose and changes nothing', async ({ assert }) => {
+  const cases: [string, string, string[]][] = [
+    [
+      'a host column',
+      'ALTER TABLE masquerade_events ADD COLUMN ticket TEXT',
+      ['column masquerade_events.ticket'],
+    ],
+    [
+      'a foreign key from a host table',
+      'CREATE TABLE masquerade_notes (id INTEGER PRIMARY KEY, event_id VARCHAR(36) REFERENCES masquerade_events (id) ON DELETE CASCADE, actor_namespace TEXT, actor_id TEXT, actor_incarnation TEXT, FOREIGN KEY (actor_namespace, actor_id, actor_incarnation) REFERENCES masquerade_modes (authority_namespace, actor_id, actor_incarnation))',
+      ['table masquerade_notes'],
+    ],
+    [
+      'a host index',
+      'CREATE INDEX masquerade_events_kind_index ON masquerade_events (kind)',
+      ['index masquerade_events_kind_index'],
+    ],
+  ]
+  for (const [label, statement, broken] of cases) {
+    const f = await sqlFixture({ createTables: false })
+    try {
+      if (f.pg) return
+      await createV011Tables(f)
+      await f.client.rawQuery(statement)
+      const before = await schemaSnapshot(f)
+      const events = await f.client.from('masquerade_events').orderBy('id')
+      const error = await migrate(f.client).catch((caught: unknown) => caught)
+      assert.instanceOf(error, RuntimeException, label)
+      assert.equal(
+        (error as Error).message,
+        `Masquerade cannot upgrade its tables: SQLite rebuilds masquerade_modes and masquerade_events, which would break ${broken.join(', ')}. Drop them before the upgrade and create them again afterwards`,
+        label
+      )
+      assert.deepEqual(await schemaSnapshot(f), before, label)
+      assert.deepEqual(await f.client.from('masquerade_events').orderBy('id'), events, label)
+    } finally {
+      await f.cleanup()
+    }
+  }
+})
+
+test('a PostgreSQL upgrade rewrites only the control_noop events it changes', async ({
+  assert,
+}) => {
+  const f = await sqlFixture({ createTables: false })
+  try {
+    if (!f.pg) return
+    await createV011Tables(f)
+    const versions = async (): Promise<{ id: string; kind: string; version: string }[]> => {
+      const result = await f.client.rawQuery(
+        'SELECT id, kind, xmin::text AS version FROM masquerade_events'
+      )
+      return result.rows
+    }
+    const before = await versions()
+    await migrate(f.client)
+    const upgraded = await versions()
+    const after = new Map(upgraded.map((row) => [row.id, row.version]))
+    for (const row of before)
+      if (row.kind === 'control_noop') assert.notEqual(after.get(row.id), row.version)
+      else assert.equal(after.get(row.id), row.version, row.kind)
+  } finally {
+    await f.cleanup()
+  }
+})
+
 test('the upgrade names a missing table', async ({ assert }) => {
   const f = await sqlFixture({ createTables: false })
   try {

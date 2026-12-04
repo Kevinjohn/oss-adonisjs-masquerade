@@ -443,5 +443,6 @@ The migration runs in one transaction and keeps every mode row and audit event. 
 moves the mode ID it ended into its fingerprint, and a `control_noop` event drops the mode ID
 earlier versions recorded on it, as current versions write it. Tables that are already current
 are left unchanged. When an existing row would break a new check, it changes nothing and names the
-check. On SQLite it rebuilds both tables, so it refuses while a view or trigger refers to them:
-drop those first and create them again afterwards.
+check. On SQLite it rebuilds both tables, so it refuses while a view, trigger or another table's
+foreign key refers to them, or while they have an index or column the package does not define. It
+names each one: drop them first and create them again afterwards.
