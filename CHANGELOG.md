@@ -23,6 +23,8 @@
 - Bind `masquerade.runtime` as a container singleton that retries a failed build.
 - Reopen the control store after it fails or retires, without retrying the failed write.
 - Operator commands reuse the runtime's control store.
+- Report the original setup error when the control store cannot open. Other open failures keep
+  their error as `cause`; status and stop no longer flatten a missing store method.
 
 ## 0.12.2 - 2026-12-02
 

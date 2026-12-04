@@ -325,6 +325,34 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     }
   })
 
+  test('status and stop report the store setup error, not an outage', async ({ assert }) => {
+    for (const argv of [['masquerade:status'], ['masquerade:stop', '--actor=a']]) {
+      const f = fixture()
+      const setup = new errors.E_MASQUERADE_INVALID_CONFIGURATION('store')
+      const config = {
+        ...f.config,
+        store: async () => {
+          throw setup
+        },
+      }
+      let error: unknown
+      const exitCode = await ace(config, argv, undefined, undefined, [], 'test', (caught) => {
+        error = caught
+      })
+      assert.equal(exitCode, 1, argv[0])
+      assert.strictEqual(error, setup, argv[0])
+
+      const missing = fixture()
+      Object.defineProperty(missing.store, 'activeBatch', { value: undefined })
+      error = undefined
+      await ace(missing.config, argv, undefined, undefined, [], 'test', (caught) => {
+        error = caught
+      })
+      assert.instanceOf(error, errors.E_MASQUERADE_INVALID_STORE, argv[0])
+      assert.equal((error as { field?: string }).field, 'store.activeBatch', argv[0])
+    }
+  })
+
   test('operator commands accept the test-only store only in the Node test environment', async ({
     assert,
   }) => {

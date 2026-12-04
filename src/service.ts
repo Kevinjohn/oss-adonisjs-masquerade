@@ -72,8 +72,9 @@ import type {
  *
  * @throws `E_MASQUERADE_INVALID_CONFIGURATION` for an invalid config, or
  *   `E_MASQUERADE_INVALID_STORE` for a store that is missing methods or test-only outside tests.
+ *   A store factory that throws either setup error rethrows it unchanged.
  * @throws `E_MASQUERADE_STORE_UNAVAILABLE` (code `E_MASQUERADE_UNAVAILABLE`) when the store
- *   factory throws.
+ *   factory throws anything else; the original error is its `cause`.
  * @throws {InvalidArgumentsException} When `authenticateActor` or an observer or diagnostic port is missing.
  *
  * @example
