@@ -33,6 +33,7 @@ import {
   commitTransition,
   createIdleRowAfterTransition,
   advanceRevision,
+  requireClockPastRow,
 } from './mode_transition.ts'
 import { admitOnce } from './request_admission.ts'
 import type { AdmissionOutcome, AdmissionState } from './request_admission.ts'
@@ -362,6 +363,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     code: AuditOutcomeCode<Kind>
   ): Promise<IdleModeRow> {
     const event = this.#createAuditEvent({ owner, row, kind, outcomeCode: code })
+    requireClockPastRow(this.#dependencies, row, event.at)
     const next = createIdleRowAfterTransition(row, event)
     event.revision = next.revision
     await this.#commit(owner, row, next, event)
@@ -566,6 +568,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         outcomeCode: 'started',
         reason: reason ?? undefined,
       })
+      requireClockPastRow(this.#dependencies, row, event.at)
       const next: ActiveModeRow = {
         ...owner,
         state: 'active',

@@ -31,6 +31,9 @@
   its `cause`; native 401s and request refusals pass through unlogged.
 - Log why a route's guards cannot be selected (`component: 'guard_wiring'` with its `reason`), once
   per request.
+- Name clock skew when a transition would move a mode back in time: stop, start and admission
+  throw `E_MASQUERADE_CLOCK_INVALID` and log a `store`/`clock` diagnostic, and `masquerade:stop
+--all` leaves such a row for a later pass as a stall.
 
 ## 0.12.2 - 2026-12-02
 

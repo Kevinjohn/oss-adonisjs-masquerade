@@ -219,6 +219,7 @@ export type DiagnosticOperation =
   | 'error_reporter'
   | 'deliver'
   | 'authenticate_actor'
+  | 'clock'
 /** A bounded diagnostic for `logger.error`; it carries no reason, user ID or stamp. */
 export interface DiagnosticEntry {
   readonly category: DiagnosticCategory
