@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `sensitive()` and `allowMutation()` now return a reference to `MasqueradeRouteMarkerMiddleware`,
+  the same shape `middleware.masquerade({ marker })` builds. `.use()` usage is unchanged.
+
 ## 0.12.2 - 2026-12-02
 
 - Filter lapsed rows before the `masquerade:status` listing limit in both the Lucid and memory

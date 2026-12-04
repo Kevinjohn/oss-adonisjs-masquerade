@@ -431,7 +431,7 @@ test.group('masquerade HTTP boundary', () => {
       ['marker', true],
     ] as const) {
       const { ctx } = requestContext(f, {
-        routeMiddleware: [sensitive(), { name, args: [{ marker: 'sensitive' }] }],
+        routeMiddleware: [{ name, args: [{ marker: 'sensitive' }] }],
       })
       const run = new MasqueradeRouteMarkerMiddleware().handle(ctx, async () => 'next', {
         marker: 'sensitive',
