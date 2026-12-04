@@ -182,15 +182,18 @@ export async function createRuntime(
     if (selection.kind !== 'invalid') return selection
     if (!loggedInvalidSelection.has(ctx)) {
       loggedInvalidSelection.add(ctx)
-      ctx.logger?.error(
-        {
-          code: 'E_MASQUERADE_UNAVAILABLE',
-          component: 'guard_wiring',
-          reason: selection.reason,
-          guards,
-        },
-        'Masquerade cannot select one actor guard for the route'
-      )
+      // A throwing host logger must not replace the unavailable response.
+      try {
+        ctx.logger?.error(
+          {
+            code: 'E_MASQUERADE_UNAVAILABLE',
+            component: 'guard_wiring',
+            reason: selection.reason,
+            guards,
+          },
+          'Masquerade cannot select one actor guard for the route'
+        )
+      } catch {}
     }
     throw new E_MASQUERADE_GUARD_WIRING()
   }

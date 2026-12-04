@@ -353,6 +353,34 @@ test('an invalid route guard selection logs its reason once per request', async 
   assert.deepEqual(logged, [entry, entry])
 })
 
+test('a throwing logger leaves an invalid route guard selection unavailable', async ({
+  assert,
+}) => {
+  const f = configuration({}, { web_effective: effective('web'), api: raw })
+  const wiring = await resolveRuntimeConfiguration(f.app as never)
+  const runtime = await createRuntime(
+    {
+      nodeEnvironment: 'test',
+      container: {
+        make: async (name: unknown) =>
+          name === 'emitter' ? { emit: async () => {} } : { info: () => {}, error: () => {} },
+      },
+    } as never,
+    wiring
+  )
+  const ctx = {
+    route: {
+      middleware: { all: () => [{ name: 'auth', args: [{ guards: ['web_effective', 'api'] }] }] },
+    },
+    logger: {
+      error: () => {
+        throw new Error('logger failure')
+      },
+    },
+  }
+  assert.throws(() => runtime.selectGuard(ctx as never), 'Masquerade is unavailable')
+})
+
 test('runtime service uses route-selected token actor despite a conflicting cookie actor', async ({
   assert,
 }) => {
