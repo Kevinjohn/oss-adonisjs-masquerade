@@ -3,6 +3,7 @@
 // core_admission.spec.ts. Fixtures: fixture() and errorCode() in tests/helpers/core.ts.
 import { test } from '@japa/runner'
 import { errors as authErrors } from '@adonisjs/auth'
+import { Exception } from '@adonisjs/core/exceptions'
 import { errors } from '../index.ts'
 import { fixture, errorCode } from './helpers/core.ts'
 
@@ -307,6 +308,8 @@ test('unexpected actor authentication failures log one diagnostic; refusals log 
     [unknown, [entry]],
     [new errors.E_MASQUERADE_NOT_ALLOWED(), []],
     [new authErrors.E_UNAUTHORIZED_ACCESS('native', { guardDriverName: 'session' }), []],
+    // A custom adapter's own client error, such as a suspended operator, keeps its status.
+    [new Exception('Suspended', { status: 403, code: 'E_SUSPENDED' }), []],
   ] as const) {
     const f = fixture()
     const service = await f.create()

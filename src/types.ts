@@ -490,7 +490,11 @@ export interface MasqueradeService<Request> {
 /** Runtime dependencies are ports, never serializable application configuration. */
 export interface ServiceDependencies<User, Request> {
   environment: string
-  /** Authenticate the actor through the raw native guard; native errors pass through unchanged. */
+  /**
+   * Authenticate the actor through the raw native guard. `E_UNAUTHORIZED_ACCESS` and any other
+   * exception with a status below 500 pass through unchanged; other failures become
+   * `E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED` and are reported once.
+   */
   authenticateActor(request: Request): Promise<Subject<User>>
   /** Replaces `new Date()` for expiry; tests inject a fixed clock. */
   clock?: () => Date

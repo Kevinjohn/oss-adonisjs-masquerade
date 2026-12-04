@@ -15,7 +15,7 @@ import {
 } from './errors.ts'
 import { errors as authErrors } from '@adonisjs/auth'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import { Exception, InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { completeConfig, validateConfig } from './define_config.ts'
 import type { CompleteMasqueradeConfig } from './define_config.ts'
 import { buildContextToken } from './context_token.ts'
@@ -207,12 +207,12 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     try {
       subject = await this.#dependencies.authenticateActor(request)
     } catch (error) {
-      // Native authentication errors and request refusals keep their rendering and are not
-      // diagnostics; an unavailable or unknown failure is reported once.
+      // Native authentication errors, request refusals and any other client error (status below
+      // 500) keep their rendering and are not diagnostics; an unavailable or unknown failure is
+      // reported once.
       if (
         error instanceof authErrors.E_UNAUTHORIZED_ACCESS ||
-        (error instanceof MasqueradeRequestException &&
-          !(error instanceof E_MASQUERADE_UNAVAILABLE))
+        (error instanceof Exception && error.status < 500)
       )
         throw error
       this.#reportActorAuthentication()
