@@ -13,10 +13,13 @@ import type {
 import { errors } from '@adonisjs/auth'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
-import type { GuardContract } from '@adonisjs/auth/types'
 import type { NativeAuthority, Subject } from '../types.ts'
 import { isBoundedString } from '../bounded_string.ts'
-import { resolveAccountOwner, requireCanonicalId } from './account_owner.ts'
+import {
+  authenticateRawActor,
+  deriveAccountOwner,
+  requireCanonicalId,
+} from '../account_identity.ts'
 
 function isKitDenial(error: unknown, code: string): boolean {
   return error !== null && typeof error === 'object' && (error as { code?: unknown }).code === code
@@ -98,7 +101,7 @@ class AccountKitNativeAdapter<User> implements AccountKitAdapter<User> {
     ) as AccountKitManagedGuard
     const incarnation = options.incarnation === 'id' ? 'id' : options.incarnation.bind(options)
     const buildAccountSubject = (user: User, idValue: unknown): Subject<User> => ({
-      ...resolveAccountOwner(incarnation, user, idValue),
+      ...deriveAccountOwner(idValue, user, incarnation),
       user,
     })
     const authority: NativeAuthority<User> = Object.freeze({
@@ -141,20 +144,9 @@ class AccountKitNativeAdapter<User> implements AccountKitAdapter<User> {
     this.kit = kit
     this.provider = provider
     this.authenticateActor = async (ctx: HttpContext) => {
-      let raw: GuardContract<User & { currentAccessToken?: { allows(ability: string): unknown } }>
-      try {
-        raw = ctx.auth.use(guard as never) as typeof raw
-      } catch {
-        throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
-      }
-      if (raw.driverName !== strategy) throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
-      let user: User & { currentAccessToken?: { allows(ability: string): unknown } }
-      try {
-        user = await raw.authenticate()
-      } catch (error) {
-        if (error instanceof errors.E_UNAUTHORIZED_ACCESS) throw error
-        throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
-      }
+      const user = await authenticateRawActor<
+        User & { currentAccessToken?: { allows(ability: string): unknown } }
+      >(ctx, guard, strategy)
       if (ability) {
         let allowed = false
         try {

@@ -321,3 +321,38 @@ test('a start whose target key the database cannot represent is refused as unkno
     assert.equal(await errorCode(() => f.start(service)), expected, code)
   }
 })
+
+test('native session identity refuses an over-long ID before the incarnation callback', async ({
+  assert,
+}) => {
+  let calls = 0
+  const user = { id: 'a' }
+  const account = { getId: () => 'x'.repeat(256), getOriginal: () => user }
+  const native = sessionAuthority({
+    namespace: 'users',
+    guard: 'web',
+    provider: {
+      [symbols.PROVIDER_REAL_USER]: undefined as unknown as typeof user,
+      createUserForGuard: async () => account,
+      findById: async () => account,
+    },
+    incarnation: () => {
+      calls++
+      throw new Error('incarnation must not run')
+    },
+    securityStamp: () => 'stamp',
+    isActive: () => true,
+  })
+  const ctx = {
+    auth: { use: () => ({ driverName: 'session', authenticate: async () => user }) },
+  } as unknown as HttpContext
+  await assert.rejects(
+    () => native.authenticateActor(ctx),
+    masqueradeErrors.E_MASQUERADE_AUTHORITY_FAILED
+  )
+  await assert.rejects(
+    () => native.authority.inspectAccount('a'),
+    masqueradeErrors.E_MASQUERADE_AUTHORITY_FAILED
+  )
+  assert.equal(calls, 0)
+})

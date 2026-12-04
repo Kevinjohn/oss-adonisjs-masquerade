@@ -4,6 +4,7 @@ import type { AccessTokensUserProviderContract } from '@adonisjs/auth/types/acce
 import type { HttpContext } from '@adonisjs/core/http'
 import { accessTokensAuthority } from '../src/native/main.ts'
 import { errorCode } from './helpers/core.ts'
+import { errors as masqueradeErrors } from '../index.ts'
 
 test('access token authority authenticates its named guard, enforces ability, and maps canonical identity', async ({
   assert,
@@ -288,4 +289,60 @@ test('standalone token inspection reports the account state, incarnation and sta
     await errorCode(() => adapter.authority.inspectAccount('7')),
     'E_MASQUERADE_UNAVAILABLE'
   )
+})
+
+test('access token identity matches the session authority on an over-long ID and a 401 lookup', async ({
+  assert,
+}) => {
+  let calls = 0
+  const user = { id: 'a', currentAccessToken: { allows: () => true } }
+  const account = { getId: () => 'x'.repeat(256), getOriginal: () => user }
+  const native = accessTokensAuthority({
+    namespace: 'users',
+    guard: 'api',
+    provider: {
+      [symbols.PROVIDER_REAL_USER]: undefined as unknown as typeof user,
+      createUserForGuard: async () => account,
+      findById: async () => account,
+      createToken: async () => ({}) as never,
+      invalidateToken: async () => true,
+      verifyToken: async () => null,
+    },
+    ability: 'masquerade',
+    incarnation: () => {
+      calls++
+      throw new Error('incarnation must not run')
+    },
+    securityStamp: () => 'stamp',
+    isActive: () => true,
+  })
+  const unauthorized = new errors.E_UNAUTHORIZED_ACCESS('Invalid bearer token', {
+    guardDriverName: 'access_tokens',
+  })
+  let lookup: unknown
+  const ctx = {
+    auth: {
+      use: () => {
+        if (lookup) throw lookup
+        return { driverName: 'access_tokens', authenticate: async () => user }
+      },
+    },
+  } as unknown as HttpContext
+  await assert.rejects(
+    () => native.authenticateActor(ctx),
+    masqueradeErrors.E_MASQUERADE_AUTHORITY_FAILED
+  )
+  await assert.rejects(
+    () => native.authority.inspectAccount('a'),
+    masqueradeErrors.E_MASQUERADE_AUTHORITY_FAILED
+  )
+  assert.equal(calls, 0)
+  lookup = unauthorized
+  let caught: unknown
+  try {
+    await native.authenticateActor(ctx)
+  } catch (error) {
+    caught = error
+  }
+  assert.strictEqual(caught, unauthorized)
 })

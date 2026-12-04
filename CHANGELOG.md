@@ -22,6 +22,9 @@
 - Export the Lucid table names and use them in generated migrations.
 - Refuse an effective guard that wraps a raw guard other than the one it authenticates through.
 - A target ID the database cannot represent is refused as unknown, not unavailable.
+- Native and Account Kit authorities share owner derivation and raw actor authentication. An
+  over-long account ID now fails before the incarnation callback runs, and Auth's
+  `E_UNAUTHORIZED_ACCESS` from a token or Account Kit guard lookup passes through as 401.
 
 ## 0.12.2 - 2026-12-02
 

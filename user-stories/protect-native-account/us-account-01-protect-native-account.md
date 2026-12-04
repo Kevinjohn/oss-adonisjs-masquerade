@@ -39,7 +39,7 @@ flowchart TD
     B --> C["raw.check()"]
     C --> D{"Authenticated?"}
     D -->|No| E["next()"]
-    D -->|Yes| F["provider.createUserForGuard and resolveAccountOwner"]
+    D -->|Yes| F["provider.createUserForGuard and deriveAccountOwner"]
     F --> G["resolveRuntime(ctx).activeMode"]
     G --> H{"Mode unexpired with eligible accounts and matching stamps?"}
     H -->|Yes| I["Throw E_MASQUERADE_ACTION_BLOCKED"]

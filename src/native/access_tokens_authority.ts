@@ -4,12 +4,11 @@ import {
   E_MASQUERADE_AUTHORITY_FAILED,
   E_MASQUERADE_NOT_ALLOWED,
 } from '../errors.ts'
-import { errors } from '@adonisjs/auth'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import type { GuardContract } from '@adonisjs/auth/types'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NativeAuthority } from '../types.ts'
-import { AccountAuthority, buildSubject } from './account_authority.ts'
+import { AccountAuthority } from './account_authority.ts'
+import { authenticateRawActor, deriveAccountOwner } from '../account_identity.ts'
 import { isBoundedString } from '../bounded_string.ts'
 
 /**
@@ -114,22 +113,9 @@ class AccessTokensAdapter<User> implements NativeAccessTokensAdapter<User> {
   }
 
   async #authenticateActor(ctx: HttpContext) {
-    let raw: GuardContract<User & { currentAccessToken?: { allows(ability: string): unknown } }>
-    try {
-      raw = ctx.auth.use(this.guard as never) as GuardContract<
-        User & { currentAccessToken?: { allows(ability: string): unknown } }
-      >
-    } catch {
-      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
-    }
-    if (raw.driverName !== 'access_tokens') throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
-    let user: User & { currentAccessToken?: { allows(ability: string): unknown } }
-    try {
-      user = await raw.authenticate()
-    } catch (error) {
-      if (error instanceof errors.E_UNAUTHORIZED_ACCESS) throw error
-      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
-    }
+    const user = await authenticateRawActor<
+      User & { currentAccessToken?: { allows(ability: string): unknown } }
+    >(ctx, this.guard, 'access_tokens')
 
     let allowed = false
     try {
@@ -141,7 +127,7 @@ class AccessTokensAdapter<User> implements NativeAccessTokensAdapter<User> {
 
     try {
       const account = await this.#provider.createUserForGuard(user)
-      return buildSubject(user, account.getId(), this.#incarnation)
+      return { ...deriveAccountOwner(account.getId(), user, this.#incarnation), user }
     } catch (error) {
       if (error instanceof E_MASQUERADE_AUTHORITY_FAILED) throw error
       throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()

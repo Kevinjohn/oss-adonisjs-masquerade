@@ -80,13 +80,14 @@ remain one protocol; service control and admission ordering remain one lifecycle
 **Account Kit integration:** the [adapter](../../src/account_kit/authority.ts),
 [blocker middleware](../../src/account_kit/managed_blocker_middleware.ts), and [provider](../../providers/account_kit_provider.ts)
 own identity inspection, actor checks and managed-route blocking.
-[Account owners](../../src/account_kit/account_owner.ts) derive the actor’s mode owner. The provider
+[Account identity](../../src/account_identity.ts) derives the actor’s mode owner and authenticates
+the raw actor for native and Account Kit authorities alike. The provider
 and global blocker read the host container’s managed route registration, and
 [route validation](../../src/account_kit/route_validation.ts) checks it against the mounted routes. See
 [SPEC §15](design/spec-masquerade.md#15-v12-account-kit-integration) and the
 [integration guide](../guide/account-kit.md). Focused
 checks are [authority](../../tests/account_kit_authority.spec.ts),
-[account owners](../../tests/account_owner.spec.ts),
+[account identity](../../tests/account_identity.spec.ts),
 [blocker](../../tests/account_kit_blocker.spec.ts), and
 [lifecycle](../../tests/account_kit_lifecycle.spec.ts).
 
