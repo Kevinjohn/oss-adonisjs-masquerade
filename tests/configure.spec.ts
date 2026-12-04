@@ -848,6 +848,49 @@ export default { find: (name, domain, method, nameOnly) =>
     }
   })
 
+  test('warns when it cannot read a custom migrations path and uses the default folder', async ({
+    assert,
+    fs,
+  }) => {
+    const sqlite = "{ client: 'better-sqlite3', migrations: { paths: ['database/custom'] } }"
+    for (const [declarations, connections, level] of [
+      [`const sqlite = ${sqlite}`, '{ sqlite: sqlite }', 'connections.sqlite'],
+      [
+        `const base = ${sqlite}`,
+        "{ sqlite: { ...base, client: 'better-sqlite3' } }",
+        'connections.sqlite',
+      ],
+      [`const sqlite = ${sqlite}`, '{ sqlite }', 'connections'],
+      [
+        "const migrations = { paths: ['database/custom'] }",
+        "{ sqlite: { client: 'better-sqlite3', migrations: migrations } }",
+        'connections.sqlite.migrations',
+      ],
+      ['', "{ sqlite: { client: 'better-sqlite3' } }", undefined],
+    ] as const) {
+      const f = await configureFixture(fs, false)
+      try {
+        await writeFile(
+          join(f.root, 'config/database.ts'),
+          `import { defineConfig } from '@adonisjs/lucid'\n${declarations}\nexport default defineConfig({ connection: 'sqlite', connections: ${connections} })\n`
+        )
+        const configured = await runCommand(f, { namespace: 'support', guard: 'web' })
+        assert.equal(configured.exitCode, 0, configured.errors.join('\n'))
+        assert.deepEqual(
+          configured.warnings,
+          level
+            ? [
+                `Could not read ${level} in config/database.ts, so the migrations go to the default folder database/migrations. Move them if your migrations belong elsewhere.`,
+              ]
+            : []
+        )
+        assert.lengthOf(await readdir(join(f.root, 'database/migrations')), 2)
+      } finally {
+        await f.dispose()
+      }
+    }
+  })
+
   test('force reruns retain the nested migration identity and create the schema once', async ({
     assert,
     fs,
@@ -1250,6 +1293,7 @@ async function configureFixture(fs: FileSystem, boot = true) {
   ) {
     const messages: string[] = []
     const errors: string[] = []
+    const warnings: string[] = []
     const prompts: string[] = []
     let answer = 0
     let onError: ((error: unknown) => void) | undefined
@@ -1307,6 +1351,9 @@ async function configureFixture(fs: FileSystem, boot = true) {
         error(message: string) {
           errors.push(message)
         },
+        warning(message: string) {
+          warnings.push(message)
+        },
       },
       exitCode: 0,
       force,
@@ -1316,6 +1363,7 @@ async function configureFixture(fs: FileSystem, boot = true) {
       },
       messages,
       errors,
+      warnings,
       prompts,
     }
     return configCommand

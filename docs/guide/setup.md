@@ -84,6 +84,8 @@ listed file except migrations. Configure refuses to switch an existing control-r
 between JSON and form routes, because both register the same route names. Multiple Masquerade
 migrations stop generation. For statically inspected database configuration, use literal
 `DB_CONNECTION` settings and list custom migration directories as non-empty string literals.
+When a connection or its `migrations` is not a static object literal, configure warns and uses
+the default migrations folder.
 Complete the fail-closed callbacks and apply the reviewed migration
 before serving the routes.
 

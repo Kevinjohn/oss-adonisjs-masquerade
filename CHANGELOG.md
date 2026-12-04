@@ -6,6 +6,7 @@
 - `--banner` also generates the form controller.
 - The generated banner renders when no stop route is named `masquerade.stop`.
 - Configure adds optional scaffolds to an existing install without `--force`.
+- Configure warns when it cannot read a custom migrations path.
 
 ## 0.12.2 - 2026-12-02
 

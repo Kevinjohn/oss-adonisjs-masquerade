@@ -317,6 +317,8 @@ function readRawFlags(name: string, argv: readonly string[]): (string | undefine
 type DatabaseConfig = {
   connection?: string
   connections?: Record<string, { migrations?: { paths?: unknown } }>
+  /** The config level configure could not read statically, when it falls back to the default. */
+  unreadable?: string
 }
 
 /** The default connection's migration directories, resolved as Lucid resolves them. */
@@ -335,6 +337,10 @@ async function resolveMigrationFolders(command: Configure): Promise<[string, ...
   if (first === undefined) {
     const directory =
       command.app.relativePath(command.app.migrationsPath()) || 'database/migrations'
+    if (database?.unreadable)
+      command.logger.warning(
+        `Could not read ${database.unreadable} in config/database.ts, so the migrations go to the default folder ${directory}. Move them if your migrations belong elsewhere.`
+      )
     return [resolveFolder(`./${directory}`)]
   }
   return [resolveFolder(first), ...rest.map(resolveFolder)]
@@ -361,8 +367,8 @@ async function resolveUserModelPath(command: Configure): Promise<string> {
 
 /**
  * Inspect `config/database.ts` statically without executing application code (such as `#start/env`).
- * Returns `undefined` when the file is absent or declares no static migration paths; throws when
- * the file cannot be read or parsed.
+ * Returns `undefined` when the file is absent or declares no migration paths, and `unreadable` naming
+ * the level that is not a static literal; throws when the file cannot be read or parsed.
  */
 async function loadDatabaseConfig(command: Configure): Promise<DatabaseConfig | undefined> {
   const path = command.app.configPath('database.ts')
@@ -383,17 +389,23 @@ async function loadDatabaseConfig(command: Configure): Promise<DatabaseConfig | 
     throw new InvalidArgumentsException('Could not parse config/database.ts')
   const file = ts.createSourceFile('database.ts', source, ts.ScriptTarget.Latest, true)
   const fields = extractDatabaseConfigFields(ts, file)
-  if (!fields) return undefined
+  if (!fields) return { unreadable: 'connection and connections' }
   const selected = await resolveSelectedConnection(
     ts,
     file,
     fields.connection,
     fileURLToPath(command.app.appRoot)
   )
-  if (!selected) return undefined
+  if (!selected) return { unreadable: 'connection' }
+  // An absent entry keeps Lucid's default; one that is not a static object literal cannot be read.
   const connections = literalProperties(ts, fields.connections)
-  const settings = connections && literalProperties(ts, connections.get(selected))
-  const migrations = settings && literalProperties(ts, settings.get('migrations'))
+  if (!connections) return { unreadable: 'connections' }
+  const settingsNode = connections.get(selected)
+  const settings = settingsNode && literalProperties(ts, settingsNode)
+  if (settingsNode && !settings) return { unreadable: `connections.${selected}` }
+  const migrationsNode = settings?.get('migrations')
+  const migrations = migrationsNode && literalProperties(ts, migrationsNode)
+  if (migrationsNode && !migrations) return { unreadable: `connections.${selected}.migrations` }
   const pathsNode = migrations && unwrapExpression(ts, migrations.get('paths'))
   if (!pathsNode) return undefined
   if (!ts.isArrayLiteralExpression(pathsNode)) {
