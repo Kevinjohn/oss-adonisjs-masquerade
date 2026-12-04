@@ -1,6 +1,5 @@
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
-import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { cleanUsers, createUsers } from '#tests/helpers/users'
 import { setMasqueradeStoreUnavailable } from '#services/masquerade_fixture_boundary'
@@ -52,6 +51,7 @@ test.group('same-origin JSON support client', (group) => {
   test('requires current business context before changing the preference', async ({
     client,
     assert,
+    db,
   }) => {
     const { actor, target } = await createUsers()
     const idle = await client.get('/masquerade').loginAs(actor)
@@ -83,7 +83,7 @@ test.group('same-origin JSON support client', (group) => {
       .json({ emailUpdates: '1' })
       .loginAs(actor)
     stale.assertStatus(409)
-    assert.isNull(await db.from('demo_preferences').where('user_id', target.id).first())
+    await db.assertMissing('demo_preferences', { user_id: target.id })
     const saved = await client
       .post('/support/json/customer/preference')
       .withCsrfToken()
@@ -93,13 +93,13 @@ test.group('same-origin JSON support client', (group) => {
       .loginAs(actor)
     saved.assertStatus(200)
     assert.equal(saved.body().emailUpdates, true)
-    const preference = await db.from('demo_preferences').where('user_id', target.id).first()
-    assert.equal(preference?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: target.id, email_updates: true })
   })
 
   test('uses the customer ability and blocks sensitive actions without mutation', async ({
     client,
     assert,
+    db,
   }) => {
     const { actor, target } = await createUsers()
     actor.canMutate = true
@@ -142,7 +142,7 @@ test.group('same-origin JSON support client', (group) => {
       .json({})
       .loginAs(actor)
     sensitive.assertStatus(403)
-    assert.isNull(await db.from('demo_preferences').where('user_id', target.id).first())
+    await db.assertMissing('demo_preferences', { user_id: target.id })
   })
 
   test('keeps raw status and stop reachable after effective admission fails', async ({
