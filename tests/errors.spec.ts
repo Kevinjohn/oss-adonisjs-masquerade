@@ -1,11 +1,17 @@
 import { test } from '@japa/runner'
 import { Exception, RuntimeException } from '@adonisjs/core/exceptions'
 import { errors } from '../index.ts'
+import * as sourceErrors from '../src/errors.ts'
 import { isMasqueradeRequestError } from '../src/http/main.ts'
 import { fixture } from './helpers/core.ts'
 import { requestContext } from './helpers/http_context.ts'
 
 test.group('Masquerade exceptions', () => {
+  test('exports every exception module member through the errors namespace', ({ assert }) => {
+    assert.deepEqual(Object.keys(errors).sort(), Object.keys(sourceErrors).sort())
+    assert.equal(errors.E_MASQUERADE_INVALID_MODE_ROW, sourceErrors.E_MASQUERADE_INVALID_MODE_ROW)
+  })
+
   test('falls back to English when ctx.i18n is present but unset', ({ assert }) => {
     const error = new errors.E_MASQUERADE_NOT_ALLOWED()
     assert.equal(error.getResponseMessage({ i18n: undefined } as never), error.message)

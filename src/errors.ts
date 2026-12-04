@@ -154,8 +154,8 @@ class InvalidModeRowException extends Exception {
     super()
   }
 
+  /** Respond with the ordinary `E_MASQUERADE_UNAVAILABLE` body, hiding storage details. */
   handle(error: unknown, ctx: HttpContext): void {
-    // Hide malformed storage details from HTTP clients.
     new UnavailableException().handle(error, ctx)
   }
 }
@@ -250,7 +250,11 @@ export const E_MASQUERADE_INVALID_STORE = InvalidStoreException
  */
 export const E_MASQUERADE_UNKNOWN_COMMIT = UnknownCommitException
 
-/** Malformed persisted row with the ordinary unavailable response. @internal */
+/**
+ * A persisted mode row outside the stored contract. Its HTTP response is the ordinary
+ * `E_MASQUERADE_UNAVAILABLE` body, so clients never see storage details.
+ * @class
+ */
 export const E_MASQUERADE_INVALID_MODE_ROW = InvalidModeRowException
 
 /**
