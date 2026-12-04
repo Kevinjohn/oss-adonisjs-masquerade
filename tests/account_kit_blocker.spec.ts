@@ -3,6 +3,9 @@ import { assertManagedRouteRegistration } from '../src/account_kit/route_validat
 import { inspectRouteCoverage } from '../commands/routes.ts'
 import { checkActiveMode } from '../src/active_mode.ts'
 import { fixture } from './helpers/core.ts'
+import { errors } from '../index.ts'
+import AccountKitBlocker from '../src/account_kit/managed_blocker_middleware.ts'
+import VerifyAccountKitRoutesMiddleware from '../src/account_kit/verify_routes_middleware.ts'
 
 const managed = {
   root: [
@@ -49,6 +52,34 @@ test.group('Account Kit managed route coverage', () => {
         ),
       'not mounted'
     )
+  })
+
+  test('an unverifiable managed route registration is an Account Kit routes failure', async ({
+    assert,
+  }) => {
+    let nextCalls = 0
+    const next = async () => nextCalls++
+    const verify = new VerifyAccountKitRoutesMiddleware(async () => {
+      throw new Error('routes changed')
+    })
+    await assert.rejects(
+      () => verify.handle({ logger: { error: () => {} } } as never, next),
+      errors.E_MASQUERADE_ACCOUNT_KIT_ROUTES
+    )
+    const blocker = new AccountKitBlocker()
+    const ctx = {
+      route: { name: 'accountKit.account.password.change' },
+      containerResolver: {
+        make: async () => {
+          throw new Error('router missing')
+        },
+      },
+    }
+    await assert.rejects(
+      () => blocker.handle(ctx as never, next),
+      errors.E_MASQUERADE_ACCOUNT_KIT_ROUTES
+    )
+    assert.equal(nextCalls, 0)
   })
 
   test('reports verified managed routes separately and unverified ones as uncovered', async ({

@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { errors } from '../index.ts'
 import { fixture, errorCode } from './helpers/core.ts'
 import type { Request } from './helpers/core.ts'
 
@@ -57,10 +58,12 @@ test('edit start requires canEdit literal true; absent, false, non-boolean and t
     else if (value === 'throw') f.state.editThrows = true
     else f.state.edit = value
     const service = await f.create()
+    const error = await f.start(service, {}, 'edit').catch((caught: unknown) => caught)
     assert.equal(
-      await errorCode(() => f.start(service, {}, 'edit')),
+      (error as { code?: string }).code,
       value === 'throw' ? 'E_MASQUERADE_UNAVAILABLE' : 'E_MASQUERADE_NOT_ALLOWED'
     )
+    if (value === 'throw') assert.instanceOf(error, errors.E_MASQUERADE_PERMISSION_FAILED)
     assert.isNull(await f.store.read(f.owner))
     assert.equal(f.store.events[0].kind, 'start_denied')
     if (value === 'throw')

@@ -452,6 +452,31 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     )
   })
 
+  test('stop --all reports expired clears confirmed before a failed commit', async ({ assert }) => {
+    const f = fixture()
+    // Start both modes a day ago so the command's clock sees them lapsed.
+    f.state.now = Date.now() - 24 * 60 * 60 * 1000
+    const service = await f.create()
+    await f.start(service)
+    await f.start(service, { actorId: 'c' })
+    const compareAndSet = f.store.compareAndSet.bind(f.store)
+    let commits = 0
+    f.store.compareAndSet = async (input) => {
+      if (++commits === 2) throw new Error('second commit failed')
+      return compareAndSet(input)
+    }
+    const output: string[] = []
+
+    assert.equal(
+      await ace(f.config, ['masquerade:stop', '--all', '--force'], undefined, undefined, output),
+      1
+    )
+    assert.include(
+      output.join('\n'),
+      'Bulk stop failed during stop_commit: confirmed stopped 0 mode(s) and cleared 1 expired mode(s).'
+    )
+  })
+
   test('stop --all reports an uncertain commit separately from confirmed stops', async ({
     assert,
   }) => {

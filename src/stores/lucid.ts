@@ -7,7 +7,7 @@ export { MASQUERADE_EVENTS_TABLE, MASQUERADE_MODES_TABLE } from './lucid_table_n
 import {
   E_MASQUERADE_INVALID_CONFIGURATION,
   E_MASQUERADE_INVALID_MODE_ROW,
-  E_MASQUERADE_UNAVAILABLE,
+  E_MASQUERADE_STORE_UNAVAILABLE,
 } from '../errors.ts'
 import { setTimeout } from 'node:timers/promises'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -35,6 +35,7 @@ import {
 } from './lucid_row.ts'
 export { createMasqueradeModesTableV1 } from './lucid_modes_table.ts'
 export { createMasqueradeEventsTableV1 } from './lucid_events_table.ts'
+export { UpgradeMasqueradeTablesV1 } from './lucid_upgrade.ts'
 
 type WriteKnex = ReturnType<LucidControlClient['getWriteClient']>
 type Transaction = TransactionClientContract['knexClient']
@@ -94,7 +95,7 @@ export class LucidControlStore implements ControlStore {
   readonly #delay: number
   #availability: 'available' | 'retired' | 'pool_retired' = 'available'
   #assertAvailable(): void {
-    if (this.#availability !== 'available') throw new E_MASQUERADE_UNAVAILABLE()
+    if (this.#availability !== 'available') throw new E_MASQUERADE_STORE_UNAVAILABLE()
   }
   #retireStore(): void {
     if (this.#availability !== 'available') return

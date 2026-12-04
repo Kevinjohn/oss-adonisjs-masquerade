@@ -1,6 +1,7 @@
 import { validateConfig } from '../src/define_config.ts'
 import { test } from '@japa/runner'
-import { createMasqueradeService } from '../index.ts'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import { createMasqueradeService, errors } from '../index.ts'
 import { MAX_STOP_BATCHES, OPERATOR_STOP_OUTCOME, stopActiveModes } from '../src/stop_modes.ts'
 import { errorCode, fixture } from './helpers/core.ts'
 import { sqlFixture } from './helpers/sql_store.ts'
@@ -79,6 +80,34 @@ test.group('operator mode stop', () => {
     assert.equal(row?.state, 'idle')
   })
 
+  test('--all reports expired clears confirmed before a later failure', async ({ assert }) => {
+    const f = fixture()
+    const service = await f.create()
+    await f.start(service)
+    await f.start(service, { actorId: 'c' })
+    f.state.now += 24 * 60 * 60 * 1000
+    const compareAndSet = f.store.compareAndSet.bind(f.store)
+    let commits = 0
+    f.store.compareAndSet = async (input) => {
+      if (++commits === 2) throw new Error('second commit failed')
+      return compareAndSet(input)
+    }
+    let error: unknown
+    try {
+      await stopActiveModes(f.config, f.dependencies, { all: true })
+    } catch (caught) {
+      error = caught
+    }
+    assert.instanceOf(error, errors.E_MASQUERADE_STOP_PROGRESS)
+    const progress = error as InstanceType<typeof errors.E_MASQUERADE_STOP_PROGRESS>
+    assert.include(progress, { phase: 'stop_commit', stopped: 0, expired: 1 })
+    assert.equal(
+      progress.message,
+      'Stop failed during stop_commit: confirmed stopped 0 mode(s) and cleared 1 expired mode(s).'
+    )
+    assert.equal(progress.code, 'E_MASQUERADE_UNAVAILABLE')
+  })
+
   test('--all skips a batch candidate whose revision is no longer current', async ({ assert }) => {
     const f = fixture()
     await f.start(await f.create())
@@ -143,9 +172,13 @@ test.group('operator mode stop', () => {
       writes++
       return cas(input)
     }
-    assert.equal(
-      await errorCode(() => stopActiveModes(f.config, f.dependencies, { all: true })),
-      'E_MASQUERADE_UNAVAILABLE'
+    await assert.rejects(
+      () => stopActiveModes(f.config, f.dependencies, { all: true }),
+      errors.E_MASQUERADE_STOP_PROGRESS
+    )
+    await assert.rejects(
+      () => stopActiveModes(f.config, f.dependencies, { actorId: 'a' }),
+      errors.E_MASQUERADE_CLOCK_INVALID
     )
     assert.equal(writes, 0)
   })
@@ -182,6 +215,24 @@ test.group('operator mode stop', () => {
       expired: 0,
     })
     assert.equal(ids.state.inspectCount, inspected)
+  })
+
+  test('a single stop that keeps losing its conditional write is a stop conflict', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    await f.start(await f.create())
+    let attempts = 0
+    f.store.compareAndSet = async () => {
+      attempts++
+      return { status: 'conflict' }
+    }
+    const error = await stopActiveModes(f.config, f.dependencies, { actorId: 'a' }).catch(
+      (caught: unknown) => caught
+    )
+    assert.instanceOf(error, errors.E_MASQUERADE_STOP_CONFLICT)
+    assert.instanceOf(error, errors.E_MASQUERADE_UNAVAILABLE)
+    assert.equal(attempts, 3)
   })
 
   test('retries a conflicting stop and stops the newer mode', async ({ assert }) => {
@@ -227,9 +278,9 @@ test.group('operator mode stop', () => {
       drained: true,
     })
     for (const batchSize of [0, 1001])
-      assert.equal(
-        await errorCode(() => stopActiveModes(f.config, f.dependencies, { all: true, batchSize })),
-        'E_MASQUERADE_UNAVAILABLE'
+      await assert.rejects(
+        () => stopActiveModes(f.config, f.dependencies, { all: true, batchSize }),
+        InvalidArgumentsException
       )
   })
 

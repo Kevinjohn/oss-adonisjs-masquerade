@@ -41,10 +41,7 @@ export default class PruneCommand extends BaseCommand {
 
   completed(): boolean {
     if (!(this.error instanceof E_MASQUERADE_PRUNE_PROGRESS)) return false
-    const { phase, completed, indeterminate } = this.error
-    this.logger.error(
-      `Prune failed during ${phase}: confirmed expired ${completed.expired} mode(s); confirmed deleted ${completed.eventsDeleted} event(s).${indeterminate ? ' The failed operation may also have committed.' : ''}`
-    )
+    this.logger.error(this.error.message)
     return true
   }
 }

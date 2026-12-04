@@ -1,7 +1,11 @@
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import {
+  E_MASQUERADE_AUTHORITY_FAILED,
+  E_MASQUERADE_CLOCK_INVALID,
   E_MASQUERADE_INVALID_INPUT,
+  E_MASQUERADE_STOP_CONFLICT,
   E_MASQUERADE_STOP_PROGRESS,
-  E_MASQUERADE_UNAVAILABLE,
+  E_MASQUERADE_STORE_UNAVAILABLE,
   E_MASQUERADE_UNKNOWN_ACTOR_ACCOUNT,
   E_MASQUERADE_UNKNOWN_COMMIT,
 } from './errors.ts'
@@ -54,13 +58,13 @@ function readCurrentTimestamp(dependencies: StopModesDependencies): string {
   try {
     const value = (dependencies.clock ?? (() => new Date()))()
     if (!(value instanceof Date) || !Number.isFinite(value.getTime()))
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_CLOCK_INVALID()
     const instant = value.toISOString()
     // Instants compare as text, which holds only for four-digit years.
-    if (!/^\d{4}-/.test(instant)) throw new E_MASQUERADE_UNAVAILABLE()
+    if (!/^\d{4}-/.test(instant)) throw new E_MASQUERADE_CLOCK_INVALID()
     return instant
   } catch {
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_CLOCK_INVALID()
   }
 }
 
@@ -109,7 +113,7 @@ async function read(store: RequestControlStore, owner: OwnerKey): Promise<ModeRo
   try {
     return requireValidModeRow(await store.read(owner), owner)
   } catch {
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_STORE_UNAVAILABLE()
   }
 }
 
@@ -126,7 +130,7 @@ async function resolveIncarnation<User, Request>(
   try {
     snapshot = await config.authority.inspectAccount(actorId)
   } catch {
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_AUTHORITY_FAILED()
   }
   // A deleted or reused account has no current incarnation; the operator names the row's.
   if (!snapshot || snapshot.subject.id !== actorId) throw new E_MASQUERADE_UNKNOWN_ACTOR_ACCOUNT()
@@ -177,12 +181,14 @@ export async function stopActiveModes<User, Request>(
       if (outcome !== 'conflict')
         return { stopped: Number(outcome === 'applied'), expired: Number(outcome === 'expired') }
     }
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new E_MASQUERADE_STOP_CONFLICT()
   }
 
   const batchSize = selection.batchSize ?? DEFAULT_STOP_BATCH_SIZE
   if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 1000)
-    throw new E_MASQUERADE_UNAVAILABLE()
+    throw new InvalidArgumentsException(
+      'Masquerade stop batch size must be an integer from 1 to 1000'
+    )
   let stopped = 0
   let expired = 0
   for (let batch = 0; batch < MAX_STOP_BATCHES; batch++) {
@@ -190,9 +196,9 @@ export async function stopActiveModes<User, Request>(
     try {
       candidates = await store.activeBatch({ limit: batchSize, onSkipped: dependencies.onSkipped })
       if (!Array.isArray(candidates) || candidates.length > batchSize)
-        throw new E_MASQUERADE_UNAVAILABLE()
+        throw new E_MASQUERADE_STORE_UNAVAILABLE()
     } catch (error) {
-      throw new E_MASQUERADE_STOP_PROGRESS('active_batch', stopped, error)
+      throw new E_MASQUERADE_STOP_PROGRESS('active_batch', stopped, error, expired)
     }
     if (candidates.length === 0) return { stopped, expired, drained: true }
     let progressed = false
@@ -201,13 +207,13 @@ export async function stopActiveModes<User, Request>(
       try {
         row = requireActiveCandidate(candidate)
       } catch (error) {
-        throw new E_MASQUERADE_STOP_PROGRESS('candidate', stopped, error)
+        throw new E_MASQUERADE_STOP_PROGRESS('candidate', stopped, error, expired)
       }
       let current: ModeRow | null
       try {
         current = requireValidModeRow(await store.read(row), row)
       } catch (error) {
-        throw new E_MASQUERADE_STOP_PROGRESS('read', stopped, error)
+        throw new E_MASQUERADE_STOP_PROGRESS('read', stopped, error, expired)
       }
       if (current?.state !== 'active' || current.revision !== row.revision) {
         progressed ||= candidateMoved(row, current)
@@ -217,7 +223,7 @@ export async function stopActiveModes<User, Request>(
       try {
         outcome = await invalidate(store, dependencies, current, readCurrentTimestamp(dependencies))
       } catch (error) {
-        throw new E_MASQUERADE_STOP_PROGRESS('stop_commit', stopped, error)
+        throw new E_MASQUERADE_STOP_PROGRESS('stop_commit', stopped, error, expired)
       }
       if (outcome === 'applied') stopped++
       if (outcome === 'expired') expired++
@@ -227,7 +233,7 @@ export async function stopActiveModes<User, Request>(
         try {
           progressed = candidateMoved(row, await read(store, row))
         } catch (error) {
-          throw new E_MASQUERADE_STOP_PROGRESS('read', stopped, error)
+          throw new E_MASQUERADE_STOP_PROGRESS('read', stopped, error, expired)
         }
       }
     }

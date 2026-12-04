@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { errors } from '../index.ts'
 import { hashSecurityStamp } from '../src/security_stamp.ts'
 
 test('hashes opaque stamps with a512 UTF8 byte bound without storing plaintext', ({ assert }) => {
@@ -17,5 +18,5 @@ test('hashes opaque stamps with a512 UTF8 byte bound without storing plaintext',
     '\uDC00',
     'a\uD800b',
   ])
-    assert.throws(() => hashSecurityStamp(value), 'Masquerade is unavailable')
+    assert.throws(() => hashSecurityStamp(value), errors.E_MASQUERADE_AUTHORITY_FAILED)
 })
