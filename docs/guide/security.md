@@ -274,9 +274,10 @@ personal data. Status, observer projections and operational logs never expose ra
 credentials, request bodies or user objects.
 
 Observers run after commit without delaying the response. Delivery is best effort. Rejected
-observers are sent to the emitter error handler and cannot reverse a committed transition. If the
-error handler throws or rejects, Masquerade makes a best-effort call to the configured logger's
-`error` method with only a bounded category, operation and stable error code. Synchronous logger
+observers are sent to the emitter error handler and cannot reverse a committed transition. Each
+failed delivery also makes a best-effort call to the configured logger's `error` method with
+operation `deliver`, and a failing error handler adds one with operation `error_reporter`. Both
+carry only a bounded category, operation and stable error code. Synchronous logger
 throws and rejected logger promises are swallowed; this final report is not guaranteed to be
 delivered.
 

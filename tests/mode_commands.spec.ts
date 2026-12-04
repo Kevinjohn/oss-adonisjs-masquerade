@@ -117,6 +117,34 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     assert.equal(f.store.events.at(-1)?.outcomeCode, OPERATOR_STOP_OUTCOME)
   })
 
+  test('stop reports a rejecting listener to the configured logger', async ({ assert }) => {
+    const f = fixture()
+    f.state.now = Date.now()
+    await f.start(await f.create())
+    const errorsLogged: unknown[] = []
+    const logger = { info: () => {}, error: (event: unknown) => errorsLogged.push(event) }
+    const exitCode = await ace(
+      f.config,
+      ['masquerade:stop', '--actor=a'],
+      logger,
+      undefined,
+      undefined,
+      'test',
+      undefined,
+      async (app) => {
+        const emitter = await app.container.make('emitter')
+        emitter.on('masquerade:invalidated' as never, async () => {
+          throw new Error('private listener failure')
+        })
+      }
+    )
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.notEqual(exitCode, 1)
+    assert.deepEqual(errorsLogged, [
+      { category: 'observer', operation: 'deliver', code: 'E_MASQUERADE_UNAVAILABLE' },
+    ])
+  })
+
   for (const adapter of ['memory', 'lucid'] as const) {
     test(`status applies its limit after expiry filtering in the ${adapter} store`, async ({
       assert,

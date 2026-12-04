@@ -25,6 +25,7 @@
 - Operator commands reuse the runtime's control store.
 - Report the original setup error when the control store cannot open. Other open failures keep
   their error as `cause`; status and stop no longer flatten a missing store method.
+- Report failed observer delivery to the configured logger with diagnostic operation `deliver`.
 
 ## 0.12.2 - 2026-12-02
 

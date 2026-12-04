@@ -136,17 +136,16 @@ test('observer sync throws, rejected promises and rejected reporter cannot alter
   assert.isTrue(startedMode.isMasquerading)
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(f.failures, [failure, failure])
-  assert.deepEqual(f.diagnostics, [
-    {
-      category: 'observer',
-      operation: 'error_reporter',
-      code: 'E_MASQUERADE_UNAVAILABLE',
-    },
-    {
-      category: 'observer',
-      operation: 'error_reporter',
-      code: 'E_MASQUERADE_UNAVAILABLE',
-    },
+  const entry = (operation: string) => ({
+    category: 'observer',
+    operation,
+    code: 'E_MASQUERADE_UNAVAILABLE',
+  })
+  assert.sameDeepMembers(f.diagnostics, [
+    entry('deliver'),
+    entry('deliver'),
+    entry('error_reporter'),
+    entry('error_reporter'),
   ])
   assert.notInclude(JSON.stringify(f.diagnostics), failure.message)
   assert.lengthOf(f.store.events, 1)
