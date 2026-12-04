@@ -42,7 +42,10 @@ test.group('masquerade:routes Ace command', () => {
             name: (entry as { name?: string }).name,
             args: (entry as { args?: unknown }).args,
           })),
-        [{ name: 'auth', args: { guards: ['web'] } }]
+        [
+          { name: 'auth', args: { guards: ['web'] } },
+          { name: 'masquerade', args: { marker: 'sensitive' } },
+        ]
       )
       const packageControl = router
         .post('/masquerade/start', [() => import('../src/http/masquerade_controller.js'), 'start'])

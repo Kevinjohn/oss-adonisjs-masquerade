@@ -32,6 +32,8 @@
   failure no longer blocks other commands such as `masquerade:stop`.
 - Name the Account Kit blocker class in route messages: the managed-route blocker
   (`AccountKitBlocker`) and the account blocker (`AccountKitAccountBlocker`).
+- `sensitive()` and `allowMutation()` now return a reference to `MasqueradeRouteMarkerMiddleware`,
+  the same shape `middleware.masquerade({ marker })` builds. `.use()` usage is unchanged.
 - Refuse an effective guard that wraps a raw guard other than the one it authenticates through.
 - A target ID the database cannot represent is refused as unknown, not unavailable.
 - Native and Account Kit authorities share owner derivation and raw actor authentication. An
