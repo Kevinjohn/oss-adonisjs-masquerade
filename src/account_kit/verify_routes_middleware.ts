@@ -2,7 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { E_MASQUERADE_ACCOUNT_KIT_ROUTES } from '../errors.ts'
 
-/** Server middleware installed by the Account Kit provider when the router commits after ready. */
+/** Server middleware the Account Kit provider installs in `boot()` outside the console. */
 export default class VerifyAccountKitRoutesMiddleware {
   #verify: () => Promise<{ reason: 'registration' | 'blocker_missing' } | void>
 
