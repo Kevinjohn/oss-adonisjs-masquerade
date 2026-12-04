@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { controlStoreConformance } from '../src/testing/main.ts'
 import { LucidControlStore } from '../src/stores/lucid.ts'
-import { requireRevision } from '../src/stores/lucid_row.ts'
+import { buildModeRecord, requireRevision } from '../src/stores/lucid_row.ts'
 import { endingTransition, sqlFixture, transition } from './helpers/sql_store.ts'
 import { errorCode } from './helpers/core.ts'
 
@@ -11,7 +11,12 @@ test.group('Lucid control store', () => {
   test('exports the complete store conformance on a real database', async () => {
     const f = await sqlFixture()
     try {
-      await controlStoreConformance.assert(async () => f.store)
+      await controlStoreConformance.assert(async () => f.store, {
+        seed: async (_store, row) => {
+          await f.client.table('masquerade_modes').insert(buildModeRecord(row, null))
+        },
+        transaction: (_store, run) => f.client.transaction((trx) => run(trx)),
+      })
     } finally {
       await f.cleanup()
     }

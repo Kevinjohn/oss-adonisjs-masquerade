@@ -94,11 +94,25 @@ class AcceptsTransitionOutcome extends DelegatingStore {
   }
 }
 
+class IgnoresActiveAt extends DelegatingStore {
+  override activeBatch(input: { limit: number }) {
+    return this.inner.activeBatch({ limit: input.limit })
+  }
+}
+
+class AcceptsAnyTransaction extends DelegatingStore {
+  readForUpdate(owner: OwnerKey, _transaction: unknown) {
+    return this.inner.read(owner)
+  }
+}
+
 for (const [name, Store] of [
   ['batches in insertion order', InsertionOrderBatches],
   ['a control outcome that creates a row', OutcomeCreatesRow],
   ["a row kept by the caller's reference", KeepsCallerRow],
   ['a transition kind recorded as a control outcome', AcceptsTransitionOutcome],
+  ['an active batch that ignores activeAt', IgnoresActiveAt],
+  ['a locking read that accepts any transaction', AcceptsAnyTransaction],
 ] as const)
   test(`conformance rejects a store with ${name}`, async ({ assert }) => {
     await controlStoreConformance.assert(async () => new DelegatingStore())

@@ -9,14 +9,27 @@ import type {
   ModeRow,
   OwnerKey,
   CasOutcome,
+  SkippedModeOwner,
 } from '../types.ts'
-import { validateTransition } from '../transition_validation.ts'
+import { randomUUID } from 'node:crypto'
+import { fingerprintModeId, validateTransition } from '../transition_validation.ts'
 import { assertControlOutcome } from '../control_outcome_validation.ts'
 import { requireValidModeRow } from '../row_validation.ts'
 import { assertBatchLimit, assertDatedBatch, MAX_PRUNE_BATCH_SIZE } from '../store_batch_input.ts'
 
 function key(owner: OwnerKey): string {
   return JSON.stringify([owner.namespace, owner.actorId, owner.actorIncarnation])
+}
+function ownerOf({ namespace, actorId, actorIncarnation }: ModeRow): SkippedModeOwner {
+  return { namespace, actorId, actorIncarnation }
+}
+function batchKey(row: ModeRow): string[] {
+  return [row.updatedAt, row.namespace, row.actorId, row.actorIncarnation]
+}
+function compareKeys(a: string[], b: string[]): number {
+  for (const [index, value] of a.entries())
+    if (value !== b[index]) return value < b[index]! ? -1 : 1
+  return 0
 }
 /**
  * Test-only atomic in-process implementation. Never use as a deployment store.
@@ -138,18 +151,53 @@ export class MemoryControlStore implements ControlStore {
    * const active = await store.activeBatch({ limit: 100 })
    * ```
    */
-  async activeBatch({ limit, activeAt }: ActiveBatchOptions): Promise<ModeRow[]> {
+  async activeBatch({ limit, activeAt, onSkipped }: ActiveBatchOptions): Promise<ModeRow[]> {
     if (activeAt === undefined) assertBatchLimit(limit)
     else assertDatedBatch(limit, activeAt)
-    return structuredClone(
-      [...this.#rows.values()]
-        .map(({ row }) => row)
-        .filter(
-          (row) => row.state === 'active' && (activeAt === undefined || row.expiresAt > activeAt)
-        )
-        .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
-        .slice(0, limit)
-    )
+    // The Lucid store's order and skip rules: oldest update first, then owner key.
+    const rows = [...this.#rows.values()]
+      .map(({ row }) => row)
+      .filter(
+        (row) => row.state === 'active' && (activeAt === undefined || row.expiresAt > activeAt)
+      )
+      .sort((a, b) => compareKeys(batchKey(a), batchKey(b)))
+    const active: ModeRow[] = []
+    let through: string[] | undefined
+    for (const row of rows) {
+      if (row.revision >= Number.MAX_SAFE_INTEGER) continue
+      try {
+        requireValidModeRow(row, row)
+      } catch {
+        onSkipped?.(ownerOf(row))
+        continue
+      }
+      active.push(row)
+      if (active.length === limit) {
+        through = batchKey(row)
+        break
+      }
+    }
+    // Saturated revisions do not consume candidate slots. Report them within the scanned range.
+    for (const row of rows)
+      if (
+        row.revision >= Number.MAX_SAFE_INTEGER &&
+        (!through || compareKeys(batchKey(row), through) <= 0)
+      )
+        onSkipped?.(ownerOf(row))
+    return structuredClone(active)
+  }
+  /**
+   * Store a row as given, without validation, to reproduce a row another writer left behind.
+   *
+   * @example
+   * ```ts
+   * store.seed({ ...activeRow, revision: Number.MAX_SAFE_INTEGER })
+   * ```
+   */
+  seed(row: ModeRow): void {
+    // An idle row records a fingerprint of the mode it ended, so a later start can proceed.
+    const endedModeFingerprint = row.state === 'idle' ? fingerprintModeId(randomUUID()) : null
+    this.#rows.set(key(row), { row: structuredClone(row), endedModeFingerprint })
   }
   /**
    * Delete a bounded batch of old audit events.

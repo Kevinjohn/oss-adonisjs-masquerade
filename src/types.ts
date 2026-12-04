@@ -294,6 +294,29 @@ export interface ControlStore {
    */
   pruneEvents(input: { before: Instant; limit: number }): Promise<number>
 }
+/** Optional hooks that let the control store conformance suite run its store-specific cases. */
+export interface ControlStoreConformanceOptions {
+  /**
+   * Persist a row exactly as given, without validation. Enables the saturated and malformed
+   * row cases for `activeBatch`.
+   *
+   * @example
+   * ```ts
+   * seed: async (store, row) => (store as MemoryControlStore).seed(row)
+   * ```
+   */
+  seed?(store: ControlStore, row: ModeRow): Promise<void>
+  /**
+   * Run a callback inside a host write transaction the store accepts. Enables the
+   * `readForUpdate` case.
+   *
+   * @example
+   * ```ts
+   * transaction: (store, run) => db.transaction((trx) => run(trx))
+   * ```
+   */
+  transaction?(store: ControlStore, run: (transaction: unknown) => Promise<void>): Promise<void>
+}
 /** Request-serving capabilities; operator housekeeping is optional for a host store. */
 export type RequestControlStore = Pick<
   ControlStore,

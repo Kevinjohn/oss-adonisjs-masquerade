@@ -14,6 +14,12 @@
   `InvalidArgumentsException`.
 - Validate owner bounds on every write and keep persisted rows readable when start input rules
   tighten.
+- The memory store's `activeBatch` skips revision-exhausted and malformed rows and reports their
+  owners through `onSkipped`, as the Lucid store does. `MemoryControlStore.seed` stores a row
+  without validation.
+- The conformance suite checks `activeAt` and that `readForUpdate` rejects a non-transaction for
+  every store, and adds `readForUpdate` and skipped-row cases for stores that pass the new
+  `transaction` and `seed` options.
 
 ## 0.12.2 - 2026-12-02
 

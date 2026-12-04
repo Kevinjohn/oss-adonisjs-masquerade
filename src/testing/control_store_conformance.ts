@@ -5,6 +5,7 @@ import type {
   ActiveModeRow,
   CompareAndSetInput,
   ControlStore,
+  ControlStoreConformanceOptions,
   IdleModeRow,
   ModeRow,
   OwnerKey,
@@ -138,17 +139,80 @@ async function assertLifecycle(store: ControlStore, fixture: ActiveModeRow) {
   assert.deepEqual(await store.read(owner), restart.next)
 }
 
+async function assertReadForUpdate(
+  store: ControlStore,
+  row: ModeRow,
+  options: ControlStoreConformanceOptions
+) {
+  if (!store.readForUpdate) return
+  const readForUpdate = store.readForUpdate.bind(store)
+  await assert.rejects(
+    () => readForUpdate(row, {}),
+    'readForUpdate rejects an object that is not a host transaction'
+  )
+  if (!options.transaction) return
+  const absent = { ...row, actorId: randomUUID() }
+  const expected = await store.read(row)
+  await options.transaction(store, async (transaction) => {
+    assert.deepEqual(await readForUpdate(row, transaction), expected)
+    assert.equal(await readForUpdate(absent, transaction), null)
+  })
+}
+
+async function assertSkippedRows(
+  store: ControlStore,
+  fixture: ActiveModeRow,
+  seed: NonNullable<ControlStoreConformanceOptions['seed']>
+) {
+  // Later than every other fixture, so activeAt isolates these rows.
+  const activeAt = '2030-01-01T00:00:00.000Z'
+  const row = (second: number, change: Partial<ModeRow> = {}) =>
+    ({
+      ...fixture,
+      actorId: randomUUID(),
+      modeId: randomUUID(),
+      lastTransitionId: randomUUID(),
+      updatedAt: `2030-01-01T00:00:0${second}.000Z`,
+      startedAt: `2030-01-01T00:00:0${second}.000Z`,
+      expiresAt: '2030-01-01T00:15:00.000Z',
+      ...change,
+    }) as ModeRow
+  const saturated = row(0, { revision: Number.MAX_SAFE_INTEGER })
+  const first = row(1)
+  const malformed = row(2, { actorStampHash: 'not-a-hash' })
+  const second = row(3)
+  for (const seeded of [saturated, first, malformed, second]) await seed(store, seeded)
+  const skipped: unknown[] = []
+  const batch = await store.activeBatch({
+    limit: 2,
+    activeAt,
+    onSkipped: (owner) => skipped.push(owner),
+  })
+  assert.deepEqual(batch, [first, second], 'activeBatch skips saturated and malformed rows')
+  const owner = ({ namespace, actorId, actorIncarnation }: ModeRow) =>
+    JSON.stringify([namespace, actorId, actorIncarnation])
+  assert.deepEqual(
+    skipped.map((value) => owner(value as ModeRow)).sort(),
+    [saturated, malformed].map(owner).sort(),
+    'activeBatch reports the owner of each skipped row'
+  )
+}
+
 /** Exercises the portable control store contract. */
 class ControlStoreConformance {
   /**
    * Run against a fresh, isolated store. SQL connection/race and rollback tests supplement this contract.
+   * Pass `seed` to check skipped active rows and `transaction` to check `readForUpdate`.
    *
    * @example
    * ```ts
    * await controlStoreConformance.assert(async () => new MemoryControlStore())
    * ```
    */
-  async assert(createStore: () => Promise<ControlStore>): Promise<void> {
+  async assert(
+    createStore: () => Promise<ControlStore>,
+    options: ControlStoreConformanceOptions = {}
+  ): Promise<void> {
     const store = await createStore()
     const owner: OwnerKey = {
       namespace: 'conformance',
@@ -443,6 +507,15 @@ class ControlStoreConformance {
     assert.deepEqual(activeSnapshots, activeRows.slice(0, 2))
     activeSnapshots[0].revision = 999
     assert.deepEqual(await store.activeBatch({ limit: 10 }), activeRows)
+    // activeAt keeps only modes that expire strictly after it.
+    assert.deepEqual(
+      await store.activeBatch({ limit: 10, activeAt: '2026-01-01T00:15:00.000Z' }),
+      activeRows.slice(3)
+    )
+    assert.deepEqual(
+      await store.activeBatch({ limit: 10, activeAt: '2026-01-01T00:14:59.999Z' }),
+      activeRows
+    )
     assert.equal(await store.pruneEvents({ before: '2026-01-01T00:00:00.000Z', limit: 10 }), 0)
     assert.equal(await store.pruneEvents({ before: '2026-01-01T00:00:02.000Z', limit: 1 }), 1)
     assert.equal(await store.pruneEvents({ before: '2026-01-01T00:00:02.000Z', limit: 10 }), 1)
@@ -480,6 +553,8 @@ class ControlStoreConformance {
     assert.deepEqual(unreasonedResult, { status: 'applied', transitionId: unreasonedId })
     assert.deepEqual(await store.read(unreasonedOwner), unreasoned)
     await assertLifecycle(store, unreasoned)
+    await assertReadForUpdate(store, unreasoned, options)
+    if (options.seed) await assertSkippedRows(store, unreasoned, options.seed)
   }
 }
 
@@ -495,7 +570,9 @@ class ControlStoreConformance {
  * import { test } from '@japa/runner'
  *
  * test('isolated support store contract', async () => {
- *   await controlStoreConformance.assert(async () => new MemoryControlStore())
+ *   await controlStoreConformance.assert(async () => new MemoryControlStore(), {
+ *     seed: async (store, row) => (store as MemoryControlStore).seed(row),
+ *   })
  * })
  * ```
  */
