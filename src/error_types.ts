@@ -16,20 +16,14 @@ export type MasqueradeBlockedBy = 'sensitive' | 'view_only' | 'mutation_not_allo
 export type MasqueradeSetupErrorCode =
   'E_MASQUERADE_INVALID_CONFIGURATION' | 'E_MASQUERADE_INVALID_STORE'
 
-/** The configuration field named by a setup exception. */
+/**
+ * The configuration field named by `.field` on a setup exception: a missing `authority` or
+ * `permissions`, or a store that is absent, test-only or lacks a method its caller needs. Every
+ * other field check throws core `InvalidArgumentsException` with the field in its message.
+ */
 export type MasqueradeSetupErrorField =
-  | 'config'
-  | 'logger'
   | 'authority'
-  | 'authority.namespace'
-  | 'authority.guard'
-  | 'authority.incarnation'
-  | 'authority.inspectAccount'
-  | 'authority.inspectAccountInTransaction'
   | 'permissions'
-  | 'permissions.canMasquerade'
-  | 'permissions.canEdit'
-  | 'permissions.canUseRequest'
   | 'store'
   | 'store.testOnly'
   | 'store.read'
@@ -39,9 +33,3 @@ export type MasqueradeSetupErrorField =
   | 'store.expiredBatch'
   | 'store.activeBatch'
   | 'store.pruneEvents'
-  | 'durationSeconds'
-  | 'maxDurationSeconds'
-  | 'reason'
-  | 'contextEnforcement'
-  | 'retention'
-  | 'retention.days'

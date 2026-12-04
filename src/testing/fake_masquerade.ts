@@ -1,8 +1,7 @@
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { ApplicationService } from '@adonisjs/core/types'
 import { MasqueradeFakes } from '../masquerade_fakes.ts'
-import type { MasqueradeOverrides } from '../masquerade_fakes.ts'
-import type { MasqueradeFake } from '../masquerade_fake_scope.ts'
+import type { MasqueradeFake, MasqueradeOverrides } from '../types.ts'
 
 /**
  * Install scoped method overrides on the application's masquerade service for a test.

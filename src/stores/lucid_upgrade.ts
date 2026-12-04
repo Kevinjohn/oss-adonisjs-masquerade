@@ -5,9 +5,10 @@ import { createMasqueradeEventsTableV1 } from './lucid_events_table.ts'
 import { createMasqueradeModesTableV1 } from './lucid_modes_table.ts'
 import { fingerprintModeId } from '../transition_validation.ts'
 import { eventsTableChecks, modesTableChecks, type TableCheck } from './lucid_table_checks.ts'
+import { MASQUERADE_EVENTS_TABLE, MASQUERADE_MODES_TABLE } from './lucid_table_names.ts'
 
-const MODES = 'masquerade_modes'
-const EVENTS = 'masquerade_events'
+const MODES = MASQUERADE_MODES_TABLE
+const EVENTS = MASQUERADE_EVENTS_TABLE
 const FINGERPRINT = 'ended_mode_fingerprint'
 // Before 0.12 a no-op control on an idle row recorded the mode ID that row had ended. The current
 // ledger records none, and the events lifecycle check requires that.

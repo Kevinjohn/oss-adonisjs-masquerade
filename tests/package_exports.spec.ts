@@ -93,6 +93,8 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
     assert.isFunction(native.stampFrom)
     assert.isFunction(lucid.createMasqueradeModesTableV1)
     assert.isFunction(lucid.createMasqueradeEventsTableV1)
+    assert.equal(lucid.MASQUERADE_MODES_TABLE, 'masquerade_modes')
+    assert.equal(lucid.MASQUERADE_EVENTS_TABLE, 'masquerade_events')
     assert.isFunction(lucid.UpgradeMasqueradeTablesV1)
     for (const retired of [
       'createMasqueradeSchemaV1',
