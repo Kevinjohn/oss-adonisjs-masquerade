@@ -17,6 +17,8 @@ import { effectiveSessionGuard } from '../../src/auth/main.ts'
 export async function nativeRuntimeFixture(
   options: {
     store?: ControlStore
+    /** How many store factory calls throw before the factory returns the store. */
+    failedStoreOpens?: number
     logger?: MasqueradeConfig<User, HttpContext>['logger']
     missingRaw?: boolean
     rawDefault?: boolean
@@ -57,6 +59,8 @@ export async function nativeRuntimeFixture(
       : { authority: native.authority }),
     store: async () => {
       storeCreations++
+      if (storeCreations <= (options.failedStoreOpens ?? 0))
+        throw new Error('Peter Parker store unavailable')
       return options.store ?? f.store
     },
   }
