@@ -62,6 +62,7 @@ export function validateTransition(
   return next.state === 'idle' ? fingerprintModeId(mode.modeId) : null
 }
 
-function fingerprintModeId(modeId: string): string {
+/** The storage-only fingerprint of an ended mode ID, kept on its idle row. */
+export function fingerprintModeId(modeId: string): string {
   return createHash('sha256').update(modeId).digest('hex')
 }

@@ -2,7 +2,6 @@ import { test } from '@japa/runner'
 import type { TestContext } from '@japa/runner/core'
 import testUtils from '@adonisjs/core/services/test_utils'
 import limiter from '@adonisjs/limiter/services/main'
-import db from '@adonisjs/lucid/services/db'
 import User from '#models/user'
 import { demoAccounts, resetDemoAccounts, seedDemoAccounts } from '#services/demo_accounts'
 import {
@@ -40,6 +39,7 @@ test.group('JSON support browser client', (group) => {
   test('uses JSON controls and effective customer routes to persist and reverse a preference', async ({
     browserContext,
     assert,
+    db,
   }) => {
     const page = await browserContext.newPage()
     await signIn(page)
@@ -84,15 +84,13 @@ test.group('JSON support browser client', (group) => {
         rejectedCsrf.status === 403
     )
     assert.notInclude(rejectedCsrf.contentType, 'application/json')
-    assert.isNull(await db.from('demo_preferences').where('user_id', customer.id).first())
+    await db.assertMissing('demo_preferences', { user_id: customer.id })
     await page.getByRole('button', { name: 'Save preference' }).click()
     await page.getByText('Action completed.', { exact: false }).waitFor()
-    let saved = await db.from('demo_preferences').where('user_id', customer.id).first()
-    assert.equal(saved?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: customer.id, email_updates: true })
     await page.getByRole('button', { name: 'Try sensitive action' }).click()
     await page.getByText('This action is blocked', { exact: false }).waitFor()
-    saved = await db.from('demo_preferences').where('user_id', customer.id).first()
-    assert.equal(saved?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: customer.id, email_updates: true })
     await page.getByRole('button', { name: 'Stop support mode' }).click()
     await page.getByText('No support mode is active.', { exact: false }).waitFor()
     assert.equal(await page.locator('#json-preference').isHidden(), true)

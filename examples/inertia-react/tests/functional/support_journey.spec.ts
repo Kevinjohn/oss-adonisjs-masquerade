@@ -2,7 +2,6 @@ import { test } from '@japa/runner'
 import { mock } from 'node:test'
 import User from '#models/user'
 import testUtils from '@adonisjs/core/services/test_utils'
-import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { cleanUsers, createUsers } from '#tests/helpers/users'
 import {
@@ -93,6 +92,7 @@ test.group('Inertia support journey', (group) => {
   test('uses raw controls and admitted customer data, and rejects sensitive or stale intent', async ({
     client,
     assert,
+    db,
   }) => {
     const { actor, target } = await createUsers()
     const idle = await client.get('/masquerade').loginAs(actor)
@@ -134,8 +134,7 @@ test.group('Inertia support journey', (group) => {
       .form({ emailUpdates: '1', _masqueradeContext: activeToken })
       .loginAs(actor)
     preference.assertStatus(302)
-    const savedPreference = await db.from('demo_preferences').where('user_id', target.id).first()
-    assert.equal(savedPreference?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: target.id, email_updates: true })
 
     const sensitive = await client
       .post('/support/customer/sensitive')
@@ -152,8 +151,7 @@ test.group('Inertia support journey', (group) => {
       .withFlashMessages(sensitive.flashMessages())
       .loginAs(actor)
     assert.equal(pageData(sensitiveRecovery.text()).props.title, 'Sensitive action is unavailable')
-    const afterSensitive = await db.from('demo_preferences').where('user_id', target.id).first()
-    assert.equal(afterSensitive?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: target.id, email_updates: true })
 
     const stopped = await client
       .post('/support/stop')
@@ -168,11 +166,14 @@ test.group('Inertia support journey', (group) => {
       .form({ emailUpdates: '0', _masqueradeContext: activeToken })
       .loginAs(actor)
     stale.assertStatus(409)
-    const afterStale = await db.from('demo_preferences').where('user_id', target.id).first()
-    assert.equal(afterStale?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: target.id, email_updates: true })
   })
 
-  test('view-only start blocks the edit and renders the host page', async ({ client, assert }) => {
+  test('view-only start blocks the edit and renders the host page', async ({
+    client,
+    assert,
+    db,
+  }) => {
     const { actor, target } = await createUsers()
     const idle = await client.get('/masquerade').loginAs(actor)
     const start = await client
@@ -215,12 +216,13 @@ test.group('Inertia support journey', (group) => {
       pageData(recovery.text()).props.message,
       'This support mode can read customer information but cannot change it.'
     )
-    assert.isNull(await db.from('demo_preferences').where('user_id', target.id).first())
+    await db.assertMissing('demo_preferences', { user_id: target.id })
   })
 
   test('rejects missing idle context and old A intent after stopping and starting B', async ({
     client,
     assert,
+    db,
   }) => {
     const { actor, target: customerA } = await createUsers()
     const { target: customerB } = await createUsers()
@@ -273,10 +275,10 @@ test.group('Inertia support journey', (group) => {
       .form({ emailUpdates: '1', _masqueradeContext: tokenA })
       .loginAs(actor)
     stale.assertStatus(409)
-    assert.isNull(await db.from('demo_preferences').where('user_id', customerB.id).first())
+    await db.assertMissing('demo_preferences', { user_id: customerB.id })
   })
 
-  test('rejects an intent at the exact fixed deadline', async ({ client, assert }) => {
+  test('rejects an intent at the exact fixed deadline', async ({ client, db }) => {
     const { actor, target } = await createUsers()
     const current = Date.now()
     mock.timers.enable({ apis: ['Date'], now: current })
@@ -302,7 +304,7 @@ test.group('Inertia support journey', (group) => {
         .form({ emailUpdates: '1', _masqueradeContext: started.body().contextToken })
         .loginAs(actor)
       denied.assertStatus(409)
-      assert.isNull(await db.from('demo_preferences').where('user_id', target.id).first())
+      await db.assertMissing('demo_preferences', { user_id: target.id })
     } finally {
       setMasqueradeTestTime(undefined)
       mock.timers.reset()
