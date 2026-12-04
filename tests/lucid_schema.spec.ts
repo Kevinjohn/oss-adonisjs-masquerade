@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { sqlFixture } from './helpers/sql_store.ts'
 import type { BaseSchema } from '@adonisjs/lucid/schema'
+import { MASQUERADE_EVENTS_TABLE, MASQUERADE_MODES_TABLE } from '../src/stores/lucid.ts'
 
 test('the v1 table migrations independently create indexed tables and roll them back', async ({
   assert,
@@ -20,7 +21,7 @@ test('the v1 table migrations independently create indexed tables and roll them 
       )
       // The leading Core stub directive selects the generated filename; execute the migration body here.
       assert.match(stub, /^\{\{\{[\s\S]*?exports\(\{ to: app\.migrationsPath/)
-      assert.include(stub, `protected tableName = 'masquerade_${table}'`)
+      assert.include(stub, `protected tableName = MASQUERADE_${table.toUpperCase()}_TABLE`)
       const migrationBody = stub.replace(/^\{\{\{[\s\S]*?\}\}\}\r?\n/, '')
       const source = migrationBody
         .replace(
@@ -45,6 +46,12 @@ test('the v1 table migrations independently create indexed tables and roll them 
       assert.isTrue(await f.client.schema.hasTable(`masquerade_${table}`))
       if (table === 'modes') assert.isFalse(await f.client.schema.hasTable('masquerade_events'))
     }
+    // The store reads and prunes the tables the generated migrations name with its constants.
+    assert.equal(MASQUERADE_MODES_TABLE, 'masquerade_modes')
+    assert.equal(MASQUERADE_EVENTS_TABLE, 'masquerade_events')
+    const owner = { namespace: 'test', actorId: 'a', actorIncarnation: 'a' }
+    assert.isNull(await f.store.read(owner))
+    assert.equal(await f.store.pruneEvents({ before: '2026-01-01T00:00:00.000Z', limit: 1 }), 0)
 
     let ownerColumns: string[]
     let indexNames: string[]

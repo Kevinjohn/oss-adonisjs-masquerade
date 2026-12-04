@@ -45,16 +45,26 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
     assert.notProperty(root, 'MasqueradeError')
     assert.notProperty(root, 'MasqueradeSetupError')
     assert.deepEqual(Object.keys(root.errors).sort(), [
+      'E_MASQUERADE_ACCOUNT_KIT_ROUTES',
       'E_MASQUERADE_ACTION_BLOCKED',
+      'E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED',
       'E_MASQUERADE_ALREADY_ACTIVE',
+      'E_MASQUERADE_AUTHORITY_FAILED',
+      'E_MASQUERADE_CLOCK_INVALID',
       'E_MASQUERADE_CONTEXT_CHANGED',
       'E_MASQUERADE_CONTEXT_REQUIRED',
+      'E_MASQUERADE_GUARD_WIRING',
       'E_MASQUERADE_INVALID_CONFIGURATION',
       'E_MASQUERADE_INVALID_INPUT',
+      'E_MASQUERADE_INVALID_MODE_ROW',
       'E_MASQUERADE_INVALID_STORE',
+      'E_MASQUERADE_INVALID_TRANSITION',
       'E_MASQUERADE_NOT_ALLOWED',
+      'E_MASQUERADE_PERMISSION_FAILED',
       'E_MASQUERADE_PRUNE_PROGRESS',
+      'E_MASQUERADE_STOP_CONFLICT',
       'E_MASQUERADE_STOP_PROGRESS',
+      'E_MASQUERADE_STORE_UNAVAILABLE',
       'E_MASQUERADE_UNAUTHENTICATED',
       'E_MASQUERADE_UNAVAILABLE',
       'E_MASQUERADE_UNKNOWN_ACTOR_ACCOUNT',
@@ -83,6 +93,9 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
     assert.isFunction(native.stampFrom)
     assert.isFunction(lucid.createMasqueradeModesTableV1)
     assert.isFunction(lucid.createMasqueradeEventsTableV1)
+    assert.equal(lucid.MASQUERADE_MODES_TABLE, 'masquerade_modes')
+    assert.equal(lucid.MASQUERADE_EVENTS_TABLE, 'masquerade_events')
+    assert.isFunction(lucid.UpgradeMasqueradeTablesV1)
     for (const retired of [
       'createMasqueradeSchemaV1',
       'dropMasqueradeSchemaV1',

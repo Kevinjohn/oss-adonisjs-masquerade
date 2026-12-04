@@ -44,6 +44,7 @@ test('native authority uses provider canonical identity rather than model id and
 
 import { errors } from '@adonisjs/auth'
 import { errorCode } from './helpers/core.ts'
+import { errors as masqueradeErrors } from '../index.ts'
 
 test('native adapter rejects malformed canonical identifiers and preserves native authentication errors', async ({
   assert,
@@ -88,13 +89,19 @@ test('native adapter rejects malformed canonical identifiers and preserves nativ
     10n ** 256n,
   ]) {
     identifier = malformed
-    assert.equal(await errorCode(() => native.authenticateActor(ctx)), 'E_MASQUERADE_UNAVAILABLE')
+    await assert.rejects(
+      () => native.authenticateActor(ctx),
+      masqueradeErrors.E_MASQUERADE_AUTHORITY_FAILED
+    )
   }
   identifier = 'a'
   failure = new errors.E_UNAUTHORIZED_ACCESS('Missing credential', { guardDriverName: 'session' })
   await assert.rejects(() => native.authenticateActor(ctx), 'Missing credential')
   failure = new Error('native infrastructure failed')
-  assert.equal(await errorCode(() => native.authenticateActor(ctx)), 'E_MASQUERADE_UNAVAILABLE')
+  await assert.rejects(
+    () => native.authenticateActor(ctx),
+    masqueradeErrors.E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED
+  )
 })
 
 test('native adapter retains configured namespace/guard and callback receivers', async ({

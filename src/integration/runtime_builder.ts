@@ -2,7 +2,7 @@ import { MasqueradeCallbackRegistration } from '../callback_registration.ts'
 import type { MasqueradeFakes } from '../masquerade_fakes.ts'
 import { NativeAdapter } from './native_adapter.ts'
 import { debugLogger, reportObserverError } from '../debug.ts'
-import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import { E_MASQUERADE_GUARD_WIRING } from '../errors.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type {} from '@adonisjs/auth/auth_provider'
 import type { GuardContract } from '@adonisjs/auth/types'
@@ -15,7 +15,7 @@ import { createMasqueradeService } from '../service.ts'
 import { admitOnce } from '../request_admission.ts'
 import { checkActiveMode } from '../active_mode.ts'
 import { authenticateActorIdentity } from '../actor_identity.ts'
-import type { RequestAdmission } from '../types.ts'
+import type { ControlStore, RequestAdmission } from '../types.ts'
 import type { MasqueradePermissions, NativeAuthority, OwnerKey } from '../types.ts'
 import type { MasqueradeRoutesOptions, NativeRuntimeAdapter } from '../types.ts'
 import { MasqueradeRuntime } from './runtime.ts'
@@ -24,6 +24,8 @@ import type { NativeGuardDriver } from './guard_registration.ts'
 import { routeGuards } from './route_guards.ts'
 import { selectRouteGuard } from './route_guard_selection.ts'
 import { mountControlRoutes } from '../http/control_routes.ts'
+import { openedControlStore } from '../control_store_lifetime.ts'
+import type { ControlStoreOpener } from '../control_store.ts'
 
 type TransitionName =
   'masquerade:started' | 'masquerade:stopped' | 'masquerade:expired' | 'masquerade:invalidated'
@@ -183,13 +185,13 @@ export async function createRuntime(
         selected.kind !== 'ambiguous' && Object.hasOwn(wiring.rawAdapters, selected.raw)
           ? wiring.rawAdapters[selected.raw]
           : undefined
-      if (!adapter) throw new E_MASQUERADE_UNAVAILABLE()
+      if (!adapter) throw new E_MASQUERADE_GUARD_WIRING()
       if (selected.kind === 'effective') {
         // The middleware can admit a request before named Auth runs. Construct the selected
         // facades with the real request now, and verify the actual raw guard before any store read.
         for (const name of routeGuards(ctx.route, wiring.effectiveGuardName)) {
           const driver = wiring.effectiveDrivers[name]
-          if (!driver) throw new E_MASQUERADE_UNAVAILABLE()
+          if (!driver) throw new E_MASQUERADE_GUARD_WIRING()
           const rawGuard = wiring.effectiveRawGuards[name]
           for (const guard of [name, rawGuard]) {
             const fields = {
@@ -207,14 +209,14 @@ export async function createRuntime(
                 { ...fields, error: error instanceof Error ? error.message : String(error) },
                 'Masquerade could not construct a guard for the effective route'
               )
-              throw new E_MASQUERADE_UNAVAILABLE()
+              throw new E_MASQUERADE_GUARD_WIRING()
             }
             if (actualDriver !== driver) {
               ctx.logger?.error(
                 { ...fields, expectedDriver: driver, actualDriver },
                 'Masquerade effective guard and its raw guard use different drivers'
               )
-              throw new E_MASQUERADE_UNAVAILABLE()
+              throw new E_MASQUERADE_GUARD_WIRING()
             }
           }
         }
@@ -235,6 +237,7 @@ type InternalService = MasqueradeRuntime['service'] & {
   [admitOnce](ctx: HttpContext): Promise<RequestAdmission<unknown>>
   [checkActiveMode](owner: OwnerKey): Promise<boolean>
   [authenticateActorIdentity](ctx: HttpContext): Promise<{ id: string; incarnation: string }>
+  [openedControlStore]: ControlStoreOpener
 }
 
 class BootedMasqueradeRuntime extends MasqueradeRuntime {
@@ -278,6 +281,10 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
     return this.#internal[authenticateActorIdentity](ctx)
   }
 
+  [openedControlStore]<K extends keyof ControlStore>(required: readonly K[]) {
+    return this.#internal[openedControlStore](required)
+  }
+
   registerRoutes<Guard extends string>(router: Router, options: MasqueradeRoutesOptions<Guard>) {
     return mountControlRoutes(router, options, (guard) => {
       if (this.effectiveGuardNames.includes(guard))
@@ -288,4 +295,18 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
         throw new InvalidArgumentsException(`registerRoutes guard ${guard} has no native adapter`)
     })
   }
+}
+
+/**
+ * Lend the runtime's opened control store to an operator command, so a `startApp` command opens
+ * the store once per process. Returns undefined when the application bound no runtime, or a
+ * runtime this package did not build; the command then opens the store from its config.
+ */
+export async function runtimeStoreOpener(
+  app: ApplicationService
+): Promise<ControlStoreOpener | undefined> {
+  if (!app.container.hasBinding('masquerade.runtime')) return undefined
+  const runtime = await app.container.make('masquerade.runtime')
+  if (!(runtime instanceof BootedMasqueradeRuntime)) return undefined
+  return (required) => runtime[openedControlStore](required)
 }

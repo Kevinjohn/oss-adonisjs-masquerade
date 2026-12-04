@@ -4,6 +4,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { pruneMasquerade, DEFAULT_PRUNE_BATCH_SIZE, MAX_PRUNE_BATCH_SIZE } from '../src/prune.ts'
 import { resolveMasqueradeConfig } from '../src/define_config.ts'
+import { runtimeStoreOpener } from '../src/integration/runtime_builder.ts'
 
 /** Expire outdated modes and apply the configured audit-event retention permissions. */
 export default class PruneCommand extends BaseCommand {
@@ -33,6 +34,7 @@ export default class PruneCommand extends BaseCommand {
         emitter: { emit: (name, event) => emitter.emit(name, event) },
         logger: config.logger ?? debugLogger,
         observerErrorHandler: reportObserverError,
+        openStore: await runtimeStoreOpener(this.app),
       },
       { batchSize }
     )
@@ -41,10 +43,7 @@ export default class PruneCommand extends BaseCommand {
 
   completed(): boolean {
     if (!(this.error instanceof E_MASQUERADE_PRUNE_PROGRESS)) return false
-    const { phase, completed, indeterminate } = this.error
-    this.logger.error(
-      `Prune failed during ${phase}: confirmed expired ${completed.expired} mode(s); confirmed deleted ${completed.eventsDeleted} event(s).${indeterminate ? ' The failed operation may also have committed.' : ''}`
-    )
+    this.logger.error(this.error.message)
     return true
   }
 }

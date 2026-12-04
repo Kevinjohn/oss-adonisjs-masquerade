@@ -1,12 +1,16 @@
-import { MasqueradeRequestException } from './errors.ts'
 import {
   E_MASQUERADE_ACTION_BLOCKED,
   E_MASQUERADE_ALREADY_ACTIVE,
+  E_MASQUERADE_AUTHORITY_FAILED,
   E_MASQUERADE_CONTEXT_CHANGED,
   E_MASQUERADE_INVALID_INPUT,
+  E_MASQUERADE_INVALID_TRANSITION,
   E_MASQUERADE_NOT_ALLOWED,
+  E_MASQUERADE_PERMISSION_FAILED,
+  E_MASQUERADE_STORE_UNAVAILABLE,
   E_MASQUERADE_UNAVAILABLE,
   E_MASQUERADE_UNKNOWN_COMMIT,
+  MasqueradeRequestException,
 } from './errors.ts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
@@ -15,7 +19,8 @@ import type { CompleteMasqueradeConfig } from './define_config.ts'
 import { buildContextToken } from './context_token.ts'
 import { isModeExpired, readModeTimestamp } from './mode_lifecycle.ts'
 import { buildAdmittedProjection, buildModeView } from './mode_projection.ts'
-import { openControlStore } from './control_store.ts'
+import { ControlStoreLifetime, openedControlStore } from './control_store_lifetime.ts'
+import { requireStoreCapabilities } from './control_store.ts'
 import { requireStartSelection } from './start_input.ts'
 import { requireControlFields, requireControlToken } from './control_fields.ts'
 import { hashSecurityStamp } from './security_stamp.ts'
@@ -36,6 +41,8 @@ import type { RequestAdmission } from './types.ts'
 import type {
   ActiveModeRow,
   AuditEvent,
+  AuditOutcomeCode,
+  ControlStore,
   ControlOutcomeKind,
   RequestControlStore,
   EventKind,
@@ -54,7 +61,9 @@ import type {
 
 /**
  * Create the core service shared by the provider, guards, controllers and commands. The config
- * and required dependencies are validated before opening the control store.
+ * and required dependencies are validated before opening the control store. After a store
+ * operation fails, the next operation reopens the store through `config.store`; the failed
+ * operation itself is not retried.
  *
  * Injection points on `dependencies`: `authenticateActor` resolves the native actor from the raw
  * guard (SPEC I01); `emitter`, `logger` and `observerErrorHandler` receive committed events and
@@ -63,7 +72,8 @@ import type {
  *
  * @throws `E_MASQUERADE_INVALID_CONFIGURATION` for an invalid config, or
  *   `E_MASQUERADE_INVALID_STORE` for a store that is missing methods or test-only outside tests.
- * @throws `E_MASQUERADE_UNAVAILABLE` when the store factory throws.
+ * @throws `E_MASQUERADE_STORE_UNAVAILABLE` (code `E_MASQUERADE_UNAVAILABLE`) when the store
+ *   factory throws.
  * @throws {InvalidArgumentsException} When `authenticateActor` or an observer or diagnostic port is missing.
  *
  * @example
@@ -101,9 +111,9 @@ export async function createMasqueradeService<User, Request extends object>(
     typeof dependencies.observerErrorHandler !== 'function'
   )
     throw new InvalidArgumentsException('Observer and diagnostic ports required')
-  let store: RequestControlStore
+  let stores: ServiceStores
   try {
-    store = await openControlStore(validated.store, dependencies.environment, [
+    stores = await ControlStoreLifetime.open(validated.store, dependencies.environment, [
       'read',
       'compareAndSet',
       'recordControlOutcome',
@@ -112,14 +122,15 @@ export async function createMasqueradeService<User, Request extends object>(
     reportDiagnostic(dependencies, 'store', 'open', 'E_MASQUERADE_UNAVAILABLE')
     throw error
   }
-  return new CoreService(validated, dependencies, store)
+  return new CoreService(validated, dependencies, stores)
 }
 
+type ServiceStores = ControlStoreLifetime<'read' | 'compareAndSet' | 'recordControlOutcome'>
 type AuditEventInput<Kind extends EventKind> = {
   owner: OwnerKey
   row: ModeRow | null
   kind: Kind
-  outcomeCode: string
+  outcomeCode: AuditOutcomeCode<Kind>
   reason?: string
 }
 type TransactionScope<User> = {
@@ -142,12 +153,14 @@ type StartPhase =
 type StopPhase = ControlReadPhase | { kind: 'no_op' }
 
 type ControlOutcomeInput = {
-  owner: OwnerKey
-  row: ModeRow | null
-  kind: ControlOutcomeKind
-  outcomeCode: string
-  attempted?: AttemptedStart
-}
+  [Kind in ControlOutcomeKind]: {
+    owner: OwnerKey
+    row: ModeRow | null
+    kind: Kind
+    outcomeCode: AuditOutcomeCode<Kind>
+    attempted?: AttemptedStart
+  }
+}[ControlOutcomeKind]
 
 /**
  * Ordered orchestration of the SPEC §6.4 transition table. Admission, transitions, audit emission
@@ -159,15 +172,15 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
   #admissionsByRequest = new WeakMap<Request, AdmissionState<User>>()
   #config: CompleteMasqueradeConfig<User, Request, RequestControlStore>
   #dependencies: ServiceDependencies<User, Request>
-  #store: RequestControlStore
+  #stores: ServiceStores
   constructor(
     config: CompleteMasqueradeConfig<User, Request, RequestControlStore>,
     dependencies: ServiceDependencies<User, Request>,
-    store: RequestControlStore
+    stores: ServiceStores
   ) {
     this.#config = config
     this.#dependencies = dependencies
-    this.#store = store
+    this.#stores = stores
   }
   #readCurrentTimestamp(): string {
     return readModeTimestamp(this.#dependencies.clock)
@@ -182,7 +195,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         'security_stamp',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_AUTHORITY_FAILED()
     }
   }
   async #authenticateActor(request: Request): Promise<Subject<User>> {
@@ -191,7 +204,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     try {
       return requireValidSubject(subject, this.#config.authority)
     } catch {
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_AUTHORITY_FAILED()
     }
   }
   #buildOwnerKey(actor: Subject<User>): OwnerKey {
@@ -203,11 +216,17 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
   }
   async #read(owner: OwnerKey): Promise<ModeRow | null> {
     try {
-      return requireValidModeRow(await this.#store.read(owner), owner)
+      return requireValidModeRow(await this.#stores.run((store) => store.read(owner)), owner)
     } catch {
       reportDiagnostic(this.#dependencies, 'store', 'read', 'E_MASQUERADE_UNAVAILABLE')
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_STORE_UNAVAILABLE()
     }
+  }
+  /** The opened store, reopened after a failure, checked for the operator's capabilities. */
+  async [openedControlStore]<K extends keyof ControlStore>(
+    required: readonly K[]
+  ): Promise<RequestControlStore & Pick<ControlStore, K>> {
+    return requireStoreCapabilities(await this.#stores.current(), required)
   }
   async [checkActiveMode](owner: OwnerKey): Promise<boolean> {
     if (
@@ -215,7 +234,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       typeof owner.actorId !== 'string' ||
       typeof owner.actorIncarnation !== 'string'
     )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_INVALID_TRANSITION()
     const row = await this.#read(owner)
     if (row?.state !== 'active') return false
     advanceRevision(row)
@@ -272,15 +291,16 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         delete event.access
         Object.assign(event, attempted)
       }
-      await this.#store.recordControlOutcome(event)
-    } catch {
+      await this.#stores.run((store) => store.recordControlOutcome(event))
+    } catch (error) {
       reportDiagnostic(
         this.#dependencies,
         'store',
         'record_control_outcome',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      if (error instanceof E_MASQUERADE_INVALID_TRANSITION) throw error
+      throw new E_MASQUERADE_STORE_UNAVAILABLE()
     }
   }
   async #commit(
@@ -291,12 +311,14 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
   ): Promise<void> {
     let outcome: 'applied' | 'conflict'
     try {
-      outcome = await commitTransition(this.#store, this.#dependencies, {
-        owner,
-        expected: previous?.revision ?? null,
-        next,
-        event,
-      })
+      outcome = await this.#stores.run((store) =>
+        commitTransition(store, this.#dependencies, {
+          owner,
+          expected: previous?.revision ?? null,
+          next,
+          event,
+        })
+      )
     } catch (error) {
       if (!(error instanceof E_MASQUERADE_UNKNOWN_COMMIT))
         reportDiagnostic(this.#dependencies, 'store', 'compare_and_set', 'E_MASQUERADE_UNAVAILABLE')
@@ -307,11 +329,11 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       throw new E_MASQUERADE_CONTEXT_CHANGED()
     }
   }
-  async #clear(
+  async #clear<Kind extends 'stopped' | 'expired' | 'invalidated'>(
     owner: OwnerKey,
     row: ActiveModeRow,
-    kind: 'stopped' | 'expired' | 'invalidated',
-    code: string
+    kind: Kind,
+    code: AuditOutcomeCode<Kind>
   ): Promise<IdleModeRow> {
     const event = this.#createAuditEvent({ owner, row, kind, outcomeCode: code })
     const next = createIdleRowAfterTransition(row, event)
@@ -327,7 +349,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       const snapshot = await inspectAccount(id)
       if (!snapshot) return null
       requireValidSubject(snapshot.subject, this.#config.authority)
-      if (typeof snapshot.active !== 'boolean') throw new E_MASQUERADE_UNAVAILABLE()
+      if (typeof snapshot.active !== 'boolean') throw new E_MASQUERADE_AUTHORITY_FAILED()
       return snapshot
     } catch {
       reportDiagnostic(
@@ -336,7 +358,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         'inspect_account',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_AUTHORITY_FAILED()
     }
   }
   #isEligibleActor(
@@ -376,7 +398,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         'can_masquerade',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_PERMISSION_FAILED()
     }
   }
   async #assertRequestPermission(
@@ -396,7 +418,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         'can_use_request',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_PERMISSION_FAILED()
     }
     if (allowed !== true) {
       reportDiagnostic(
@@ -425,7 +447,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       return allowed
     } catch {
       reportDiagnostic(this.#dependencies, 'permissions', 'can_edit', 'E_MASQUERADE_UNAVAILABLE')
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_PERMISSION_FAILED()
     }
   }
   async status(request: Request): Promise<ModeView> {
@@ -650,7 +672,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
         'inspect_account',
         'E_MASQUERADE_UNAVAILABLE'
       )
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_AUTHORITY_FAILED()
     }
     const result = await this.#checkActiveAdmission(actor, row, request, {
       transaction,
@@ -661,12 +683,15 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
   }
   async #readForUpdate(owner: OwnerKey, transaction: unknown): Promise<ModeRow | null> {
     try {
-      if (!this.#store.readForUpdate) throw new E_MASQUERADE_UNAVAILABLE()
-      return requireValidModeRow(await this.#store.readForUpdate(owner, transaction), owner)
+      // A store without the capability is a setup fault, not a failure that a reopen can mend.
+      const { readForUpdate } = await this.#stores.current()
+      if (!readForUpdate) throw new E_MASQUERADE_STORE_UNAVAILABLE()
+      const row = await this.#stores.run((store) => readForUpdate.call(store, owner, transaction))
+      return requireValidModeRow(row, owner)
     } catch (error) {
       if (error instanceof InvalidArgumentsException) throw error
       reportDiagnostic(this.#dependencies, 'store', 'read_for_update', 'E_MASQUERADE_UNAVAILABLE')
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_STORE_UNAVAILABLE()
     }
   }
   async [admitOnce](request: Request): Promise<RequestAdmission<User>> {
@@ -705,7 +730,10 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       }
     }
     const { code } = result
-    const idle = await this.#clear(owner, row, code === 'expired' ? 'expired' : 'invalidated', code)
+    const idle =
+      code === 'expired'
+        ? await this.#clear(owner, row, 'expired', code)
+        : await this.#clear(owner, row, 'invalidated', code)
     return {
       kind: 'rejected',
       cause: new E_MASQUERADE_CONTEXT_CHANGED(),

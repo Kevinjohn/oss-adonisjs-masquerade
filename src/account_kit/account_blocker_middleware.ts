@@ -1,6 +1,9 @@
 import { NativeAdapter } from '../integration/native_adapter.ts'
-import { MasqueradeRequestException } from '../errors.ts'
-import { E_MASQUERADE_ACTION_BLOCKED, E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import {
+  E_MASQUERADE_ACTION_BLOCKED,
+  E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED,
+  MasqueradeRequestException,
+} from '../errors.ts'
 import type { HttpContext } from '@adonisjs/core/http'
 import { resolveAccountOwner } from './account_owner.ts'
 import { resolveRuntime } from '../integration/runtime.ts'
@@ -44,12 +47,12 @@ export default class AccountKitAccountBlocker {
       raw = ctx.auth.use(adapter.managedGuard.name as never) as GuardContract<unknown>
       authenticated = await raw.check()
     } catch {
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
     }
     if (!authenticated) return next()
     try {
       const user = raw.user
-      if (!user) throw new E_MASQUERADE_UNAVAILABLE()
+      if (!user) throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
       const account = await adapter.provider.createUserForGuard(user)
       const { id: actorId, incarnation } = resolveAccountOwner(
         adapter.authority.incarnation,
@@ -67,7 +70,7 @@ export default class AccountKitAccountBlocker {
         throw new E_MASQUERADE_ACTION_BLOCKED('sensitive')
     } catch (error) {
       if (error instanceof MasqueradeRequestException) throw error
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
     }
     return next()
   }

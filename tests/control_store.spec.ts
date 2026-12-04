@@ -21,6 +21,23 @@ test('reports an invalid store contract without exposing store values', async ({
   assert.instanceOf(error, RuntimeException)
   assert.equal((error as { code?: string }).code, 'E_MASQUERADE_INVALID_STORE')
   assert.equal((error as { field?: string }).field, 'store.compareAndSet')
-  assert.equal((error as Error).message, 'Invalid masquerade store for environment')
+  assert.equal(
+    (error as Error).message,
+    'Invalid masquerade store for environment: store.compareAndSet'
+  )
   assert.notInclude(JSON.stringify(error), 'store-secret')
+})
+
+test('a throwing store factory is a store outage', async ({ assert }) => {
+  const f = fixture()
+  const config = {
+    ...f.config,
+    store: async () => {
+      throw new Error('factory failed')
+    },
+  }
+  await assert.rejects(
+    () => createMasqueradeService(config, f.dependencies),
+    errors.E_MASQUERADE_STORE_UNAVAILABLE
+  )
 })

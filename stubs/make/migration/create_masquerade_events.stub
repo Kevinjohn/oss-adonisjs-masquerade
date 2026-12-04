@@ -2,10 +2,14 @@
   exports({ to: app.migrationsPath(migrationDirectory, migrationFile) })
 }}}
 import { BaseSchema } from '@adonisjs/lucid/schema'
-import { createMasqueradeEventsTableV1 } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
+import {
+  MASQUERADE_EVENTS_TABLE,
+  createMasqueradeEventsTableV1,
+} from '@kevinjohn/adonisjs-masquerade/stores/lucid'
 
 export default class extends BaseSchema {
-  protected tableName = 'masquerade_events'
+  // LucidControlStore reads exactly this table name.
+  protected tableName = MASQUERADE_EVENTS_TABLE
 
   async up() {
     this.schema.createTable(this.tableName, createMasqueradeEventsTableV1)

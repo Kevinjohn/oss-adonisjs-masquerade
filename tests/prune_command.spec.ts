@@ -6,6 +6,7 @@ import { IgnitorFactory } from '@adonisjs/core/factories'
 import { getCommand, getMetaData } from './helpers/commands.ts'
 import { pruneMasquerade } from '../src/prune.ts'
 import { fixture } from './helpers/core.ts'
+import { bindBootedRuntime } from './helpers/booted_runtime.ts'
 
 function createIgnitor(config: ReturnType<typeof fixture>['config']) {
   return new IgnitorFactory()
@@ -90,6 +91,32 @@ test.group('masquerade:prune Ace command', () => {
     const listenerError = await listenerRejected
     assert.equal((listenerError as Error).message, 'expiry listener rejected')
     assert.equal(f.store.events.find((event) => event.kind === 'expired')?.outcomeCode, 'expired')
+  })
+
+  test('reuses the store the runtime opened', async ({ assert }) => {
+    const f = fixture()
+    await f.start(await f.create())
+    let opens = 0
+    const config = {
+      ...f.config,
+      store: async () => {
+        opens++
+        return f.store
+      },
+    }
+    const { output, result } = await captureAce(async () => {
+      await createIgnitor(config)
+        .ace()
+        .configure(async (app) => {
+          await app.boot()
+          await bindBootedRuntime(app, config)
+        })
+        .handle(['masquerade:prune'])
+      return process.exitCode
+    })
+    assert.equal(result, 0)
+    assert.include(output, 'Expired 1 mode(s); deleted 0 event(s).')
+    assert.equal(opens, 1)
   })
 
   test('reports confirmed partial progress and fails after a later read error', async ({

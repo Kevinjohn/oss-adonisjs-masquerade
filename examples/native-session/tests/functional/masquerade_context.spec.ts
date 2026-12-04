@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
 import testUtils from '@adonisjs/core/services/test_utils'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import emitter from '@adonisjs/core/services/emitter'
 import type { SessionGuardEvents } from '@adonisjs/auth/types/session'
@@ -113,7 +113,7 @@ test.group('real HTTP masquerade context and actions', (group) => {
   }
 
   async function eventCount(actorId: number) {
-    const result = await db
+    const result = await database
       .from('masquerade_events')
       .where('actor_id', String(actorId))
       .count('* as total')
@@ -370,6 +370,7 @@ test.group('real HTTP masquerade context and actions', (group) => {
   test('default start is view-only and blocks the preference change; edit start permits it; stop works in view mode', async ({
     client,
     assert,
+    db,
   }) => {
     const { actor, target } = await createUsers()
     const idle = await status(client, actor)
@@ -393,7 +394,7 @@ test.group('real HTTP masquerade context and actions', (group) => {
     blocked.assertStatus(403)
     assert.equal(blocked.body().errors[0].code, 'E_MASQUERADE_ACTION_BLOCKED')
     assert.equal(blocked.body().errors[0].blockedBy, 'view_only')
-    assert.isNull(await db.from('demo_preferences').where('user_id', target.id).first())
+    await db.assertMissing('demo_preferences', { user_id: target.id })
     const stopped = await client
       .post('/masquerade/stop')
       .withCsrfToken()
@@ -414,8 +415,7 @@ test.group('real HTTP masquerade context and actions', (group) => {
       .form({ emailUpdates: '1', _masqueradeContext: editStart.body().contextToken })
       .loginAs(actor)
     edited.assertStatus(302)
-    const saved = await db.from('demo_preferences').where('user_id', target.id).first()
-    assert.equal(saved?.email_updates, 1)
+    await db.assertHas('demo_preferences', { user_id: target.id, email_updates: true })
   })
 
   test('fails closed before admission on mixed raw/effective guard routes in either order', async ({

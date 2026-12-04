@@ -1,5 +1,8 @@
 import type { SessionAuthorityOptions, NativeSessionAdapter } from '../types.ts'
-import { E_MASQUERADE_UNAVAILABLE } from '../errors.ts'
+import {
+  E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED,
+  E_MASQUERADE_AUTHORITY_FAILED,
+} from '../errors.ts'
 import { errors } from '@adonisjs/auth'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -73,21 +76,22 @@ class SessionAdapter<User> implements NativeSessionAdapter<User> {
       raw = ctx.auth.use(this.#guard as never) as GuardContract<User>
     } catch (error) {
       if (error instanceof errors.E_UNAUTHORIZED_ACCESS) throw error
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
     }
-    if (raw.driverName !== 'session') throw new E_MASQUERADE_UNAVAILABLE()
+    if (raw.driverName !== 'session') throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
     let user: User
     try {
       user = await raw.authenticate()
     } catch (error) {
       if (error instanceof errors.E_UNAUTHORIZED_ACCESS) throw error
-      throw new E_MASQUERADE_UNAVAILABLE()
+      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
     }
     try {
       const account = await this.#provider.createUserForGuard(user)
       return buildSubject(user, account.getId(), this.authority.incarnation)
-    } catch {
-      throw new E_MASQUERADE_UNAVAILABLE()
+    } catch (error) {
+      if (error instanceof E_MASQUERADE_AUTHORITY_FAILED) throw error
+      throw new E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED()
     }
   }
 }

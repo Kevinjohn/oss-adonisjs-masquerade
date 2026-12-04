@@ -154,7 +154,7 @@ test('memory validates batch arguments and refuses unsupported host transactions
     () => store.pruneEvents({ before: now, limit: Number.NaN }),
     () => store.pruneEvents({ before: 'invalid', limit: 1 }),
   ])
-    await assert.rejects(operation, 'Masquerade is unavailable')
+    await assert.rejects(operation, InvalidArgumentsException)
   await assert.rejects(
     () => store.readForUpdate(owner, {}),
     InvalidArgumentsException,

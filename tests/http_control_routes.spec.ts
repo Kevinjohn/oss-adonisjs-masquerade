@@ -256,7 +256,7 @@ test('reports only the actual Account Kit blocker on committed host routes', asy
     const marked = sections
       .join('\n')
       .split('\n')
-      .filter((line) => line.includes('Account Kit blocker registered'))
+      .filter((line) => line.includes('account blocker AccountKitAccountBlocker registered'))
     assert.lengthOf(marked, 2)
     assert.include(marked[0], '/profile')
     assert.include(marked[1], '/email')
@@ -266,7 +266,11 @@ test('reports only the actual Account Kit blocker on committed host routes', asy
         sections
           .join('\n')
           .split('\n')
-          .some((line) => line.includes(path) && !line.includes('Account Kit blocker registered'))
+          .some(
+            (line) =>
+              line.includes(path) &&
+              !line.includes('account blocker AccountKitAccountBlocker registered')
+          )
       )
     }
   })

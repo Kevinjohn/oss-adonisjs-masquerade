@@ -14,8 +14,9 @@ The report groups routes by matched authentication guard and shows the request m
 and a coverage label. Use it during operator verification alongside the host's route definitions.
 Diagnostics leave startup, authentication and route execution unchanged.
 
-The report and the global Account Kit blocker use the same route-name rule. After the integration
-provider verifies blocker installation and route registration, the report labels
+The report and the global Account Kit blocker use the same route-name rule. When the Account Kit
+provider is registered, the command verifies blocker installation and route registration itself,
+and a failure prints its reason and exits 1. After that verification, the report labels
 `accountKit.account.credential.revoke` and `accountKit.auth.csrf` as `Account Kit managed (exempt)` and other
 `accountKit.*` routes as `Account Kit managed (blocked while active)`. Before verification, the
 report labels every `accountKit.*` route `UNCLASSIFIED` with a missing or unverified blocker note.
@@ -23,12 +24,12 @@ Account Kit's `except` option omits endpoints from both mounting and registratio
 `accountKit.*` route absent from registration fails provider validation. See the
 [integration guide](account-kit.md).
 
-On a host-owned route, `(Account Kit blocker registered)` means the report resolved a named
+On a host-owned route, `(account blocker AccountKitAccountBlocker registered)` means the report resolved a named
 middleware entry to the package's exact `AccountKitAccountBlocker` class. Custom aliases are
 supported. For example:
 
 ```text
-  PATCH              /account/profile [RAW-GUARD BUSINESS MUTATION] (Account Kit blocker registered)
+  PATCH              /account/profile [RAW-GUARD BUSINESS MUTATION] (account blocker AccountKitAccountBlocker registered)
 ```
 
 Treat an unmarked host route as unverified for this blocker. Inspect wrappers and unresolved
@@ -66,8 +67,8 @@ access-token guard; give each route one effective guard. Resolve either case by 
 
 `business marker needs compatible effective auth` identifies a route marked with `sensitive()` or
 `allowMutation()` that lacks recognised effective auth middleware or selects incompatible guards.
-The report checks both function markers and the named `masquerade` middleware, including markers
-inherited from a route group. For example, an unclassified route with
+The report checks `sensitive()`, `allowMutation()` and the named `masquerade` middleware, including
+markers inherited from a route group. For example, an unclassified route with
 `.use(middleware.masquerade({ marker: 'allowMutation' }))` produces:
 
 ```text

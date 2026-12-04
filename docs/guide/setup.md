@@ -400,18 +400,22 @@ routes are mounted.
 
 Configure generates one migration for `masquerade_modes` and one for `masquerade_events`.
 Fresh installs use database checks on the mode and audit lifecycle. Idle mode rows require a
-nullable `mode_id`. Existing databases created with the earlier schema need that schema updated
-before running this version.
-Each migration declares its own `protected tableName` and uses the corresponding fixed v1 helper,
+nullable `mode_id`.
+Each migration names its table with the exported `MASQUERADE_MODES_TABLE` or
+`MASQUERADE_EVENTS_TABLE` and uses the corresponding fixed v1 helper,
 `createMasqueradeModesTableV1` or `createMasqueradeEventsTableV1`, from
 `@kevinjohn/adonisjs-masquerade/stores/lucid`:
 
 ```ts
 import { BaseSchema } from '@adonisjs/lucid/schema'
-import { createMasqueradeModesTableV1 } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
+import {
+  MASQUERADE_MODES_TABLE,
+  createMasqueradeModesTableV1,
+} from '@kevinjohn/adonisjs-masquerade/stores/lucid'
 
 export default class extends BaseSchema {
-  protected tableName = 'masquerade_modes'
+  // LucidControlStore reads exactly this table name.
+  protected tableName = MASQUERADE_MODES_TABLE
 
   async up() {
     this.schema.createTable(this.tableName, createMasqueradeModesTableV1)
@@ -423,9 +427,10 @@ export default class extends BaseSchema {
 }
 ```
 
-The events migration follows the same pattern with `masquerade_events` and
+The events migration follows the same pattern with `MASQUERADE_EVENTS_TABLE` and
 `createMasqueradeEventsTableV1`. Each helper defines only that table's columns and indexes;
-the migration owns table creation and rollback. Keep the default table names used by the Lucid store.
+the migration owns table creation and rollback. The Lucid store reads only these two table names,
+so do not rename them.
 Configure preserves existing migration files and identities, including on `--force`.
 
 Review the generated migrations and your database backup plan, then apply it with the host's normal
@@ -437,3 +442,24 @@ After wiring is complete, run the application checks and test with separate acto
 If you opted into `report`, switch to `enforce` once every business form and client sends its
 captured context token and the warnings stop. See [security](security.md) for token handling and
 the actor/effective identity boundary.
+
+## Upgrade tables created before 0.12
+
+A database migrated by a version before 0.12 has neither the nullable `mode_id`, the
+`ended_mode_fingerprint` column nor the checks, so the store answers 503 on it. Upgrade it in
+place with a migration that extends `UpgradeMasqueradeTablesV1`. Create it with
+`node ace make:migration upgrade_masquerade_tables` and replace its body:
+
+```ts
+import { UpgradeMasqueradeTablesV1 } from '@kevinjohn/adonisjs-masquerade/stores/lucid'
+
+export default class extends UpgradeMasqueradeTablesV1 {}
+```
+
+The migration runs in one transaction and keeps every mode row and audit event. Each idle row
+moves the mode ID it ended into its fingerprint, and a `control_noop` event drops the mode ID
+earlier versions recorded on it, as current versions write it. Tables that are already current
+are left unchanged. When an existing row would break a new check, it changes nothing and names the
+check. On SQLite it rebuilds both tables, so it refuses while a view, trigger or another table's
+foreign key refers to them, or while they have an index or column the package does not define. It
+names each one: drop them first and create them again afterwards.
