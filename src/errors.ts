@@ -362,8 +362,9 @@ export const E_MASQUERADE_INVALID_MODE_ROW = InvalidModeRowException
 export const E_MASQUERADE_STOP_PROGRESS = StopProgressException
 
 /**
- * Counts confirmed before prune failed, with the phase and the cause. Its message names them; its
- * code and HTTP body are `E_MASQUERADE_UNAVAILABLE`.
+ * Counts confirmed before prune failed, with the phase and the cause. The cause is absent when the
+ * pass failed only because it skipped malformed rows. Its message names them; its code and HTTP
+ * body are `E_MASQUERADE_UNAVAILABLE`.
  * @class
  */
 export const E_MASQUERADE_PRUNE_PROGRESS = PruneProgressException
