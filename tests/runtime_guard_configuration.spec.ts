@@ -310,6 +310,49 @@ test('a cross-wired or failing guard on a live request is logged before the unch
   ])
 })
 
+test('an invalid route guard selection logs its reason once per request', async ({ assert }) => {
+  const f = configuration({}, { web_effective: effective('web'), api: raw })
+  const wiring = await resolveRuntimeConfiguration(f.app as never)
+  const runtime = await createRuntime(
+    {
+      nodeEnvironment: 'test',
+      container: {
+        make: async (name: unknown) =>
+          name === 'emitter' ? { emit: async () => {} } : { info: () => {}, error: () => {} },
+      },
+    } as never,
+    wiring
+  )
+  const logged: Array<{ fields: Record<string, unknown>; message: string }> = []
+  const request = () => ({
+    route: {
+      middleware: { all: () => [{ name: 'auth', args: [{ guards: ['web_effective', 'api'] }] }] },
+    },
+    logger: {
+      error: (fields: Record<string, unknown>, message: string) => logged.push({ fields, message }),
+    },
+  })
+  const ctx = request()
+  for (let call = 0; call < 3; call++)
+    assert.throws(() => runtime.selectGuard(ctx as never), 'Masquerade is unavailable')
+  assert.equal(
+    await errorCode(() => runtime.service.status(ctx as never)),
+    'E_MASQUERADE_UNAVAILABLE'
+  )
+  const entry = {
+    fields: {
+      code: 'E_MASQUERADE_UNAVAILABLE',
+      component: 'guard_wiring',
+      reason: 'mixed',
+      guards: ['web_effective', 'api'],
+    },
+    message: 'Masquerade cannot select one actor guard for the route',
+  }
+  assert.deepEqual(logged, [entry])
+  assert.throws(() => runtime.selectGuard(request() as never))
+  assert.deepEqual(logged, [entry, entry])
+})
+
 test('runtime service uses route-selected token actor despite a conflicting cookie actor', async ({
   assert,
 }) => {

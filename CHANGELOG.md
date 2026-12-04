@@ -29,6 +29,8 @@
 - Report unexpected actor authentication failures as diagnostics (operation `authenticate_actor`).
   An unknown adapter error becomes `E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED` with the error as
   its `cause`; native 401s and request refusals pass through unlogged.
+- Log why a route's guards cannot be selected (`component: 'guard_wiring'` with its `reason`), once
+  per request.
 
 ## 0.12.2 - 2026-12-02
 
