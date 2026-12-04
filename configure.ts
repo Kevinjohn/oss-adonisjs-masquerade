@@ -82,8 +82,10 @@ export async function configure(command: Configure): Promise<void> {
     command.app.relativePath(migration.path)
   )
   const banner = command.parsedFlags.banner === true
-  const formController =
+  const formControllerRequested =
     command.parsedFlags.formController === true || command.parsedFlags['form-controller'] === true
+  // The banner's stop form posts HTML, which only the form controller answers with a redirect.
+  const formController = banner || formControllerRequested
   const fileDestinations = [
     join(directories.services, 'masquerade_user_provider.ts'),
     join(directories.config, 'masquerade.ts'),
@@ -145,6 +147,10 @@ export async function configure(command: Configure): Promise<void> {
     }
   }
 
+  if (banner && !formControllerRequested)
+    command.logger.info(
+      '--banner also generates the form controller, so the banner stop form receives an HTML redirect.'
+    )
   const codemods = await command.createCodemods()
   codemods.overwriteExisting = command.force === true
   let codemodError: unknown

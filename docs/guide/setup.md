@@ -71,7 +71,8 @@ migration. Keep any custom host directories and the corresponding import aliases
 - Use `--banner` to draft the host-owned status middleware and Edge banner. Configure appends the
   middleware to the router stack in `start/kernel.ts`, after silent authentication; include
   `components/masquerade/banner` in an authenticated layout. The middleware shares the safe `ModeView` with Edge and Inertia on authenticated
-  effective routes with `Cache-Control: private, no-store`.
+  effective routes with `Cache-Control: private, no-store`. `--banner` also drafts the form
+  controller, because the banner's stop form needs an HTML redirect rather than JSON.
 - Use `--form-controller` to draft an HTML form adapter. With `--control-routes`, the route file
   uses that controller. Otherwise mount it explicitly behind the raw guard with separate rate
   limiters and CSRF protection. Edit its redirects and flash rendering.

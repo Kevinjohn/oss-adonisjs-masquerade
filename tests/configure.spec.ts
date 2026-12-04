@@ -361,6 +361,32 @@ test.group('Masquerade configure scaffold', (group) => {
     }
   })
 
+  test('generates the form controller and form routes whenever the banner is requested', async ({
+    assert,
+    fs,
+  }) => {
+    const f = await configureFixture(fs)
+    try {
+      await f.fs.create('config/limiter.ts', 'export default {}')
+      const flags = {
+        'namespace': 'support',
+        'guard': 'web',
+        'banner': true,
+        'control-routes': true,
+      }
+      const configured = await runCommand(f, flags)
+      assert.equal(configured.exitCode, 0)
+      assert.isTrue(await f.fs.exists('app/controllers/masquerade_form_controller.ts'))
+      assert.isTrue(await f.fs.exists('start/masquerade_form_routes.ts'))
+      assert.isFalse(await f.fs.exists('start/masquerade_routes.ts'))
+      assert.include(f.registered, 'preload:#start/masquerade_form_routes')
+      assert.notInclude(f.registered, 'preload:#start/masquerade_routes')
+      assert.include(configured.messages[0], '--banner also generates the form controller')
+    } finally {
+      await f.dispose()
+    }
+  })
+
   test('refuses a second control-route profile and reruns the same profile', async ({
     assert,
     fs,
