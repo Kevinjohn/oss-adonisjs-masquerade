@@ -32,6 +32,8 @@
   failure no longer blocks other commands such as `masquerade:stop`.
 - Name the Account Kit blocker class in route messages: the managed-route blocker
   (`AccountKitBlocker`) and the account blocker (`AccountKitAccountBlocker`).
+- `sensitive()` and `allowMutation()` now return a reference to `MasqueradeRouteMarkerMiddleware`,
+  the same shape `middleware.masquerade({ marker })` builds. `.use()` usage is unchanged.
 
 ## 0.12.2 - 2026-12-02
 

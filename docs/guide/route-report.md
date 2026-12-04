@@ -67,8 +67,8 @@ access-token guard; give each route one effective guard. Resolve either case by 
 
 `business marker needs compatible effective auth` identifies a route marked with `sensitive()` or
 `allowMutation()` that lacks recognised effective auth middleware or selects incompatible guards.
-The report checks both function markers and the named `masquerade` middleware, including markers
-inherited from a route group. For example, an unclassified route with
+The report checks `sensitive()`, `allowMutation()` and the named `masquerade` middleware, including
+markers inherited from a route group. For example, an unclassified route with
 `.use(middleware.masquerade({ marker: 'allowMutation' }))` produces:
 
 ```text

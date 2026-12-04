@@ -34,7 +34,6 @@
     "EffectiveAccessTokensGuard",
     "SharedAuthorityOptions",
     "StandaloneAuthorityOptions",
-    "MarkedMiddleware",
     "StopPhase",
     "PrunePhase",
     "PruneResult",
