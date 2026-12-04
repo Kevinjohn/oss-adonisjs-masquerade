@@ -12,6 +12,8 @@
 - Export one `E_MASQUERADE_*` class per unavailable cause. Codes and responses are unchanged.
   An invalid limit or instant passed to a bundled store's batch method throws core
   `InvalidArgumentsException`.
+- Validate owner bounds on every write and keep persisted rows readable when start input rules
+  tighten.
 
 ## 0.12.2 - 2026-12-02
 

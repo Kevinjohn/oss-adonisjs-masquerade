@@ -1,4 +1,3 @@
-import { isBoundedString } from '../bounded_string.ts'
 import { E_MASQUERADE_INVALID_MODE_ROW } from '../errors.ts'
 import { requireValidModeRow } from '../row_validation.ts'
 import type { AuditEvent, ModeRow, OwnerKey } from '../types.ts'
@@ -58,13 +57,6 @@ export function decodeRow(raw: Record<string, unknown>, owner?: OwnerKey): ModeR
     actorId: raw.actor_id,
     actorIncarnation: raw.actor_incarnation,
   }
-  if (
-    !isBoundedString(key.namespace, 128) ||
-    !/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(key.namespace) ||
-    !isBoundedString(key.actorId, 255) ||
-    !isBoundedString(key.actorIncarnation, 128)
-  )
-    throw new E_MASQUERADE_INVALID_MODE_ROW()
   const row = {
     ...key,
     revision: requireRevision(raw.revision),

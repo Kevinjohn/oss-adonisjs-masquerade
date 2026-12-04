@@ -9,6 +9,7 @@ import type {
   RequestControlStore,
 } from './types.ts'
 import { isBoundedString } from './bounded_string.ts'
+import { isPersistedNamespaceV1, MAX_MODE_SECONDS } from './mode_limits.ts'
 import type { MasqueradeSetupErrorField } from './error_types.ts'
 
 /** One hundred years; a longer window has no prunable cutoff on every supported store. */
@@ -120,11 +121,7 @@ function validateConfigFields<User, Request, Store extends RequestControlStore>(
       )
     )
       fail('authority')
-    if (
-      !isBoundedString(authority.namespace, 128) ||
-      !/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(authority.namespace)
-    )
-      fail('authority.namespace')
+    if (!isPersistedNamespaceV1(authority.namespace)) fail('authority.namespace')
     if (!isBoundedString(authority.guard, 128)) fail('authority.guard')
     if (!(authority.incarnation === 'id' || typeof authority.incarnation === 'function'))
       fail('authority.incarnation')
@@ -157,9 +154,9 @@ function validateConfigFields<User, Request, Store extends RequestControlStore>(
       typeof config.logger.error !== 'function')
   )
     fail('logger')
-  const max = config.maxDurationSeconds === undefined ? 3600 : config.maxDurationSeconds
+  const max = config.maxDurationSeconds === undefined ? MAX_MODE_SECONDS : config.maxDurationSeconds
   const duration = config.durationSeconds === undefined ? 900 : config.durationSeconds
-  if (!Number.isInteger(max) || max < 60 || max > 3600) fail('maxDurationSeconds')
+  if (!Number.isInteger(max) || max < 60 || max > MAX_MODE_SECONDS) fail('maxDurationSeconds')
   if (!Number.isInteger(duration) || duration < 60 || duration > max) fail('durationSeconds')
   if (!['report', 'enforce'].includes(config.contextEnforcement)) fail('contextEnforcement')
   if (config.retention !== 'host-managed' && !config.retention) fail('retention')
