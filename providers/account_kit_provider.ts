@@ -47,7 +47,24 @@ async function checkManagedBlockerCoverage(
 
 /** Validates the Account Kit guard and registered routes after HTTP router startup. */
 export default class AccountKitProvider {
+  #verification?: Promise<void>
+
   constructor(protected app: ApplicationService) {}
+
+  /**
+   * Outside the console, install the request gate before the HTTP server boots: the server fixes
+   * its middleware and commits the router before `ready()` runs.
+   */
+  async boot(): Promise<void> {
+    if (this.app.getEnvironment() === 'console') return
+    const router = await this.app.container.make('router')
+    const server = await this.app.container.make('server')
+    this.app.container.bindValue(
+      VerifyAccountKitRoutesMiddleware,
+      new VerifyAccountKitRoutesMiddleware(() => this.#verify(router))
+    )
+    server.use([() => import('../src/account_kit/verify_routes_middleware.js')])
+  }
 
   /**
    * Check the managed guard against Account Kit and, once the router has committed, that every
@@ -63,21 +80,13 @@ export default class AccountKitProvider {
     kit.authentication.assertGuard(adapter.managedGuard)
     const router = await this.app.container.make('router')
     if (this.app.getEnvironment() === 'console' && !router.commited) router.commit()
-    if (router.commited) {
-      await this.#verifyManagedRoutes(router)
-      return
-    }
+    // An uncommitted router is checked by the gate `boot()` installed, before the first dispatch.
+    if (router.commited) await this.#verify(router)
+  }
 
-    // Server boot commits routes after ready. Server middleware runs before route dispatch,
-    // including for a matched route that omitted the blocker.
-    const server = await this.app.container.make('server')
-    let verification: Promise<void> | undefined
-    const verify = () => (verification ??= this.#verifyManagedRoutes(router))
-    this.app.container.bindValue(
-      VerifyAccountKitRoutesMiddleware,
-      new VerifyAccountKitRoutesMiddleware(verify)
-    )
-    server.use([() => import('../src/account_kit/verify_routes_middleware.js')])
+  /** One verification per process: the gate and `ready()` share its result. */
+  #verify(router: Router): Promise<void> {
+    return (this.#verification ??= this.#verifyManagedRoutes(router))
   }
 
   async #verifyManagedRoutes(router: Router): Promise<void> {

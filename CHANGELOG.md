@@ -12,6 +12,9 @@
 - Export one `E_MASQUERADE_*` class per unavailable cause. Codes and responses are unchanged.
   An invalid limit or instant passed to a bundled store's batch method throws core
   `InvalidArgumentsException`.
+- Gate requests when Account Kit route verification fails at web startup. The provider installs
+  the verification middleware at `boot`, so a web process whose router committed before `ready`
+  answers 503 instead of serving managed routes without the blocker.
 
 ## 0.12.2 - 2026-12-02
 

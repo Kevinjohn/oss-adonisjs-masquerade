@@ -301,7 +301,9 @@ test.group('Account Kit integration lifecycle', () => {
           kit: async () => ({ authentication: { assertGuard: () => {} } }),
         } as never)
         const router = await app.container.make('router')
-        await new AccountKitProvider(app).ready()
+        const provider = new AccountKitProvider(app)
+        await provider.boot()
+        await provider.ready()
         assert.isFalse(router.commited)
         assert.isFalse(accountKitBlockerStatus.hasVerifiedAccountKitBlocker(app))
 
@@ -327,6 +329,64 @@ test.group('Account Kit integration lifecycle', () => {
         assert.equal(response.status, covered ? 200 : 503)
         assert.include(response.body, covered ? 'csrf ready' : 'E_MASQUERADE_UNAVAILABLE')
         assert.equal(accountKitBlockerStatus.hasVerifiedAccountKitBlocker(app), covered)
+        assert.equal(handled, covered ? 1 : 0)
+      } finally {
+        await app.terminate()
+        await rm(root, { recursive: true, force: true })
+      }
+    })
+  }
+
+  for (const covered of [true, false]) {
+    test(`web startup gates managed routes committed before ready with the blocker ${covered ? 'installed' : 'missing'}`, async ({
+      assert,
+    }) => {
+      const root = await temporaryRoot()
+      const app = new IgnitorFactory()
+        .withCoreProviders()
+        .withCoreConfig()
+        .merge({ rcFileContents: { providers: [async () => ({ default: AccountKitProvider })] } })
+        .create(pathToFileURL(root + '/'))
+        .createApp('web')
+
+      try {
+        await app.init()
+        await app.boot()
+        app.container.bindValue('account_kit.managed_routes', {
+          registration: () => ({
+            routes: [{ name: 'auth.csrf', method: 'GET', path: '/csrf' }],
+          }),
+        } as never)
+        app.container.bindValue(NativeAdapter, {
+          managedGuard: { name: 'web', strategy: 'session' },
+          kit: async () => ({ authentication: { assertGuard: () => {} } }),
+        } as never)
+        const router = await app.container.make('router')
+        let handled = 0
+        const route = router
+          .get('/csrf', () => {
+            handled++
+            return 'csrf ready'
+          })
+          .as('accountKit.auth.csrf')
+        if (covered)
+          route.use(
+            router.named({ blocker: async () => ({ default: AccountKitBlocker }) }).blocker()
+          )
+        const server = await app.container.make('server')
+        server.errorHandler(async () => ({ default: ExceptionHandler }))
+
+        // As in `bin/server.ts`: the server commits the router before providers become ready.
+        const started = app.start(async () => {
+          await server.boot()
+        })
+        if (covered) await started
+        else await assert.rejects(() => started, 'Account Kit blocker middleware is missing')
+        assert.isTrue(router.commited)
+
+        const response = await dispatch(server, '/csrf')
+        assert.equal(response.status, covered ? 200 : 503)
+        assert.include(response.body, covered ? 'csrf ready' : 'E_MASQUERADE_UNAVAILABLE')
         assert.equal(handled, covered ? 1 : 0)
       } finally {
         await app.terminate()

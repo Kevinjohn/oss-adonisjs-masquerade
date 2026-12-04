@@ -306,10 +306,11 @@ Account Kit. The remaining registered routes are still covered by the global blo
 `accountKit.*` route that is absent from Account Kit's registration fails provider validation rather
 than becoming an unprotected replacement. The provider verifies registration and blocker coverage
 in its `ready` hook when the router has committed. Ace commands commit the router during that hook
-if needed. If HTTP server boot commits later, verification runs before the first request can reach
-a route. Failed deferred verification returns `503 E_MASQUERADE_UNAVAILABLE`. The provider
-registers `@kevinjohn/adonisjs-masquerade/account-kit/verify_routes_middleware` automatically
-when verification is deferred. Import `managedRoutes` from
+if needed. Outside Ace, the provider's `boot` hook registers
+`@kevinjohn/adonisjs-masquerade/account-kit/verify_routes_middleware` as server middleware, so the
+same verification also runs before any request reaches a route. A web process commits its router
+before `ready`, so a failed check there reports the startup error and every request answers
+`503 E_MASQUERADE_UNAVAILABLE` rather than reaching an unblocked managed route. Import `managedRoutes` from
 `@kevinjohn/adonisjs-account-kit/services/managed_routes` and call `managedRoutes.register(router, options)` outside any route group that has its own name: a group name prefix would
 commit the routes as `<group>.accountKit.*`, which the blocker does not match, so startup fails with
 `is not mounted`.

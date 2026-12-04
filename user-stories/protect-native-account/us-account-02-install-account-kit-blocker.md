@@ -7,12 +7,12 @@ As an application developer integrating Account Kit, I want to register the Acco
 **Entry:** Register `@kevinjohn/adonisjs-masquerade/account-kit/provider` as a provider and the default export of `@kevinjohn/adonisjs-masquerade/account-kit/managed_blocker_middleware` in `router.use([...])`, after `initialize_auth_middleware`.
 **Documentation:** [Install the provider and blocker](../../docs/guide/account-kit.md#install-the-provider-and-blocker).
 **Source:** [AccountKitBlocker](../../src/account_kit/managed_blocker_middleware.ts), [AccountKitProvider](../../providers/account_kit_provider.ts).
-**Coverage:** [Blocker tests](../../tests/account_kit_blocker.spec.ts), [provider tests](../../tests/account_kit_provider.spec.ts).
+**Coverage:** [Blocker tests](../../tests/account_kit_blocker.spec.ts), [provider tests](../../tests/account_kit_provider.spec.ts), [lifecycle tests](../../tests/account_kit_lifecycle.spec.ts).
 
 ## Acceptance criteria
 
 - The provider's `ready` hook requires an Account Kit native adapter with a managed guard and Account Kit 0.16.0 authentication service, then calls `kit.authentication.assertGuard(adapter.managedGuard)`. A missing piece throws `InvalidArgumentsException` and startup fails.
-- Once the router is committed, the provider checks the registered `accountKit.*` routes against the registration returned by the `account_kit.managed_routes` container service for that router, and rejects verification with `Account Kit blocker middleware is missing` when any mounted `accountKit.*` route lacks the blocker, including the request-time exemptions. A console lifecycle commits the router itself first; other lifecycles do not. Route registration is asserted first: registered `accountKit.*` routes that are not mounted fail verification with an `is not mounted` error. When the router is not yet committed at server ready, the provider installs server middleware that verifies before dispatch; failure is logged and returns `E_MASQUERADE_UNAVAILABLE` on the request. The verification promise is cached. With no mounted `accountKit.*` route, the blocker-installation check is skipped.
+- Once the router is committed, the provider checks the registered `accountKit.*` routes against the registration returned by the `account_kit.managed_routes` container service for that router, and rejects verification with `Account Kit blocker middleware is missing` when any mounted `accountKit.*` route lacks the blocker, including the request-time exemptions. A console lifecycle commits the router itself first; other lifecycles do not. Route registration is asserted first: registered `accountKit.*` routes that are not mounted fail verification with an `is not mounted` error. Outside the console, the provider's `boot` hook installs server middleware that verifies before dispatch, whether the router commits before or after `ready`; failure is logged and returns `E_MASQUERADE_UNAVAILABLE` on every request. The verification promise is cached and shared with `ready`. With no mounted `accountKit.*` route, the blocker-installation check is skipped.
 - On a request, the global blocker passes any route that is not named `accountKit.*`, and passes `accountKit.account.credential.revoke` and `accountKit.auth.csrf` after validating current route registration and without reading the mode store. These routes let the actor revoke the current credential or obtain a CSRF token while support mode is active.
 - For other managed routes it validates the current registration, then applies the raw-actor check: unauthenticated requests continue; an authenticated actor with an unexpired active mode whose account snapshots remain eligible and stamps match receives `E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: 'sensitive'` before the handler; a store or adapter failure is `E_MASQUERADE_UNAVAILABLE`. An expired stored row is treated as inactive without changing it.
 - Once verified, `masquerade:routes` lists managed routes as blocked while active (current credential revocation and CSRF as exempt); otherwise they stay `UNCLASSIFIED`.
@@ -47,7 +47,8 @@ flowchart TD
     B -->|Yes| D["kit.authentication.assertGuard; commit uncommitted console router"]
     D -->|Guard mismatch| C
     D --> E{"Router committed?"}
-    E -->|No| F["Install server middleware with cached verification promise"]
+    S["AccountKitProvider.boot outside the console"] --> F["Install server middleware with cached verification promise"]
+    E -->|No| F1
     F --> F1["Before dispatch, VerifyAccountKitRoutesMiddleware.handle runs verification"]
     F1 --> G1["Run the same managed-route registration and blocker verification"]
     G1 -->|Failure| F2["Log and throw E_MASQUERADE_UNAVAILABLE"]
