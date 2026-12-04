@@ -6,7 +6,8 @@
   in `start/routes.ts`.
 - `--banner` also generates the form controller.
 - The generated banner renders when no stop route is named `masquerade.stop`.
-- Configure adds optional scaffolds to an existing install without `--force`.
+- Configure adds optional scaffolds to an existing install without `--force`. It refuses new route
+  files whose `--guard` differs from the guard in the kept `config/masquerade.ts`.
 - Configure warns when it cannot read a custom migrations path.
 - Configure ignores flags from an outer command.
 

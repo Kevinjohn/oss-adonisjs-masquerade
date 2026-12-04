@@ -141,7 +141,7 @@ export async function configure(command: Configure): Promise<void> {
       return
     }
   }
-  const scaffolds:{ destination: string; stub: string; state?: Record<string, unknown> }[] = [
+  const scaffolds: { destination: string; stub: string; state?: Record<string, unknown> }[] = [
     { destination: fileDestinations[0], stub: 'app/services/masquerade_user_provider.stub' },
     {
       destination: fileDestinations[1],
@@ -190,6 +190,28 @@ export async function configure(command: Configure): Promise<void> {
   const existing = new Set<string>()
   for (const { destination } of scaffolds)
     if (await fileExists(command.app.makePath(destination))) existing.add(destination)
+  // A kept config keeps its guard, so new route and limiter files must use the same one.
+  const guardFiles = scaffolds.filter(
+    ({ destination, state }) => state?.guardQuoted !== undefined && !existing.has(destination)
+  )
+  if (!command.force && existing.has(fileDestinations[1]) && guardFiles.length) {
+    const config = await readFile(command.app.makePath(fileDestinations[1]), 'utf8')
+    const keptGuard = /\bguard:\s*("(?:[^"\\]|\\.)*"|'[^'\\]*')/.exec(config)?.[1]
+    const kept = keptGuard?.startsWith('"')
+      ? (JSON.parse(keptGuard) as string)
+      : keptGuard?.slice(1, -1)
+    if (kept === undefined)
+      command.logger.warning(
+        `Could not read the guard in ${fileDestinations[1]}. The new files ${guardFiles.map(({ destination }) => destination).join(', ')} use the guard ${guard}; check that the config uses the same guard.`
+      )
+    else if (kept !== guard) {
+      command.logger.error(
+        `${fileDestinations[1]} is kept and uses the guard ${kept}, but --guard is ${guard}. Rerun with --guard ${kept}, or with --force to replace the config.`
+      )
+      command.exitCode = 1
+      return
+    }
+  }
   if (existing.size)
     command.logger.info(
       command.force

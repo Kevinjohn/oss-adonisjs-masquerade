@@ -79,7 +79,9 @@ migration. Keep any custom host directories and the corresponding import aliases
 
 Configure preserves the path and contents of an existing Masquerade migration, even with `--force`.
 Without `--force` it keeps and lists every existing scaffold and generates only the missing ones,
-so you can add `--banner` or `--control-routes` to an existing install. `--force` replaces every
+so you can add `--banner` or `--control-routes` to an existing install. New route and limiter
+files must use the guard in the kept `config/masquerade.ts`; configure refuses a different `--guard`.
+`--force` replaces every
 listed file except migrations. Configure refuses to switch an existing control-route profile
 between JSON and form routes, because both register the same route names. It also refuses
 `--control-routes` when `start/routes.ts` already mounts the controls by hand (a

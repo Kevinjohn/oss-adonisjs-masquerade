@@ -547,6 +547,34 @@ export default { find: (name, domain, method, nameOnly) =>
     }
   })
 
+  test('refuses new route files whose guard differs from the kept config', async ({
+    assert,
+    fs,
+  }) => {
+    const f = await configureFixture(fs)
+    try {
+      await f.fs.create('config/limiter.ts', 'export default {}')
+      const first = await runCommand(f, { namespace: 'support', guard: 'web' })
+      assert.equal(first.exitCode, 0)
+      const before = await snapshot(f.root)
+      const routes = { 'namespace': 'support', 'control-routes': true }
+      const refused = await runCommand(f, { ...routes, guard: 'admin' })
+      assert.equal(refused.exitCode, 1)
+      assert.match(refused.errors[0], /^config\/masquerade\.ts .* web, but --guard is admin\./)
+      assert.deepEqual(await snapshot(f.root), before)
+
+      const configPath = join(f.root, 'config/masquerade.ts')
+      const config = await readFile(configPath, 'utf8')
+      await writeFile(configPath, config.replace('guard: "web"', 'guard: rawGuardName'))
+      const unreadable = await runCommand(f, { ...routes, guard: 'web' })
+      assert.equal(unreadable.exitCode, 0, unreadable.errors.join('\n'))
+      assert.include(unreadable.warnings[0], 'Could not read the guard in config/masquerade.ts')
+      assert.isTrue(await f.fs.exists('start/masquerade_routes.ts'))
+    } finally {
+      await f.dispose()
+    }
+  })
+
   test('reads a numeric namespace as it was typed', async ({ assert, fs }) => {
     const f = await configureFixture(fs)
     const argv = process.argv
