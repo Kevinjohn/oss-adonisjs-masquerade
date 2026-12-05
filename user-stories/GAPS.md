@@ -33,7 +33,7 @@ No additional package/decision mismatch was identified within this source-only s
 
 ## Guide discrepancy at dc408a5
 
-- **GAP-02 — Expired raw status presentation: unresolved.** The [usage guide](../docs/guide/usage.md#read-status-and-start) says an expired stored row can still appear active until admission or cleanup. [CoreService.status](../src/service.ts) instead returns an idle view with the persisted row's context token when the deadline has passed, without clearing the row. [US-ACTOR-06](start-stop-mode/us-actor-06-read-mode-status.md) records the current behavior. The [accepted specification](../docs/maintainers/design/spec-masquerade.md) and [security guide](../docs/guide/security.md#duration-transition-and-recovery-behaviour) agree with the implementation. The usage guide needs correction; this catalogue change does not alter it.
+- **GAP-02 — Expired raw status presentation: fixed in the guide.** The [usage guide](../docs/guide/usage.md#read-status-and-start) now matches [CoreService.status](../src/service.ts), which returns an idle view with the persisted row's context token when the deadline has passed, without clearing the row. [US-ACTOR-06](start-stop-mode/us-actor-06-read-mode-status.md), the [accepted specification](../docs/maintainers/design/spec-masquerade.md), and the [security guide](../docs/guide/security.md#duration-transition-and-recovery-behaviour) all agree with the implementation.
 
 ## Package refresh at 10812fb
 
