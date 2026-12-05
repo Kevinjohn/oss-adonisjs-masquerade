@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { assertManagedRouteRegistration } from '../src/account_kit/route_validation.ts'
-import { inspectRouteCoverage } from '../commands/routes.ts'
+import { inspectRouteCoverage } from './helpers/route_coverage.ts'
 import { checkActiveMode } from '../src/active_mode.ts'
 import { fixture } from './helpers/core.ts'
 import { errors } from '../index.ts'

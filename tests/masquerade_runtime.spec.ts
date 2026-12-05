@@ -158,6 +158,42 @@ test('a rejecting masquerade listener reaches the configured logger once', async
   }
 })
 
+test('resolves a logger factory with the application and logs transitions through it', async ({
+  assert,
+}) => {
+  const logs: unknown[] = []
+  const sql = await sqlFixture()
+  const f = await nativeRuntimeFixture({
+    store: sql.store,
+    logger: (app) => app.container.make('logger'),
+  })
+  try {
+    await f.app.boot()
+    const appLogger = await f.app.container.make('logger')
+    const originalInfo = appLogger.info.bind(appLogger)
+    appLogger.info = ((...args: Parameters<typeof appLogger.info>) => {
+      logs.push(args[0])
+      return originalInfo(...args)
+    }) as typeof appLogger.info
+    const runtime = await f.app.container.make('masquerade.runtime')
+    const ctx = new HttpContextFactory().create()
+    const auth = await f.app.container.make('auth.manager')
+    ctx.auth = auth.createAuthenticator(ctx) as never
+    const idle = await runtime.service.status(ctx)
+    await runtime.service.start(ctx, {
+      targetId: 'b',
+      reason: 'case',
+      expectedContext: idle.contextToken,
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.lengthOf(logs, 1)
+    assert.equal((logs[0] as { kind: string }).kind, 'started')
+  } finally {
+    await f.app.terminate()
+    await sql.cleanup()
+  }
+})
+
 test('provider rejects a missing actual raw guard at boot before constructing the store', async ({
   assert,
 }) => {

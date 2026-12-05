@@ -87,8 +87,9 @@ admission and ensure they cannot dispatch business behaviour.
 Route selection reads the named `auth` router middleware. A route authenticated another way, such
 as through middleware with a different name or a handler calling `auth.authenticate()` with no
 route middleware, is `UNCLASSIFIED`. There the effective guard falls back to the raw guard and
-returns the actor, `masqueradeContext` does not run, and audit fields and Edge status describe the
-actor. Business work on such a route runs as the operator, not the target. Mount every business
+returns the actor, `masqueradeContext` does not run, `masqueradeAudit.fields` describes the actor
+and `masqueradeEdge.shareEffective` omits the mode, while raw `masqueradeEdge.share` still shows
+the stored read-only status. Business work on such a route runs as the operator, not the target. Mount every business
 route with `middleware.auth({ guards: [...] })` naming the effective guard, and resolve each
 `UNCLASSIFIED` entry in [route coverage review](route-report.md). Use
 `masquerade:routes --verify` to flag marked and unmarked host routes outside the effective guard.

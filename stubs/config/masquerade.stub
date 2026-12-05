@@ -49,6 +49,7 @@ export default defineConfig<User, HttpContext>({
     const database = await app.container.make(Database)
     return new LucidControlStore(database.connection())
   },
+  logger: (app) => app.container.make('logger'),
   // Use 'report' temporarily while adding context tokens to existing clients.
   contextEnforcement: 'enforce',
   // A start reason is optional. Use 'required' when every start must be justified in the audit.

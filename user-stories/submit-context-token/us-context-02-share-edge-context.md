@@ -42,8 +42,7 @@ flowchart TD
     C -->|Yes| D["runtime.admit(ctx) and use admitted.view"]
     C -->|No| E["runtime.service.status(ctx)"]
     D --> P["Set private no-store and Vary headers"]
-    E --> E2["Present expired raw status as idle with its existing token"]
-    E2 --> P
+    E --> P
     P --> F["ctx.view?.share masquerade and masqueradeContextField"]
     F --> G["Return ModeView"]
     H["ShareMasqueradeStatusMiddleware.handle"] --> I["masqueradeEdge.shareEffective(ctx)"]

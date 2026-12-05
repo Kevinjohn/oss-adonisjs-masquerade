@@ -246,21 +246,26 @@ reused. Use `incarnation: 'id'` only if the host guarantees account IDs are neve
 incarnation must not change during ordinary security updates.
 
 For a reusable numeric ID, an immutable creation timestamp can distinguish account lifetimes when
-the database's timestamp precision guarantees a different value for each reuse:
+the database's timestamp precision guarantees a different value for each reuse and the column
+stores an explicit time zone (or every process runs in one `TZ`):
 
 ```ts
-incarnation: (user) => user.createdAt.toISO()!,
+incarnation: (user) => user.createdAt.toUTC().toISO()!,
 ```
 
-If that guarantee does not hold, persist a generated immutable incarnation value instead. Keep this
+Both `incarnation` and `securityStamp` (including `stampFrom` fields) must produce byte-identical
+values in every process. Prefer a persisted immutable incarnation value or zone-explicit timestamp
+columns, and run every process in one `TZ`—offset-free SQL timestamps depend on the process `TZ`
+even with `.toUTC()`. Changing the `incarnation` recipe changes existing owner keys. Keep this
 choice explicit; `stampFrom` does not supply or infer an incarnation.
 
 `stampFrom` returns a deterministic SHA-256 digest of the selected scalar fields. It frames each
 UTF-8 value with its type and byte length before hashing, so adjacent values cannot become
 ambiguous. Strings, finite numbers, booleans, bigints and `null` are supported; an `undefined` field
 throws, so a missing or unloaded property fails closed instead of producing a constant stamp. Convert
-Lucid `DateTime` values to a stable representation such as `.toISO()` in the selector. The package
-hashes the returned stamp again before storage; the helper's digest is not encryption or a secret.
+Lucid `DateTime` values from zone-explicit columns to a stable UTC string such as `.toUTC().toISO()`
+in the selector (with every process in one `TZ` for offset-free columns). The package hashes the
+returned stamp again before storage; the helper's digest is not encryption or a secret.
 
 Choose fields that cover every account-wide event that should revoke active modes. Common Lucid
 choices include:

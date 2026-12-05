@@ -65,6 +65,7 @@ test.group('Masquerade configure scaffold', (group) => {
       const output = await readScaffold(f.root)
       assert.include(output.config, 'namespace: "support"')
       assert.include(output.config, 'guard: "web"')
+      assert.include(output.config, "logger: (app) => app.container.make('logger')")
       assert.include(output.config, "contextEnforcement: 'enforce'")
       assert.include(output.config, "retention: 'host-managed'")
       assert.include(output.config, 'return false')

@@ -9,6 +9,7 @@ import type {
   MasqueradeErrorCode,
   MasqueradeSetupErrorField,
 } from './error_types.ts'
+import { CONTEXT_HEADER } from './http/context_protocol.ts'
 
 /** Shared HTTP response and translation handling for Masquerade request failures. */
 /** @internal */
@@ -36,7 +37,7 @@ export abstract class MasqueradeRequestException extends Exception {
   /** AdonisJS self-handling: a no-store JSON response with the stable code and message. */
   handle(_error: unknown, ctx: HttpContext): void {
     ctx.response.header('Cache-Control', 'no-store')
-    ctx.response.vary(['Accept', 'X-Masquerade-Context'])
+    ctx.response.vary(['Accept', CONTEXT_HEADER])
     ctx.response.status(this.status).json({
       errors: [
         { code: this.code, message: this.getResponseMessage(ctx), ...this.responseDetails() },

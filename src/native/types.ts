@@ -20,9 +20,22 @@ export interface SessionAuthorityOptions<User> {
    * ```
    */
   findByIdInTransaction?(id: string, transaction: unknown): Promise<User | null>
-  /** `'id'` reuses the ID; a function returns a value that changes when an ID is reused. */
+  /**
+   * `'id'` reuses the ID; a function returns a value that changes when an ID is reused.
+   *
+   * Values must be byte-identical in every process: use a persisted immutable value or
+   * zone-explicit columns, and run every process in one `TZ` (offset-free SQL timestamps depend on
+   * process `TZ` even with `.toUTC()`). Changing the recipe changes existing owner keys.
+   */
   incarnation: 'id' | ((user: User) => string)
-  /** Current account epoch; change it on password, privilege and suspension changes, and when all sessions are revoked. */
+  /**
+   * Current account epoch; change it on password, privilege and suspension changes, and when all
+   * sessions are revoked.
+   *
+   * Values must be byte-identical in every process: use persisted values or zone-explicit columns,
+   * and run every process in one `TZ` (offset-free SQL timestamps depend on process `TZ` even with
+   * `.toUTC()`).
+   */
   securityStamp(user: User, transaction?: unknown): string | Promise<string>
   /** Whether the account may act or be targeted; must return a boolean. */
   isActive(user: User, transaction?: unknown): boolean | Promise<boolean>

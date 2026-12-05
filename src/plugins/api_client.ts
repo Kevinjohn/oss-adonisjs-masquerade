@@ -3,9 +3,7 @@ import { ApiClient, ApiRequest } from '@japa/api-client'
 import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 import type { ApiResponse } from '@japa/api-client'
 import type { PluginFn } from '@japa/runner/types'
-
-const CONTEXT_HEADER = 'X-Masquerade-Context'
-const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+import { CONTEXT_HEADER, isSafeMethod } from '../http/context_protocol.ts'
 
 interface MasqueradingData {
   targetId: string
@@ -91,7 +89,7 @@ export function masqueradeApiClient(pluginOptions: MasqueradeApiClientOptions = 
       )
       // A token the test set itself is what it means to send, such as a stale one.
       const explicit = (request.request as { get(field: string): unknown }).get(CONTEXT_HEADER)
-      if (!SAFE_METHODS.has(request.config.method.toUpperCase()) && explicit === undefined)
+      if (!isSafeMethod(request.config.method) && explicit === undefined)
         request.header(CONTEXT_HEADER, started.contextToken)
 
       return async () => {

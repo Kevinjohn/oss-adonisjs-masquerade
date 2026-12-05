@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 
 import { controlInput } from '../control_fields.ts'
 import type { ControlToken, ParsedControlInput } from '../control_fields.ts'
+import { CONTEXT_FIELD, readContextToken } from './context_protocol.ts'
 
 const BODY_LIMIT = 8 * 1024
 
@@ -22,14 +23,7 @@ export function parseStartControl(
   if (
     Object.keys(body).some(
       (key) =>
-        ![
-          'targetId',
-          'reason',
-          'durationSeconds',
-          'access',
-          '_masqueradeContext',
-          '_csrf',
-        ].includes(key)
+        !['targetId', 'reason', 'durationSeconds', 'access', CONTEXT_FIELD, '_csrf'].includes(key)
     )
   )
     return controlInput({ kind: 'invalid' })
@@ -39,7 +33,7 @@ export function parseStartControl(
   const isAbsentControlValue = (value: unknown) =>
     value === undefined || (value === null && isForm(ctx))
   return controlInput(
-    { kind: 'parsed', token: resolveControlToken(ctx, body) },
+    { kind: 'parsed', token: resolveControlToken(ctx) },
     {
       targetId: body.targetId,
       reason: body.reason,
@@ -57,9 +51,9 @@ export function parseStopControl(
   const body = readControlBody(ctx)
   if (!body || (formOnly && !isForm(ctx)) || !isWithinBodyLimit(ctx))
     return controlInput({ kind: 'invalid' })
-  if (Object.keys(body).some((key) => !['_masqueradeContext', '_csrf'].includes(key)))
+  if (Object.keys(body).some((key) => ![CONTEXT_FIELD, '_csrf'].includes(key)))
     return controlInput({ kind: 'invalid' })
-  return controlInput({ kind: 'parsed', token: resolveControlToken(ctx, body) })
+  return controlInput({ kind: 'parsed', token: resolveControlToken(ctx) })
 }
 
 function isWithinBodyLimit(ctx: HttpContext): boolean {
@@ -98,11 +92,8 @@ function readControlBody(ctx: HttpContext): Record<string, unknown> | null {
   return body && typeof body === 'object' && !Array.isArray(body) ? body : null
 }
 
-function resolveControlToken(ctx: HttpContext, body: Record<string, unknown>): ControlToken {
-  const header = ctx.request.header('X-Masquerade-Context')
-  const hidden = body._masqueradeContext
-  if (header !== undefined && hidden !== undefined && header !== hidden)
-    return { kind: 'conflicting' }
-  const token = header ?? hidden
+function resolveControlToken(ctx: HttpContext): ControlToken {
+  const { token, conflict } = readContextToken(ctx)
+  if (conflict) return { kind: 'conflicting' }
   return typeof token === 'string' ? { kind: 'provided', value: token } : { kind: 'missing' }
 }

@@ -43,7 +43,13 @@ export interface AccountSnapshot<User> {
 export interface NativeAuthority<User> {
   namespace: string
   guard: string
-  /** `'id'` reuses the ID; a function returns a value that changes when an ID is reused. */
+  /**
+   * `'id'` reuses the ID; a function returns a value that changes when an ID is reused.
+   *
+   * The returned value must be byte-identical in every process: use a persisted immutable value or
+   * zone-explicit columns and run every process in one `TZ`. Changing the recipe changes existing
+   * owner keys.
+   */
   incarnation: 'id' | ((user: User) => string)
   /**
    * Load an account by canonical ID: `null` when missing; reject on operational failure.
@@ -157,13 +163,23 @@ export type TransitionKind = 'started' | 'stopped' | 'expired' | 'invalidated'
 export type ControlOutcomeKind = 'start_denied' | 'stop_denied' | 'control_noop'
 /** All event kinds persisted in the audit ledger. */
 export type EventKind = TransitionKind | ControlOutcomeKind
-/** One `masquerade_events` record, written with its transition or as a control outcome. */
+/**
+ * One `masquerade_events` record, written with its transition or as a control outcome.
+ *
+ * On `started`, `stopped`, `expired`, `invalidated` and `stop_denied` (when active), `modeId`,
+ * `targetId`, `targetIncarnation` and `access` identify the active mode. On `start_denied`,
+ * `modeId` is the mode active when the request was refused (absent when idle), `targetId` and
+ * `access` are the refused selection, and `targetIncarnation` is absent.
+ */
 export interface AuditEvent extends OwnerKey {
   id: string
+  /** Active mode ID for transition events, or the mode active when `start_denied` or `stop_denied` was refused; absent when idle. */
   modeId?: string
+  /** Target ID of the active mode, or the refused selection on `start_denied`. */
   targetId?: SubjectId
+  /** Target incarnation of the active mode; absent on `start_denied` and idle control outcomes. */
   targetIncarnation?: string
-  /** Access level of the active row that produced this event. */
+  /** Access level of the active mode, or the refused selection on `start_denied`. */
   access?: ModeAccess
   at: Instant
   kind: EventKind
@@ -353,6 +369,13 @@ export type RequestControlStore = Pick<
   ControlStore,
   'testOnly' | 'read' | 'readForUpdate' | 'compareAndSet' | 'recordControlOutcome'
 >
+/** Host logger for committed transitions and bounded diagnostics. */
+export interface MasqueradeLogger {
+  /** Receives each committed event. */
+  info(event: ObserverEvent): unknown
+  /** Receives bounded diagnostics. */
+  error(event: DiagnosticEntry): unknown
+}
 /** Masquerade configuration, validated by `defineConfig`. */
 export interface MasqueradeConfig<User, Request, Store extends RequestControlStore = ControlStore> {
   /** Defaults to the native adapter's `authority` when the runtime builds. */
@@ -365,21 +388,28 @@ export interface MasqueradeConfig<User, Request, Store extends RequestControlSto
   durationSeconds?: number
   /** Longest mode a start may request, 60 to 3600; defaults to 3600. */
   maxDurationSeconds?: number
-  /** Optional host logger for transitions and diagnostics. */
-  logger?: NonNullable<ServiceDependencies<User, Request>['logger']>
+  /** Optional host logger for transitions and diagnostics; defaults to `debuglog` when omitted. */
+  logger?: MasqueradeLogger
   contextEnforcement: 'report' | 'enforce'
   retention: { days: number } | 'host-managed'
   /** Defaults to optional; required rejects a start without a reason. */
   reason?: 'optional' | 'required'
 }
-/** Configuration input whose store factory receives the application. */
+/** Configuration input whose store and logger factories receive the application. */
 export type MasqueradeConfigOptions<
   User,
   Request,
   Store extends RequestControlStore = ControlStore,
-> = Omit<MasqueradeConfig<User, Request, Store>, 'store'> & {
+> = Omit<MasqueradeConfig<User, Request, Store>, 'store' | 'logger'> & {
   /** Open the control store using the application once its services are registered. */
   store: (app: ApplicationService) => Promise<Store>
+  /**
+   * Optional host logger for transitions and diagnostics, or a factory resolved with the
+   * application (for example `(app) => app.container.make('logger')`). Defaults to `debuglog`
+   * when omitted.
+   */
+  logger?:
+    MasqueradeLogger | ((app: ApplicationService) => MasqueradeLogger | Promise<MasqueradeLogger>)
 }
 /** Callbacks an application provider registers through `MasqueradeCallbackRegistration`. */
 export interface MasqueradeCallbacks<User, Request> {
@@ -428,7 +458,14 @@ export type ResolvedContext = Readonly<
     | { isMasquerading: true; modeId: string; access: ModeAccess }
   )
 >
-/** The core service returned by `createMasqueradeService`. */
+/**
+ * The core service returned by `createMasqueradeService`.
+ *
+ * `resolve` and `resolveView` perform mode admission only: they do not enforce effective-route
+ * selection, context tokens or route markers. Business code reads identity from `ctx.auth` on an
+ * effective route after `MasqueradeContextMiddleware` has run; `resolveView` is safe for status
+ * screens.
+ */
 export interface MasqueradeService<Request> {
   /**
    * Start a mode for the authenticated actor.
@@ -462,6 +499,10 @@ export interface MasqueradeService<Request> {
   /**
    * Read the actor's mode without changing it.
    *
+   * Status is a persisted projection: it reads the owner row, projects an expired row as idle, and
+   * never clears or invalidates stored state. Unlike `MasqueradeRuntime.activeMode` and admission,
+   * it does not inspect accounts, stamps or policy; every divergence fails closed on admission.
+   *
    * @throws `E_MASQUERADE_UNAVAILABLE`.
    *
    * @example
@@ -472,6 +513,14 @@ export interface MasqueradeService<Request> {
   status(request: Request): Promise<ModeView>
   /**
    * Admit the request once and return its frozen identity. An expired or invalid mode is cleared.
+   *
+   * Performs admission only: it does not enforce effective-route selection, context tokens or route
+   * markers. Business code reads identity from `ctx.auth` on an effective route after
+   * `MasqueradeContextMiddleware` has run; `resolveView` is safe for status screens.
+   *
+   * Admission applies policy (`canMasquerade`, `canEdit`, `canUseRequest`) and owns invalidation,
+   * clearing expired or globally invalid modes. Every divergence from `status` or
+   * `MasqueradeRuntime.activeMode` fails closed.
    *
    * @throws `E_MASQUERADE_CONTEXT_CHANGED`, `E_MASQUERADE_NOT_ALLOWED` or
    *   `E_MASQUERADE_UNAVAILABLE`.
@@ -503,6 +552,10 @@ export interface MasqueradeService<Request> {
    * invalid mode, return the committed idle view. Business admission still refuses that request.
    * A concurrent transition conflict is reported as a context change.
    *
+   * Performs admission only (no effective-route selection, context tokens or route markers), so it
+   * is safe for status screens; business code reads identity from `ctx.auth` on an effective route
+   * after `MasqueradeContextMiddleware` has run.
+   *
    * @example
    * ```ts
    * const mode = await service.resolveView(ctx)
@@ -525,12 +578,7 @@ export interface ServiceDependencies<User, Request> {
     /** Receives `masquerade:<kind>` after each committed event; never awaited. */
     emit(name: string, event: ObserverEvent): unknown
   }
-  logger: {
-    /** Receives each committed event. */
-    info(event: ObserverEvent): unknown
-    /** Receives bounded diagnostics. */
-    error(event: DiagnosticEntry): unknown
-  }
+  logger: MasqueradeLogger
   /** Receives errors thrown by observers; they never change a committed result. */
   observerErrorHandler: (error: unknown) => unknown
 }
@@ -548,7 +596,7 @@ export interface RequestAdmission<User> {
   readonly effective: Readonly<Subject<User>>
 }
 
-/** The credential transport a route resolves to. */
+/** The raw guard a route resolves to. */
 export type RouteGuardSelection =
   | { kind: 'none' | 'raw' | 'effective'; raw: string }
   // Several native guards on a route Masquerade does not own: native auth keeps working, but no

@@ -2,12 +2,14 @@
 
 ## Unreleased
 
+- Clarify the route report for effective guards over different raw guards.
 - Prune and stop name malformed rows separately and print the failure cause. A prune pass that
   skips rows now reports `E_MASQUERADE_PRUNE_PROGRESS` with phase `malformed_candidate`,
   `malformed_row` or `unadvanceable_row` (previously `candidate`, `read` or `expiry_commit`), and
   a later store failure in the same pass carries the skipped phase in `skippedPhase`.
 - `masquerade:stop --actor` says when no mode matched.
 - Add `masquerade:stop --namespace`; state the whole-store scope of `--all` and status.
+
 - Add the `UpgradeMasqueradeTablesV1` migration to upgrade tables created before 0.12 without
   losing rows. It moves each idle row's ended mode ID into `ended_mode_fingerprint`, drops the mode
   ID earlier versions recorded on `control_noop` events, and adds the lifecycle checks; SQLite
@@ -78,6 +80,8 @@
 - The effective guard stops reporting its user after a raw login or logout in the same request.
 - `admit` fakes authenticate the raw guard and drive transaction checks; `resolve` and `resolveView`
   fakes need `admit`, and `fakeMasquerade` throws without it.
+- `logger` accepts a factory; generated configs log through the application logger.
+- Edge status follows the service's expiry clock.
 
 ## 0.12.2 - 2026-12-02
 

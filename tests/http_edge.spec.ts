@@ -48,7 +48,6 @@ test.group('masquerade HTTP boundary', () => {
     assert,
   }) => {
     const f = fixture()
-    f.state.now = Date.now()
     const { ctx, responseState } = requestContext(f, {
       method: 'GET',
       routeMiddleware: [{ name: 'auth', args: [{ guards: ['web'] }] }],
@@ -66,7 +65,6 @@ test.group('masquerade HTTP boundary', () => {
     assert,
   }) => {
     const f = fixture()
-    f.state.now = Date.now()
     const { ctx, responseState } = requestContext(f, { method: 'GET', routeMiddleware: [] })
     await f.start(await f.create(), ctx)
     const before = await f.store.read(f.owner)
@@ -87,6 +85,9 @@ test.group('masquerade HTTP boundary', () => {
     const f = fixture()
     const service = await f.create()
     const active = await f.start(service)
+    assert.isTrue(active.isMasquerading)
+    if (!active.isMasquerading) return
+    f.state.now = Date.parse(active.expiresAt)
     const before = await f.store.read(f.owner)
     const { ctx, responseState } = requestContext(f, {
       method: 'GET',
@@ -97,6 +98,38 @@ test.group('masquerade HTTP boundary', () => {
     assert.deepEqual(shared, { isMasquerading: false, contextToken: active.contextToken })
     assert.deepEqual(await f.store.read(f.owner), before)
     assert.lengthOf(f.store.events, 1)
+    assert.equal(responseState.headers.get('cache-control'), 'private, no-store')
+  })
+
+  test('passes a fake status view through unchanged without rechecking expiry against Date.now', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const fakeView = {
+      isMasquerading: true as const,
+      contextToken: '1.' + 'a'.repeat(64),
+      targetId: 'b',
+      access: 'view' as const,
+      startedAt: '2020-01-01T00:00:00.000Z',
+      expiresAt: '2020-01-01T00:15:00.000Z',
+    }
+    const { ctx, responseState } = requestContext(f, {
+      method: 'GET',
+      routeMiddleware: [{ name: 'auth', args: [{ guards: ['web'] }] }],
+    })
+    const originalMake = (ctx as { containerResolver: { make: () => Promise<any> } })
+      .containerResolver.make
+    ;(ctx as { containerResolver: { make: () => Promise<any> } }).containerResolver.make =
+      async () => {
+        const runtime = await originalMake()
+        return {
+          ...runtime,
+          service: { ...runtime.service, status: async () => fakeView },
+        }
+      }
+
+    const shared = await masqueradeEdge.share(ctx)
+    assert.deepEqual(shared, fakeView)
     assert.equal(responseState.headers.get('cache-control'), 'private, no-store')
   })
 

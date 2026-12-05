@@ -3,6 +3,7 @@ import { NativeAdapter } from '../src/integration/native_adapter.ts'
 import { test } from '@japa/runner'
 import { errorCode, fixture } from './helpers/core.ts'
 import { createRuntime, resolveRuntimeConfiguration } from '../src/integration/runtime_builder.ts'
+import { deriveGuardWiring } from '../src/integration/guard_wiring.ts'
 import { guardRegistration } from '../src/integration/guard_registration.ts'
 import { buildContextToken } from '../src/context_token.ts'
 import MasqueradeContextMiddleware from '../src/http/context_middleware.ts'
@@ -54,10 +55,15 @@ test('runtime accepts one authority across raw guards and maps every effective f
   guards.api = raw
   guards.api_effective = effective('api', 'access_tokens')
   const wiring = await resolveRuntimeConfiguration(f.app as never)
+  const derived = deriveGuardWiring(f.auth.config.guards, f.native as never)
   assert.equal(wiring.effectiveRawGuards.alias, 'web')
   assert.equal(wiring.effectiveRawGuards.api_effective, 'api')
   assert.strictEqual(wiring.rawAdapters.api, token)
   assert.deepEqual(wiring.registeredRawGuardNames, ['web', 'api'])
+  assert.deepEqual(wiring.effectiveRawGuards, derived.effectiveRawGuards)
+  assert.deepEqual(wiring.registeredRawGuardNames, derived.registeredRawGuards)
+  assert.equal(wiring.config.authority.guard, derived.primaryRawGuard)
+  assert.strictEqual(wiring.rawAdapters, derived.rawAdapters)
 })
 
 test('runtime rejects missing raw or unmapped effective factories at configuration', async ({
