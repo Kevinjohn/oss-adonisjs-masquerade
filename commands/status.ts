@@ -12,7 +12,7 @@ import { runtimeStoreOpener } from '../src/integration/runtime_builder.ts'
 /** List active modes so an operator can see who is viewing which account. */
 export default class StatusCommand extends BaseCommand {
   static commandName = 'masquerade:status'
-  static description = 'List active masquerade modes'
+  static description = 'List active masquerade modes across every namespace in the store'
   static options = { startApp: true }
 
   @flags.number({ description: 'Maximum modes to list' })
@@ -32,9 +32,10 @@ export default class StatusCommand extends BaseCommand {
       { limit, onSkipped: skipped.report }
     )
     if (modes.length === 0) {
-      this.logger.info('No active masquerade modes.')
+      this.logger.info('No active masquerade modes in any namespace.')
       return
     }
+    this.logger.info('Active masquerade modes across all namespaces in the store:')
     const table = this.ui.table()
     table.head(['Namespace', 'Actor', 'Incarnation', 'Target', 'Access', 'Expires'])
     for (const mode of modes)

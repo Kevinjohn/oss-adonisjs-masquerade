@@ -2,6 +2,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import {
   E_MASQUERADE_CLOCK_INVALID,
   E_MASQUERADE_INVALID_MODE_ROW,
+  E_MASQUERADE_INVALID_TRANSITION,
   E_MASQUERADE_PRUNE_PROGRESS,
   E_MASQUERADE_STORE_UNAVAILABLE,
   E_MASQUERADE_UNKNOWN_COMMIT,
@@ -48,7 +49,14 @@ export interface PruneResult {
 }
 
 export type PrunePhase =
-  'event_retention' | 'expired_batch' | 'candidate' | 'read' | 'expiry_commit'
+  | 'event_retention'
+  | 'expired_batch'
+  | 'candidate'
+  | 'read'
+  | 'expiry_commit'
+  | 'malformed_candidate'
+  | 'malformed_row'
+  | 'unadvanceable_row'
 
 function resolveNow(options: PruneOptions, dependencies: PruneDependencies): Date {
   try {
@@ -91,12 +99,23 @@ export async function pruneMasquerade<User, Request>(
   let eventsDeleted = 0
   let retentionDrained = true
   let expired = 0
+  let malformed:
+    | { phase: 'malformed_candidate' | 'malformed_row' | 'unadvanceable_row'; cause: unknown }
+    | undefined
   const throwPruneFailure = (
     phase: PrunePhase,
     failure?: { cause: unknown },
     indeterminate = false
   ): never => {
-    throw new E_MASQUERADE_PRUNE_PROGRESS(phase, { expired, eventsDeleted }, indeterminate, failure)
+    const skippedPhase = malformed && malformed.phase !== phase ? malformed.phase : undefined
+    throw new E_MASQUERADE_PRUNE_PROGRESS(
+      phase,
+      { expired, eventsDeleted },
+      indeterminate,
+      failure || skippedPhase
+        ? { ...failure, ...(skippedPhase ? { skippedPhase } : {}) }
+        : undefined
+    )
   }
   if (validated.retention !== 'host-managed') {
     const before = new Date(Date.parse(now) - validated.retention.days * 86_400_000)
@@ -125,13 +144,12 @@ export async function pruneMasquerade<User, Request>(
     return throwPruneFailure('expired_batch', { cause: error })
   }
 
-  let malformed: PrunePhase | undefined
   for (const candidate of candidates) {
     let candidateRow
     try {
       candidateRow = requireActiveCandidate(candidate)
-    } catch {
-      malformed ??= 'candidate'
+    } catch (error) {
+      malformed ??= { phase: 'malformed_candidate', cause: error }
       continue
     }
     const owner = {
@@ -145,7 +163,7 @@ export async function pruneMasquerade<User, Request>(
     } catch (error) {
       if (!(error instanceof E_MASQUERADE_INVALID_MODE_ROW))
         return throwPruneFailure('read', { cause: error })
-      malformed ??= 'read'
+      malformed ??= { phase: 'malformed_row', cause: error }
       continue
     }
     if (
@@ -156,8 +174,12 @@ export async function pruneMasquerade<User, Request>(
     )
       continue
 
-    if (current.revision === Number.MAX_SAFE_INTEGER || current.updatedAt > now) {
-      malformed ??= 'expiry_commit'
+    if (current.revision === Number.MAX_SAFE_INTEGER) {
+      malformed ??= { phase: 'unadvanceable_row', cause: new E_MASQUERADE_INVALID_TRANSITION() }
+      continue
+    }
+    if (current.updatedAt > now) {
+      malformed ??= { phase: 'unadvanceable_row', cause: new E_MASQUERADE_CLOCK_INVALID() }
       continue
     }
 
@@ -198,6 +220,6 @@ export async function pruneMasquerade<User, Request>(
     expired++
   }
 
-  if (malformed) return throwPruneFailure(malformed)
+  if (malformed) return throwPruneFailure(malformed.phase, { cause: malformed.cause })
   return { expired, eventsDeleted, retentionDrained }
 }

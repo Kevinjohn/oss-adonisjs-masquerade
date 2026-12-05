@@ -429,7 +429,10 @@ test.group('pruneMasquerade', () => {
     ])
   })
 
-  for (const corruption of ['candidate', 'read'] as const) {
+  for (const [corruption, expectedPhase, expectedCause] of [
+    ['candidate', 'malformed_candidate', errors.E_MASQUERADE_INVALID_TRANSITION],
+    ['read', 'malformed_row', errors.E_MASQUERADE_INVALID_MODE_ROW],
+  ] as const) {
     test(`an invalid ${corruption} row does not block the rest of the expiry batch`, async ({
       assert,
     }) => {
@@ -452,7 +455,8 @@ test.group('pruneMasquerade', () => {
       )
       assert.instanceOf(failure, errors.E_MASQUERADE_PRUNE_PROGRESS)
       const progress = failure as InstanceType<typeof errors.E_MASQUERADE_PRUNE_PROGRESS>
-      assert.equal(progress.phase, corruption)
+      assert.equal(progress.phase, expectedPhase)
+      assert.instanceOf(progress.cause, expectedCause)
       assert.deepEqual(progress.completed, { expired: 1, eventsDeleted: 0 })
       const persisted = await read(candidates[1])
       assert.equal(persisted?.state, 'idle')
@@ -614,10 +618,12 @@ test.group('pruneMasquerade', () => {
     f.store.read = async () => exhausted
     f.store.expiredBatch = async () => [exhausted]
     f.observed.length = 0
-    assert.equal(
-      await errorCode(() => pruneMasquerade(f.config, f.dependencies)),
-      'E_MASQUERADE_UNAVAILABLE'
-    )
+    const failure = await pruneMasquerade(f.config, f.dependencies).catch((cause: unknown) => cause)
+    assert.instanceOf(failure, errors.E_MASQUERADE_PRUNE_PROGRESS)
+    const progress = failure as InstanceType<typeof errors.E_MASQUERADE_PRUNE_PROGRESS>
+    assert.equal(progress.code, 'E_MASQUERADE_UNAVAILABLE')
+    assert.equal(progress.phase, 'unadvanceable_row')
+    assert.instanceOf(progress.cause, errors.E_MASQUERADE_INVALID_TRANSITION)
     const row = await read(f.owner)
     assert.equal(row?.revision, 1)
     assert.lengthOf(f.store.events, 1)
