@@ -15,7 +15,7 @@ type RouteGuardInput = RouteGuardConfiguration & { route: RouteMetadata | undefi
 
 type InvalidSelection = {
   kind: 'invalid'
-  reason: 'empty' | 'unregistered' | 'mixed' | 'distinct_transports' | 'missing_primary'
+  reason: 'empty' | 'unregistered' | 'mixed' | 'distinct_raw_guards' | 'missing_primary'
 }
 
 type ClassifiedRouteGuard = {
@@ -23,7 +23,7 @@ type ClassifiedRouteGuard = {
   selection: RouteGuardSelection | InvalidSelection
 }
 
-/** Resolve a route to one credential transport before authenticating or reading mode state. */
+/** Resolve a route to one raw guard before authenticating or reading mode state. */
 export function selectRouteGuard(input: RouteGuardInput): RouteGuardSelection {
   const { selection } = classifyRouteGuard(input)
   if (selection.kind === 'invalid') throw new E_MASQUERADE_GUARD_WIRING()
@@ -61,7 +61,7 @@ export function classifyRouteGuard({
       continue
     }
     if (kind === 'effective' && selection.kind === 'effective')
-      return invalid('distinct_transports')
+      return invalid('distinct_raw_guards')
     if (kind === 'effective' || selection.kind === 'effective') return invalid('mixed')
     selection = { kind: 'ambiguous' }
   }

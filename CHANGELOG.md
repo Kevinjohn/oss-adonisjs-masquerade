@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clarify the route report for effective guards over different raw guards.
+
 - Add the `UpgradeMasqueradeTablesV1` migration to upgrade tables created before 0.12 without
   losing rows. It moves each idle row's ended mode ID into `ended_mode_fingerprint`, drops the mode
   ID earlier versions recorded on `control_noop` events, and adds the lifecycle checks; SQLite

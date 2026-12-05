@@ -2,6 +2,7 @@ import { E_MASQUERADE_GUARD_WIRING } from '../errors.ts'
 import type { HttpContext } from '@adonisjs/core/http'
 import { resolveRuntime } from '../integration/runtime.ts'
 import { parseStartControl, parseStopControl } from './control_input.ts'
+import { CONTEXT_HEADER } from './context_protocol.ts'
 import type { MasqueradeService, ModeView } from '../types.ts'
 
 // The concrete core implements start/stop with unknown inputs; the host-facing service
@@ -68,7 +69,7 @@ export default class MasqueradeController {
     action: (runtime: Awaited<ReturnType<typeof resolveRuntime>>) => Promise<unknown>
   ): Promise<void> {
     ctx.response.header('Cache-Control', 'no-store')
-    ctx.response.vary(['Accept', 'X-Masquerade-Context'])
+    ctx.response.vary(['Accept', CONTEXT_HEADER])
     const runtime = await this.#requireRawRuntime(ctx)
     const result = await action(runtime)
     ctx.response.status(200).json(result)

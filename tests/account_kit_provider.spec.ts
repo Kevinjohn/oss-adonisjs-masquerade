@@ -12,7 +12,7 @@ import { test } from '@japa/runner'
 import AccountKitProvider from '../providers/account_kit_provider.ts'
 import AccountKitBlocker from '../src/account_kit/managed_blocker_middleware.ts'
 import VerifyAccountKitRoutesMiddleware from '../src/account_kit/verify_routes_middleware.ts'
-import { inspectRouteCoverage } from '../commands/routes.ts'
+import { inspectRouteCoverage } from './helpers/route_coverage.ts'
 import { errors } from '../index.ts'
 import { accountKitBlockerStatus } from '../src/integration/account_kit_status.ts'
 

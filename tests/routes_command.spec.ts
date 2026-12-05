@@ -3,7 +3,10 @@ import { defineConfig } from '../src/define_config.ts'
 import { test } from '@japa/runner'
 import { IgnitorFactory } from '@adonisjs/core/factories'
 import { Kernel } from '@adonisjs/core/ace'
-import { inspectRouteCoverage } from '../commands/routes.ts'
+import { inspectRouteCoverage } from './helpers/route_coverage.ts'
+import { deriveGuardWiring } from '../src/integration/guard_wiring.ts'
+import { guardRegistration } from '../src/integration/guard_registration.ts'
+import { analyzeRouteCoverage } from '../src/integration/route_coverage.ts'
 import { sensitive } from '../src/integration/route_metadata.ts'
 import { NativeAdapter } from '../src/integration/native_adapter.ts'
 import AccountKitProvider from '../providers/account_kit_provider.ts'
@@ -182,12 +185,9 @@ test.group('masquerade:routes Ace command', () => {
       assert.include(report, '/all-effective-aliases')
       assert.match(
         report,
-        /\/mixed-effective-transports.*unsupported distinct effective credential transports/
+        /\/mixed-effective-transports.*effective guards wrap different raw guards/
       )
-      assert.notMatch(
-        report,
-        /\/all-effective-aliases.*unsupported distinct effective credential transports/
-      )
+      assert.notMatch(report, /\/all-effective-aliases.*effective guards wrap different raw guards/)
       assert.equal(report.match(/unsupported mixed effective\/non-effective guards/g)?.length, 4)
       assert.match(report, /default\n[\s\S]*\/explicit-default/)
       assert.include(report, '/explicit-default [UNCLASSIFIED READ] (auth guard is not registered)')
@@ -491,6 +491,121 @@ test.group('masquerade:routes Ace command', () => {
     const exitCode = process.exitCode
     process.exitCode = 0
     assert.equal(exitCode, 0)
+  })
+
+  test('reports when two access-token effective guards wrap different raw guards', async ({
+    assert,
+  }) => {
+    const app = await createConsoleApp()
+    try {
+      const auth = await app.container.make('auth.manager')
+      const rawFactory = () => ({})
+      const tokenEffective = (guard: string) =>
+        guardRegistration.markEffectiveFactory(() => ({}), guard, 'access_tokens')
+      Object.assign(auth.config.guards, {
+        api: rawFactory,
+        partner: rawFactory,
+        api_effective: tokenEffective('api'),
+        partner_effective: tokenEffective('partner'),
+      })
+      const router = await app.container.make('router')
+      const middleware = router.named({ auth: async () => ({ default: AuthMiddleware }) })
+      router
+        .get('/tokens', async () => {})
+        .use(middleware.auth({ guards: ['api_effective', 'partner_effective'] }))
+
+      const kernel = new Kernel(app)
+      kernel.addLoader(() => import('./helpers/commands.js'))
+      const sections: string[] = []
+      kernel.ui.logger.info = (message) => {
+        sections.push(String(message))
+      }
+      const command = await kernel.exec('masquerade:routes', [])
+      assert.equal(command.exitCode, 0)
+      assert.match(sections.join('\n'), /\/tokens.*effective guards wrap different raw guards/)
+    } finally {
+      await app.terminate()
+    }
+  })
+
+  test('command and shared guard wiring derivation produce identical route coverage', async ({
+    assert,
+  }) => {
+    const app = await createConsoleApp()
+    try {
+      const auth = await app.container.make('auth.manager')
+      const rawFactory = () => ({})
+      const effectiveFactory = (guard: string, driver: 'session' | 'access_tokens') =>
+        guardRegistration.markEffectiveFactory(() => ({}), guard, driver)
+      Object.assign(auth.config.guards, {
+        alias: effectiveFactory('web', 'session'),
+        api: rawFactory,
+        api_effective: effectiveFactory('api', 'access_tokens'),
+      })
+      const native = await app.container.make(NativeAdapter)
+      const apiAdapter = {
+        authority: native.authority,
+        guard: 'api',
+        authenticateActor: native.authenticateActor.bind(native),
+      }
+      const composedNative = {
+        ...native,
+        adapters: { web: native, api: apiAdapter },
+      }
+      app.container.bindValue(NativeAdapter, composedNative as never)
+
+      const router = await app.container.make('router')
+      const middleware = router.named({ auth: async () => ({ default: AuthMiddleware }) })
+      router.get('/customer', async () => {}).use(middleware.auth({ guards: ['alias'] }))
+      router
+        .get('/api/customer', async () => {})
+        .use(middleware.auth({ guards: ['api_effective'] }))
+      router.get('/public', async () => {})
+
+      const wiring = deriveGuardWiring(auth.config.guards, composedNative as never)
+      assert.equal(wiring.effectiveRawGuards.alias, 'web')
+      assert.equal(wiring.effectiveRawGuards.api_effective, 'api')
+      assert.deepEqual(wiring.registeredRawGuards, ['web', 'api'])
+      assert.equal(wiring.primaryRawGuard, 'web')
+      assert.strictEqual(wiring.rawAdapters?.api, apiAdapter)
+
+      const kernel = new Kernel(app)
+      kernel.addLoader(() => import('./helpers/commands.js'))
+      const commandSections: string[] = []
+      const commandFindings: string[] = []
+      kernel.ui.logger.info = (message) => {
+        commandSections.push(String(message))
+      }
+      kernel.ui.logger.error = (message) => {
+        commandFindings.push(String(message))
+      }
+      const command = await kernel.exec('masquerade:routes', ['--verify'])
+      assert.equal(command.exitCode, 1)
+
+      const direct = await analyzeRouteCoverage(
+        router.toJSON(),
+        {
+          defaultGuard: String(auth.defaultGuard),
+          effectiveRawGuards: wiring.effectiveRawGuards,
+          registeredRawGuards: wiring.registeredRawGuards,
+          primaryRawGuard: wiring.primaryRawGuard,
+        },
+        false,
+        {
+          importController: (specifier) => app.import(specifier),
+          verification: {
+            exclusions: [],
+            rawAdapterGuards: Object.keys(auth.config.guards).filter(
+              (guard) => wiring.rawAdapters && Object.hasOwn(wiring.rawAdapters, guard)
+            ),
+          },
+        }
+      )
+      assert.deepEqual(commandSections, direct.sections)
+      assert.deepEqual(commandFindings, direct.findings)
+    } finally {
+      await app.terminate()
+    }
   })
 })
 

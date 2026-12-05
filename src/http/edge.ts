@@ -2,6 +2,7 @@ import { errors as authErrors } from '@adonisjs/auth'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { ModeView } from '../types.ts'
 import { resolveRuntime } from '../integration/runtime.ts'
+import { CONTEXT_FIELD, CONTEXT_HEADER } from './context_protocol.ts'
 
 /** Shares request-local masquerade state with Edge. */
 class MasqueradeEdge {
@@ -54,7 +55,7 @@ class MasqueradeEdge {
 
   #shareMode(ctx: HttpContext, mode: ModeView): ModeView {
     ctx.response.header('Cache-Control', 'private, no-store')
-    ctx.response.vary(['Accept', 'X-Masquerade-Context'])
+    ctx.response.vary(['Accept', CONTEXT_HEADER])
     const edge = ctx as HttpContext & {
       view?: { share(values: Record<string, unknown>): unknown }
     }
@@ -98,7 +99,7 @@ export const masqueradeEdge = new MasqueradeEdge()
  * ```
  */
 export function contextField(mode: ModeView): string {
-  return `<input type="hidden" name="_masqueradeContext" value="${escapeAttribute(mode.contextToken)}">`
+  return `<input type="hidden" name="${CONTEXT_FIELD}" value="${escapeAttribute(mode.contextToken)}">`
 }
 
 function escapeAttribute(value: string): string {

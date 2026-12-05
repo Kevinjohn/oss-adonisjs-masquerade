@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { IgnitorFactory } from '@adonisjs/core/factories'
 import type { Router } from '@adonisjs/core/http'
-import { inspectRouteCoverage } from '../commands/routes.ts'
+import { inspectRouteCoverage } from './helpers/route_coverage.ts'
 import PackageAccountKitAccountBlocker from '../src/account_kit/account_blocker_middleware.ts'
 import { mountControlRoutes } from '../src/http/control_routes.ts'
 import MasqueradeController from '../src/http/masquerade_controller.ts'
