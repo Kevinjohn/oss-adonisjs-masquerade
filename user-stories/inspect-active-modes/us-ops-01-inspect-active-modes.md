@@ -50,11 +50,14 @@ flowchart TD
     D --> D2["Validate bounded candidates and filter any expired rows using the same time"]
     D2 -->|Invalid batch or candidate| X
     D2 --> E{"Any modes?"}
-    E -->|No| F["Log No active masquerade modes"]
+    E -->|No| F["Log No active masquerade modes in any namespace"]
     E -->|Yes| G["Render table with namespace, actor, incarnation, target, access and expiry"]
     G --> H{"Returned count equals limit?"}
     H -->|Yes| I["Log first-page limit notice"]
     H -->|No| J["Finish without limit notice"]
+    X --> K{"StatusCommand.completed sees E_MASQUERADE_UNAVAILABLE with cause?"}
+    K -->|Yes| L["Log message and formatted Cause, return true"]
+    K -->|No| M["Return false so Ace renders the error"]
 ```
 
 **Code references:** [StatusCommand](../../commands/status.ts), [active mode query](../../src/active_modes.ts), [Lucid activeBatch](../../src/stores/lucid.ts), [warning formatter](../../src/skipped_mode_reporter.ts), [operations guide](../../docs/guide/operations.md#see-and-end-active-modes).

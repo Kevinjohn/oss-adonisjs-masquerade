@@ -56,8 +56,9 @@ flowchart TD
     G -->|Other read or commit fails| X
     H --> I["Log result and warn when retention is not drained"]
     X --> Y
-    Y --> Z{"PruneCommand.completed sees E_MASQUERADE_PRUNE_PROGRESS?"}
-    Z -->|Yes| P["Log progress once and return true"]
+    Y --> Z{"PruneCommand.completed sees E_MASQUERADE_PRUNE_PROGRESS or E_MASQUERADE_UNAVAILABLE with cause?"}
+    Z -->|Progress| P["Log progress, any skippedPhase warning and formatted Cause; return true"]
+    Z -->|Unavailable with cause| U["Log message and formatted Cause; return true"]
     Z -->|No| Q["Return false so Ace renders the error"]
 ```
 

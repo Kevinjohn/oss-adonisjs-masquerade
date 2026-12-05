@@ -48,25 +48,26 @@ Scope: CLI operator request through `stopActiveModes` and per-owner state transi
 
 ```mermaid
 flowchart TD
-    A["StopCommand.run"] --> B{"Valid actor/all/incarnation flags?"}
+    A["StopCommand.run"] --> B{"Valid actor/all/incarnation/namespace flags?"}
     B -->|No| X["Log usage error; exitCode 1"]
     B -->|Yes| C{"all and force is false?"}
-    C -->|Yes| D["Prompt for confirmation"]
+    C -->|Yes| D["Prompt for confirmation across all namespaces"]
     D -->|Declined| E["Log Nothing stopped and return"]
     D -->|Confirmed| P{"Masquerade config provides authority?"}
     C -->|No| P
     P -->|Config missing| Z["Throw InvalidArgumentsException"]
-    P -->|Authority supplied| F["stopActiveModes opens operator store once"]
+    P -->|Authority supplied| F["Validate namespace and cross-namespace incarnation, then stopActiveModes opens operator store once"]
     P -->|Authority omitted| R["Resolve masquerade.runtime and use runtime.config.authority"]
     R --> F
     P -->|Setup resolution fails| Z2["Propagate ordinary failure"]
+    F -->|Invalid namespace or missing cross-namespace incarnation| X
     F -->|Store open fails| Z2
     F -->|Store ready| M{"Selector?"}
-    M -->|Single owner| A1["Validate actor ID, resolve incarnation and validate it"]
+    M -->|Single owner| A1["Validate actor ID, namespace, and incarnation (or resolve incarnation)"]
     A1 -->|Invalid selection| X2["Log input error and set exitCode 1"]
     A1 -->|Authority failure| Z2
     A1 -->|Owner resolved| A2["Read and validate current row"]
-    A2 -->|Missing or idle| J["Log confirmed stops and cleared expired modes"]
+    A2 -->|Missing or idle| J0["Log No active mode for actor in namespace; exitCode 0"]
     A2 -->|Read failure| Z2
     A2 -->|Active| A3["CAS invalidation or expiry for current revision"]
     A3 -->|Applied invalidation or expiry| J
