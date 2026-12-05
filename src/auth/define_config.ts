@@ -9,7 +9,10 @@ import { EffectiveSessionGuard } from './effective_session_guard.ts'
 /**
  * Reuse the same raw session configuration for its normal and effective guards.
  *
- * Select the raw `web` guard explicitly on masquerade control routes.
+ * Select the raw `web` guard explicitly on masquerade control routes. Register the Auth named
+ * middleware under the literal key `auth`: under another key, effective routes fall back to the
+ * raw actor, `masquerade:routes --verify` reports `"outside effective guard"`, and raw
+ * `masqueradeEdge.share` still shows the stored mode.
  *
  * @example
  * ```ts

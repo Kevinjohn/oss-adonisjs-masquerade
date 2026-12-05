@@ -33,6 +33,14 @@ export abstract class MasqueradeRuntime<User = unknown> {
   /**
    * Admit the request once, as `MasqueradeService.resolve` does, and keep the effective subject.
    *
+   * Performs admission only: it does not enforce effective-route selection, context tokens or route
+   * markers. Business code reads identity from `ctx.auth` on an effective route after
+   * `MasqueradeContextMiddleware` has run; `service.resolveView` is safe for status screens.
+   *
+   * Admission applies policy (`canMasquerade`, `canEdit`, `canUseRequest`) and owns invalidation,
+   * clearing expired or globally invalid modes. Every divergence from `status` or `activeMode`
+   * fails closed.
+   *
    * @example
    * ```ts
    * const { effective } = await runtime.admit(ctx)
@@ -41,6 +49,10 @@ export abstract class MasqueradeRuntime<User = unknown> {
   abstract admit(ctx: HttpContext): Promise<RequestAdmission<User>>
   /**
    * Whether the owner has an unexpired mode with eligible accounts and unchanged security stamps.
+   *
+   * Checks account eligibility and security stamps without mutating or clearing the mode row, and
+   * does not run permission callbacks — this is the read-only check used by the Account Kit
+   * blocker. Admission applies policy and owns invalidation; every divergence fails closed.
    *
    * @example
    * ```ts

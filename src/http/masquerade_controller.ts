@@ -49,7 +49,37 @@ export default class MasqueradeController {
     )
   }
 
-  /** Shared by the generated HTML adapter, which accepts only URL-encoded forms. */
+  /**
+   * Shared by the generated HTML adapter, which accepts only URL-encoded forms.
+   *
+   * @example
+   * ```ts
+   * import type { HttpContext } from '@adonisjs/core/http'
+   * import {
+   *   isMasqueradeRequestError,
+   *   MasqueradeController,
+   * } from '@kevinjohn/adonisjs-masquerade/http'
+   *
+   * export default class SupportFormController extends MasqueradeController {
+   *   override async start(ctx: HttpContext) {
+   *     await this.#transition(ctx, 'start')
+   *   }
+   *
+   *   async #transition(ctx: HttpContext, action: 'start' | 'stop') {
+   *     ctx.response.header('Cache-Control', 'private, no-store')
+   *     ctx.response.vary(['Accept', 'X-Masquerade-Context'])
+   *     try {
+   *       await this.formTransition(ctx, action)
+   *       ctx.response.redirect().toPath('/')
+   *     } catch (error) {
+   *       if (!isMasqueradeRequestError(error)) throw error
+   *       ctx.session.flash({ masquerade: { type: 'error', code: error.code } })
+   *       ctx.response.redirect().toPath('/')
+   *     }
+   *   }
+   * }
+   * ```
+   */
   protected async formTransition(ctx: HttpContext, action: 'start' | 'stop'): Promise<ModeView> {
     const runtime = await this.#requireRawRuntime(ctx)
     const service = runtime.service as RawControlService

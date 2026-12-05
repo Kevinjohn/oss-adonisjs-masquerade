@@ -10,7 +10,10 @@ import { EffectiveAccessTokensGuard } from './effective_access_tokens_guard.ts'
 /**
  * Pair a native opaque token guard with an effective-user facade.
  *
- * Select the raw `api` guard explicitly on masquerade control routes.
+ * Select the raw `api` guard explicitly on masquerade control routes. Register the Auth named
+ * middleware under the literal key `auth`: under another key, effective routes fall back to the
+ * raw actor, `masquerade:routes --verify` reports `"outside effective guard"`, and raw
+ * `masqueradeEdge.share` still shows the stored mode.
  *
  * @example
  * ```ts

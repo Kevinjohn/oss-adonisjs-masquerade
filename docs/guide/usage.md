@@ -153,8 +153,9 @@ The request accepts a string target ID or a safe integer; the response uses its 
 form. Only these fields are returned: the state, token, target ID, access level, start time, and fixed deadline. The
 view does not contain the reason, actor or target model, stamps, or raw revision. Treat the token
 as a hidden concurrency value, not something to display. A persisted active row is usable only
-while `expiresAt` is strictly later than the current time. Status is read-only; an expired row can
-still appear active until business admission or cleanup handles it. See
+while `expiresAt` is strictly later than the current time. `status` is read-only: it projects an
+expired row as idle without clearing or invalidating stored state, leaving the durable transition to
+business admission, stop, or cleanup. See
 [Security and operations](security.md#duration-transition-and-recovery-behaviour) for that boundary.
 
 Custom server-side status screens can call `service.resolveView(request)` to use the same snapshot
@@ -163,6 +164,11 @@ the method returns the idle view and token from that commit. The request remains
 business work. If another request wins the transition, handle `E_MASQUERADE_CONTEXT_CHANGED`
 by refreshing on a new request. Authentication, request-local policy and store failures still
 reject. Use raw `status(request)` when you only need to inspect stored state without changing it.
+
+`runtime.admit(ctx)`, `service.resolve(ctx)` and `service.resolveView(ctx)` perform admission
+only: they do not enforce effective-route selection, context tokens or route markers. Business code
+reads identity from `ctx.auth` on an effective route after `MasqueradeContextMiddleware` has run;
+`service.resolveView(ctx)` is safe for status screens.
 
 ## Use the effective customer identity
 
