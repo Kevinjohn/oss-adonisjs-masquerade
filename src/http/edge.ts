@@ -23,14 +23,7 @@ class MasqueradeEdge {
       const { view } = await runtime.admit(ctx)
       return this.#shareMode(ctx, view)
     }
-    const mode = await runtime.service.status(ctx)
-    // Raw status retains the persisted token until a control or admission clears the mode.
-    return this.#shareMode(
-      ctx,
-      mode.isMasquerading && Date.parse(mode.expiresAt) <= Date.now()
-        ? { isMasquerading: false, contextToken: mode.contextToken }
-        : mode
-    )
+    return this.#shareMode(ctx, await runtime.service.status(ctx))
   }
 
   /**

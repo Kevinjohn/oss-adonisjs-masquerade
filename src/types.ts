@@ -353,6 +353,13 @@ export type RequestControlStore = Pick<
   ControlStore,
   'testOnly' | 'read' | 'readForUpdate' | 'compareAndSet' | 'recordControlOutcome'
 >
+/** Host logger for committed transitions and bounded diagnostics. */
+export interface MasqueradeLogger {
+  /** Receives each committed event. */
+  info(event: ObserverEvent): unknown
+  /** Receives bounded diagnostics. */
+  error(event: DiagnosticEntry): unknown
+}
 /** Masquerade configuration, validated by `defineConfig`. */
 export interface MasqueradeConfig<User, Request, Store extends RequestControlStore = ControlStore> {
   /** Defaults to the native adapter's `authority` when the runtime builds. */
@@ -365,21 +372,28 @@ export interface MasqueradeConfig<User, Request, Store extends RequestControlSto
   durationSeconds?: number
   /** Longest mode a start may request, 60 to 3600; defaults to 3600. */
   maxDurationSeconds?: number
-  /** Optional host logger for transitions and diagnostics. */
-  logger?: NonNullable<ServiceDependencies<User, Request>['logger']>
+  /** Optional host logger for transitions and diagnostics; defaults to `debuglog` when omitted. */
+  logger?: MasqueradeLogger
   contextEnforcement: 'report' | 'enforce'
   retention: { days: number } | 'host-managed'
   /** Defaults to optional; required rejects a start without a reason. */
   reason?: 'optional' | 'required'
 }
-/** Configuration input whose store factory receives the application. */
+/** Configuration input whose store and logger factories receive the application. */
 export type MasqueradeConfigOptions<
   User,
   Request,
   Store extends RequestControlStore = ControlStore,
-> = Omit<MasqueradeConfig<User, Request, Store>, 'store'> & {
+> = Omit<MasqueradeConfig<User, Request, Store>, 'store' | 'logger'> & {
   /** Open the control store using the application once its services are registered. */
   store: (app: ApplicationService) => Promise<Store>
+  /**
+   * Optional host logger for transitions and diagnostics, or a factory resolved with the
+   * application (for example `(app) => app.container.make('logger')`). Defaults to `debuglog`
+   * when omitted.
+   */
+  logger?:
+    MasqueradeLogger | ((app: ApplicationService) => MasqueradeLogger | Promise<MasqueradeLogger>)
 }
 /** Callbacks an application provider registers through `MasqueradeCallbackRegistration`. */
 export interface MasqueradeCallbacks<User, Request> {
@@ -525,12 +539,7 @@ export interface ServiceDependencies<User, Request> {
     /** Receives `masquerade:<kind>` after each committed event; never awaited. */
     emit(name: string, event: ObserverEvent): unknown
   }
-  logger: {
-    /** Receives each committed event. */
-    info(event: ObserverEvent): unknown
-    /** Receives bounded diagnostics. */
-    error(event: DiagnosticEntry): unknown
-  }
+  logger: MasqueradeLogger
   /** Receives errors thrown by observers; they never change a committed result. */
   observerErrorHandler: (error: unknown) => unknown
 }

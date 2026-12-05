@@ -408,7 +408,7 @@ test.group('fakeMasquerade', (group) => {
       await controller.status(ctx)
       assert.deepEqual(ctx.response.getBody(), fakeActiveView)
 
-      // Edge's banner uses the fake's persisted recovery token and suppresses its expired mode.
+      // Edge's banner shares the fake status view unchanged.
       let shared: Record<string, unknown> | undefined
       const edgeCtx = await createContext(f.app, rawRoute)
       ;(edgeCtx as unknown as { view: { share: (v: Record<string, unknown>) => void } }).view = {
@@ -417,10 +417,7 @@ test.group('fakeMasquerade', (group) => {
         },
       }
       await masqueradeEdge.share(edgeCtx)
-      assert.deepEqual(shared?.masquerade, {
-        isMasquerading: false,
-        contextToken: fakeActiveView.contextToken,
-      })
+      assert.deepEqual(shared?.masquerade, fakeActiveView)
 
       // masqueradeAudit.fields sees the active fake on effective routes.
       const auditCtx = await createContext(f.app, {

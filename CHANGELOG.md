@@ -74,6 +74,8 @@
 - The effective guard stops reporting its user after a raw login or logout in the same request.
 - `admit` fakes authenticate the raw guard and drive transaction checks; `resolve` and `resolveView`
   fakes need `admit`, and `fakeMasquerade` throws without it.
+- `logger` accepts a factory; generated configs log through the application logger.
+- Edge status follows the service's expiry clock.
 
 ## 0.12.2 - 2026-12-02
 

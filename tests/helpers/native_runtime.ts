@@ -7,7 +7,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { SessionUserProviderContract } from '@adonisjs/auth/types/session'
 import { fixture } from './core.ts'
 import type { User } from './core.ts'
-import type { ControlStore, MasqueradeConfig } from '../../src/types.ts'
+import type { ControlStore, MasqueradeConfigOptions } from '../../src/types.ts'
 import { sessionAuthority } from '../../src/native/main.ts'
 import type { NativeSessionAdapter } from '../../src/types.ts'
 import type { ApplicationService } from '@adonisjs/core/types'
@@ -19,7 +19,7 @@ export async function nativeRuntimeFixture(
     store?: ControlStore
     /** How many store factory calls throw before the factory returns the store. */
     failedStoreOpens?: number
-    logger?: MasqueradeConfig<User, HttpContext>['logger']
+    logger?: MasqueradeConfigOptions<User, HttpContext>['logger']
     missingRaw?: boolean
     rawDefault?: boolean
     aliases?: boolean

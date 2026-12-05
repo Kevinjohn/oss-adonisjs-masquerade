@@ -6,6 +6,7 @@ import type {
   ControlStore,
   MasqueradeConfig,
   MasqueradeConfigOptions,
+  MasqueradeLogger,
   RequestControlStore,
 } from './types.ts'
 import { isBoundedString } from './bounded_string.ts'
@@ -47,6 +48,13 @@ const fail = (field: ConfigFieldName): never => {
   throw new InvalidArgumentsException(`Invalid masquerade configuration: ${field}`)
 }
 
+// A callable value with `info` and `error` methods is a logger, not a factory.
+const isLogger = (value: unknown): value is MasqueradeLogger =>
+  (typeof value === 'object' || typeof value === 'function') &&
+  value !== null &&
+  typeof (value as MasqueradeLogger).info === 'function' &&
+  typeof (value as MasqueradeLogger).error === 'function'
+
 /** Require the fields `MasqueradeCallbackRegistration` or the native adapter may supply. */
 export function completeConfig<User, Request, Store extends RequestControlStore>(
   config: MasqueradeConfig<User, Request, Store>
@@ -81,11 +89,21 @@ export function completeConfig<User, Request, Store extends RequestControlStore>
 export function defineConfig<User, Request, Store extends RequestControlStore = ControlStore>(
   config: MasqueradeConfigOptions<User, Request, Store>
 ): ConfigProvider<MasqueradeConfig<User, Request, Store>> {
-  const validated = validateConfigFields(config)
+  const validated = validateConfigFields(config, true)
   const openStore = config.store.bind(config)
-  return configProvider.create(async (app) =>
-    Object.freeze({ ...validated, store: () => openStore(app) })
-  )
+  const openLogger =
+    typeof config.logger === 'function' && !isLogger(config.logger)
+      ? config.logger.bind(config)
+      : undefined
+  return configProvider.create(async (app) => {
+    const logger = openLogger ? await openLogger(app) : validated.logger
+    if (openLogger && !isLogger(logger)) fail('logger')
+    return Object.freeze({
+      ...validated,
+      ...(logger ? { logger } : {}),
+      store: () => openStore(app),
+    })
+  })
 }
 
 /** Resolve the package config after AdonisJS has registered the application services. */
@@ -102,12 +120,13 @@ export async function resolveMasqueradeConfig<Request>(app: ApplicationService) 
 export function validateConfig<User, Request, Store extends RequestControlStore>(
   config: MasqueradeConfig<User, Request, Store>
 ): MasqueradeConfig<User, Request, Store> {
-  const validated = validateConfigFields(config)
+  const validated = validateConfigFields(config, false)
   return Object.freeze({ ...validated, store: config.store.bind(config) })
 }
 
 function validateConfigFields<User, Request, Store extends RequestControlStore>(
-  config: MasqueradeConfigOptions<User, Request, Store>
+  config: MasqueradeConfigOptions<User, Request, Store>,
+  allowLoggerFactory: boolean
 ): Omit<MasqueradeConfig<User, Request, Store>, 'store'> {
   if (
     !config ||
@@ -171,9 +190,8 @@ function validateConfigFields<User, Request, Store extends RequestControlStore>(
   if (typeof config.store !== 'function') fail('store')
   if (
     config.logger !== undefined &&
-    (!config.logger ||
-      typeof config.logger.info !== 'function' ||
-      typeof config.logger.error !== 'function')
+    !(allowLoggerFactory && typeof config.logger === 'function') &&
+    !isLogger(config.logger)
   )
     fail('logger')
   const max = config.maxDurationSeconds === undefined ? MAX_MODE_SECONDS : config.maxDurationSeconds
@@ -222,7 +240,7 @@ function validateConfigFields<User, Request, Store extends RequestControlStore>(
           : {}),
       }),
     }),
-    ...(config.logger && { logger: config.logger }),
+    ...(isLogger(config.logger) ? { logger: config.logger } : {}),
     contextEnforcement: config.contextEnforcement,
     retention:
       typeof config.retention === 'object'
