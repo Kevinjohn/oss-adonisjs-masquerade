@@ -153,8 +153,9 @@ The request accepts a string target ID or a safe integer; the response uses its 
 form. Only these fields are returned: the state, token, target ID, access level, start time, and fixed deadline. The
 view does not contain the reason, actor or target model, stamps, or raw revision. Treat the token
 as a hidden concurrency value, not something to display. A persisted active row is usable only
-while `expiresAt` is strictly later than the current time. Status is read-only; an expired row can
-still appear active until business admission or cleanup handles it. See
+while `expiresAt` is strictly later than the current time. `status` is read-only: it projects an
+expired row as idle without clearing or invalidating stored state, leaving the durable transition to
+business admission, stop, or cleanup. See
 [Security and operations](security.md#duration-transition-and-recovery-behaviour) for that boundary.
 
 Custom server-side status screens can call `service.resolveView(request)` to use the same snapshot
