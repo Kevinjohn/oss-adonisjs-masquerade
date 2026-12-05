@@ -32,7 +32,7 @@ database when the factory is unavailable.
 
 When a housekeeping operation fails during the pass, Ace exits with code 1 and prints one progress diagnostic with the failed phase and the confirmed counts of expired modes and deleted events. The diagnostic flags any operation that may have committed despite an uncertain acknowledgement. The confirmed counts exclude that operation. Inspect the store before deciding whether to rerun the pass. A later pass can continue from the persisted state.
 
-Ace reports argument or setup failures through its usual error output. Programmatic callers using `Kernel.exec` can read the exception and exit code 1 from the returned command. Match the exception with `instanceof errors.E_MASQUERADE_PRUNE_PROGRESS`. Its message is the progress diagnostic, its `cause` is the failure behind it (absent when the pass only skipped malformed rows), and its code remains `E_MASQUERADE_UNAVAILABLE`.
+Ace reports argument or setup failures through its usual error output. Programmatic callers using `Kernel.exec` can read the exception and exit code 1 from the returned command. Match the exception with `instanceof errors.E_MASQUERADE_PRUNE_PROGRESS`. Its message is the progress diagnostic, its `cause` is the failure behind it (or the first skipped row's error when the pass only skipped malformed or unadvanceable rows), and its code remains `E_MASQUERADE_UNAVAILABLE`.
 
 Expired modes are checked during every pass, regardless of event-retention mode. The command
 re-reads each candidate and uses a conditional transition, so it will not clear a newer mode. A
@@ -98,9 +98,9 @@ owner rows as routine pruning.
 
 ## See and end active modes
 
-`masquerade:status` lists the active modes visible through the configured store: namespace,
-operator ID and incarnation, target, access level and deadline. The start reason stays in the
-audit ledger and is not printed. The built-in stores apply the limit after filtering out expired
+`masquerade:status` lists active modes across every namespace visible through the configured store:
+namespace, operator ID and incarnation, target, access level and deadline. The start reason stays in
+the audit ledger and is not printed. The built-in stores apply the limit after filtering out expired
 rows at the time the scan starts.
 
 ```sh
@@ -112,18 +112,24 @@ operator account may be compromised:
 
 ```sh
 node ace masquerade:stop --actor=42
+node ace masquerade:stop --actor=42 --namespace=other-app --incarnation=inc-1
 node ace masquerade:stop --all
 ```
 
-- `--actor` ends that operator's mode in the configured namespace. The incarnation comes from the
-  authority (`incarnation: 'id'` uses the ID). For a deleted or reused account, pass
-  `--incarnation` with the value `masquerade:status` prints.
-- `--all` asks for confirmation; pass `--force` in scripts. It processes active modes in batches
-  until it reads an empty batch, a batch makes no progress, or it processes 100 batches. If the scan remains incomplete,
-  the command reports the stopped count and asks you to run it again; it does not claim that all
-  modes were stopped. If the store fails during the scan, the command exits unsuccessfully and
-  reports the failure phase, the number of confirmed stops and any expired modes it cleared. A transition that may have
-  committed is reported separately for both single-actor and bulk stops and excluded from that count.
+- `--actor` ends that operator's mode in the configured namespace (or in `--namespace` when passed).
+  The incarnation comes from the authority (`incarnation: 'id'` uses the ID). For a deleted or reused
+  account, pass `--incarnation` with the value `masquerade:status` prints.
+- `--namespace` targets an authority namespace other than the configured one; it applies only with
+  `--actor` and requires `--incarnation` with the value `masquerade:status` prints so the command
+  does not look up the account in the wrong authority.
+- `--all` ends every active mode in every namespace visible through the store. It asks for
+  confirmation (`End every active mode in every namespace?`); pass `--force` in scripts. It
+  processes active modes in batches until it reads an empty batch, a batch makes no progress, or it
+  processes 100 batches. If the scan remains incomplete, the command reports the stopped count and
+  asks you to run it again; it does not claim that all modes were stopped. If the store fails during
+  the scan, the command exits unsuccessfully and reports the failure phase, the number of confirmed
+  stops and any expired modes it cleared. A transition that may have committed is reported separately
+  for both single-actor and bulk stops and excluded from that count.
 - With Lucid, status and bulk stop warn with the namespace, actor ID and incarnation for skipped
   malformed or revision-exhausted rows. A binary key component is shown as a `blobHex` value.
   Inspect those rows in the control store. They remain

@@ -32,7 +32,7 @@ import type {
   OwnerKey,
   TransitionEvent,
 } from './types.ts'
-import { ACTOR_ID_MAX_BYTES, INCARNATION_MAX_BYTES } from './mode_limits.ts'
+import { ACTOR_ID_MAX_BYTES, INCARNATION_MAX_BYTES, isPersistedNamespaceV1 } from './mode_limits.ts'
 
 /** Outcome code of an invalidation requested through `masquerade:stop`. */
 export const OPERATOR_STOP_OUTCOME = 'operator_stopped' satisfies AuditOutcomeCode<'invalidated'>
@@ -55,7 +55,8 @@ export interface StopModesDependencies extends ObserverDependencies {
 }
 
 export type StopModesSelection =
-  { actorId: string; actorIncarnation?: string } | { all: true; batchSize?: number }
+  | { actorId: string; actorIncarnation?: string; namespace?: string }
+  | { all: true; batchSize?: number }
 
 type StopCounts = { stopped: number; expired: number }
 export type StopModesResult = StopCounts &
@@ -121,8 +122,8 @@ async function invalidate(
 async function read(store: RequestControlStore, owner: OwnerKey): Promise<ModeRow | null> {
   try {
     return requireValidModeRow(await store.read(owner), owner)
-  } catch {
-    throw new E_MASQUERADE_STORE_UNAVAILABLE()
+  } catch (error) {
+    throw new E_MASQUERADE_STORE_UNAVAILABLE({ cause: error })
   }
 }
 
@@ -138,8 +139,8 @@ async function resolveIncarnation<User, Request>(
   let snapshot
   try {
     snapshot = await config.authority.inspectAccount(actorId)
-  } catch {
-    throw new E_MASQUERADE_AUTHORITY_FAILED()
+  } catch (error) {
+    throw new E_MASQUERADE_AUTHORITY_FAILED({ cause: error })
   }
   // A deleted or reused account has no current incarnation; the operator names the row's.
   if (!snapshot || snapshot.subject.id !== actorId) throw new E_MASQUERADE_UNKNOWN_ACTOR_ACCOUNT()
@@ -163,6 +164,10 @@ export async function stopActiveModes<User, Request>(
     'activeBatch',
   ])
   if ('actorId' in selection) {
+    const namespace = selection.namespace ?? config.authority.namespace
+    if (!isPersistedNamespaceV1(namespace)) throw new E_MASQUERADE_INVALID_INPUT()
+    if (namespace !== config.authority.namespace && selection.actorIncarnation === undefined)
+      throw new E_MASQUERADE_INVALID_INPUT()
     // Bound the operator's input before it reaches the host authority.
     if (!isBoundedString(selection.actorId, ACTOR_ID_MAX_BYTES))
       throw new E_MASQUERADE_INVALID_INPUT()
@@ -174,7 +179,7 @@ export async function stopActiveModes<User, Request>(
     if (!isBoundedString(actorIncarnation, INCARNATION_MAX_BYTES))
       throw new E_MASQUERADE_INVALID_INPUT()
     const owner = {
-      namespace: config.authority.namespace,
+      namespace,
       actorId: selection.actorId,
       actorIncarnation,
     }

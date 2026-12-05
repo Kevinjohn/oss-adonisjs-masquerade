@@ -63,7 +63,7 @@ async function ace(
         if (answer !== undefined) {
           const commands = await app.container.make('ace')
           commands.executing((command) => {
-            const trap = command.prompt.trap('End every active masquerade mode?')
+            const trap = command.prompt.trap('End every active mode in every namespace?')
             if (answer) trap.accept()
             else trap.reject()
           })
@@ -91,9 +91,14 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     assert.sameMembers(stop?.flags.map((flag) => flag.flagName) ?? [], [
       'actor',
       'incarnation',
+      'namespace',
       'all',
       'force',
     ])
+    assert.include(
+      stop?.flags.find((flag) => flag.flagName === 'all')?.description ?? '',
+      'every namespace'
+    )
     const { default: StatusCommand } = await import('../commands/status.js')
     const { default: StopCommand } = await import('../commands/stop.js')
     assert.equal(await getCommand(status!), StatusCommand)
@@ -458,7 +463,28 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     f.state.now = Date.now()
     const service = await f.create()
     await f.start(service)
-    await ace(f.config, ['masquerade:stop', '--all'], undefined, false)
+    let promptMessage: string | undefined
+    await ace(
+      f.config,
+      ['masquerade:stop', '--all'],
+      undefined,
+      undefined,
+      undefined,
+      'test',
+      undefined,
+      async (app) => {
+        const commands = await app.container.make('ace')
+        commands.executing((command) => {
+          const confirm = command.prompt.confirm.bind(command.prompt)
+          command.prompt.confirm = (async (message: string, ...rest: unknown[]) => {
+            promptMessage = message
+            return confirm(message, ...(rest as []))
+          }) as typeof command.prompt.confirm
+          command.prompt.trap('End every active mode in every namespace?').reject()
+        })
+      }
+    )
+    assert.equal(promptMessage, 'End every active mode in every namespace?')
     const declined = await f.store.read(f.owner)
     assert.equal(declined?.state, 'active')
     await ace(f.config, ['masquerade:stop', '--all'], undefined, true)
@@ -533,7 +559,7 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     assert.lengthOf(warnings, 1)
     assert.include(warnings[0], 'Skipped active mode')
     assert.notInclude(output.join('\n'), 'may also have committed')
-    assert.notInclude(output.join('\n'), failure.message)
+    assert.include(output.join('\n'), `Cause: Error: ${failure.message}`)
     assert.equal(reads, 2)
     assert.lengthOf(await activeBatch({ limit: 2 }), 1)
     assert.lengthOf(
@@ -728,5 +754,216 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     assert.equal(f.state.inspectCount, inspections)
     const row = await f.store.read(f.owner)
     assert.equal(row?.state, 'active')
+  })
+
+  test('stop --actor prints the cause when reading the control store fails', async ({ assert }) => {
+    const f = fixture()
+    f.state.now = Date.now()
+    const failure = Object.assign(new Error('database connection dropped'), { code: 'ECONNRESET' })
+    f.store.read = async () => {
+      throw failure
+    }
+    const output: string[] = []
+    let commandError: unknown
+    const exitCode = await ace(
+      f.config,
+      ['masquerade:stop', '--actor=a'],
+      undefined,
+      undefined,
+      output,
+      'test',
+      (error) => {
+        commandError = error
+      }
+    )
+    assert.equal(exitCode, 1)
+    assert.instanceOf(commandError, errors.E_MASQUERADE_STORE_UNAVAILABLE)
+    assert.equal((commandError as Error).cause, failure)
+    assert.include(output.join('\n'), 'Cause: ECONNRESET: database connection dropped')
+  })
+
+  test('status prints the cause when listing active modes fails', async ({ assert }) => {
+    const f = fixture()
+    const failure = Object.assign(new Error('active batch query failed'), { code: 'ECONNREFUSED' })
+    f.store.activeBatch = async () => {
+      throw failure
+    }
+    const output: string[] = []
+    let commandError: unknown
+    const exitCode = await ace(
+      f.config,
+      ['masquerade:status'],
+      undefined,
+      undefined,
+      output,
+      'test',
+      (error) => {
+        commandError = error
+      }
+    )
+    assert.equal(exitCode, 1)
+    assert.instanceOf(commandError, errors.E_MASQUERADE_STORE_UNAVAILABLE)
+    assert.equal((commandError as Error).cause, failure)
+    assert.include(output.join('\n'), 'Cause: ECONNREFUSED: active batch query failed')
+  })
+
+  test('stop --actor prints the cause when inspecting the authority fails', async ({ assert }) => {
+    const f = fixture()
+    const failure = Object.assign(new Error('authority directory unreachable'), {
+      code: 'ETIMEDOUT',
+    })
+    f.config.authority.inspectAccount = async () => {
+      throw failure
+    }
+    const output: string[] = []
+    let commandError: unknown
+    const exitCode = await ace(
+      f.config,
+      ['masquerade:stop', '--actor=a'],
+      undefined,
+      undefined,
+      output,
+      'test',
+      (error) => {
+        commandError = error
+      }
+    )
+    assert.equal(exitCode, 1)
+    assert.instanceOf(commandError, errors.E_MASQUERADE_AUTHORITY_FAILED)
+    assert.equal((commandError as Error).cause, failure)
+    assert.include(output.join('\n'), 'Cause: ETIMEDOUT: authority directory unreachable')
+  })
+
+  test('stop --actor says when no mode matched a non-canonical id under incarnation id', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    f.state.now = Date.now()
+    const idConfig = {
+      ...f.config,
+      authority: {
+        ...f.config.authority,
+        incarnation: 'id' as const,
+      },
+    }
+    const now = new Date(f.state.now).toISOString()
+    const expiresAt = new Date(f.state.now + 900_000).toISOString()
+    const active = transition(1, '42')
+    active.owner.namespace = 'test'
+    active.owner.actorIncarnation = '42'
+    active.next.namespace = 'test'
+    active.next.actorIncarnation = '42'
+    active.next.startedAt = active.next.updatedAt = active.event.at = now
+    active.next.expiresAt = expiresAt
+    active.event.namespace = 'test'
+    active.event.actorIncarnation = '42'
+    const applied = await f.store.compareAndSet(active)
+    assert.equal(applied.status, 'applied')
+
+    const output: string[] = []
+    const exitCode = await ace(
+      idConfig,
+      ['masquerade:stop', '--actor=042'],
+      undefined,
+      undefined,
+      output
+    )
+    assert.equal(exitCode, 0)
+    assert.include(
+      output.join('\n'),
+      'No active mode for actor 042 in namespace test; IDs must match masquerade:status exactly.'
+    )
+    const row = await f.store.read(active.owner)
+    assert.equal(row?.state, 'active')
+  })
+
+  test('stop --namespace reaches modes in another namespace and requires --incarnation', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    f.state.now = Date.now()
+
+    const emptyStatus: string[] = []
+    assert.equal(await ace(f.config, ['masquerade:status'], undefined, undefined, emptyStatus), 0)
+    assert.include(emptyStatus.join('\n'), 'No active masquerade modes in any namespace.')
+
+    const now = new Date(f.state.now).toISOString()
+    const expiresAt = new Date(f.state.now + 900_000).toISOString()
+    const other = transition(1, 'x')
+    other.owner.namespace = 'b'
+    other.owner.actorIncarnation = 'i'
+    other.next.namespace = 'b'
+    other.next.actorIncarnation = 'i'
+    other.next.startedAt = other.next.updatedAt = other.event.at = now
+    other.next.expiresAt = expiresAt
+    other.event.namespace = 'b'
+    other.event.actorIncarnation = 'i'
+    const applied = await f.store.compareAndSet(other)
+    assert.equal(applied.status, 'applied')
+
+    const statusOutput: string[] = []
+    assert.equal(await ace(f.config, ['masquerade:status'], undefined, undefined, statusOutput), 0)
+    assert.include(
+      statusOutput.join('\n'),
+      'Active masquerade modes across all namespaces in the store:'
+    )
+    assert.include(statusOutput.join('\n'), 'b')
+    assert.include(statusOutput.join('\n'), 'x')
+
+    const missingIncarnation: string[] = []
+    assert.equal(
+      await ace(
+        f.config,
+        ['masquerade:stop', '--actor=x', '--namespace=b'],
+        undefined,
+        undefined,
+        missingIncarnation
+      ),
+      1
+    )
+    assert.include(missingIncarnation.join('\n'), '--incarnation is required')
+    const stillActive = await f.store.read(other.owner)
+    assert.equal(stillActive?.state, 'active')
+
+    const badNamespace: string[] = []
+    assert.equal(
+      await ace(
+        f.config,
+        ['masquerade:stop', '--actor=x', '--namespace=bad space', '--incarnation=i'],
+        undefined,
+        undefined,
+        badNamespace
+      ),
+      1
+    )
+    assert.include(badNamespace.join('\n'), 'Invalid --namespace')
+
+    const allWithNamespace: string[] = []
+    assert.equal(
+      await ace(
+        f.config,
+        ['masquerade:stop', '--all', '--force', '--namespace=b'],
+        undefined,
+        undefined,
+        allWithNamespace
+      ),
+      1
+    )
+    assert.include(allWithNamespace.join('\n'), '--namespace applies only with --actor.')
+
+    const stopOutput: string[] = []
+    assert.equal(
+      await ace(
+        f.config,
+        ['masquerade:stop', '--actor=x', '--namespace=b', '--incarnation=i'],
+        undefined,
+        undefined,
+        stopOutput
+      ),
+      0
+    )
+    assert.include(stopOutput.join('\n'), 'Stopped 1 mode(s).')
+    const stoppedRow = await f.store.read(other.owner)
+    assert.equal(stoppedRow?.state, 'idle')
   })
 })

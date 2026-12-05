@@ -78,7 +78,7 @@ export async function commitTransition(
   } catch (error) {
     // The bundled stores validate the transition first; that refusal keeps its own class.
     if (error instanceof E_MASQUERADE_INVALID_TRANSITION) throw error
-    throw new E_MASQUERADE_STORE_UNAVAILABLE()
+    throw new E_MASQUERADE_STORE_UNAVAILABLE({ cause: error })
   }
   if (outcome?.status === 'conflict') return 'conflict'
   if (outcome?.status !== 'applied' || outcome.transitionId !== input.event.id) {

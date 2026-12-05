@@ -158,6 +158,7 @@ test.group('masquerade:prune Ace command', () => {
       ) ?? [],
       1
     )
+    assert.include(output, 'Cause: Error: later read failed')
     assert.notInclude(output, 'Masquerade is unavailable')
     assert.notInclude(output, 'may also have committed')
     const persisted = await read(f.owner)
@@ -210,10 +211,126 @@ test.group('masquerade:prune Ace command', () => {
       output,
       'Prune failed during expiry_commit: confirmed expired 0 mode(s); confirmed deleted 0 event(s). The failed operation may also have committed.'
     )
+    assert.include(
+      output,
+      'Cause: UnknownCommitException (E_MASQUERADE_UNAVAILABLE): Masquerade is unavailable'
+    )
     assert.lengthOf(output.match(/Prune failed during/g) ?? [], 1)
-    assert.notInclude(output, 'Masquerade is unavailable')
     const persisted = await f.store.read(f.owner)
     assert.equal(persisted?.state, 'idle')
+  })
+
+  test('reports a malformed row separately from a later store failure in the same pass', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const service = await f.create()
+    await f.start(service)
+    await f.start(service, { actorId: 'c' })
+    const first = (await f.store.read(f.owner))!
+    const second = (await f.store.read({ ...f.owner, actorId: 'c', actorIncarnation: 'c' }))!
+    const corrupt = { ...first, revisionNonce: 'broken' }
+    f.store.expiredBatch = async () => [first, second]
+    f.store.read = async (owner) => {
+      if (owner.actorId === first.actorId) return corrupt
+      throw Object.assign(new Error('connection reset'), { code: 'ECONNRESET' })
+    }
+
+    const { output, result } = await captureAce(async () => {
+      await createIgnitor(f.config).ace().handle(['masquerade:prune', '--batch-size=2'])
+      return process.exitCode
+    })
+    assert.equal(result, 1)
+    assert.include(
+      output,
+      'Prune failed during read: confirmed expired 0 mode(s); confirmed deleted 0 event(s).'
+    )
+    assert.include(output, 'Cause: ECONNRESET: connection reset')
+    assert.include(output, 'Earlier row(s) were also skipped during malformed_row.')
+  })
+
+  test('reports a malformed-row-only pass with its malformed phase and cause', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const service = await f.create()
+    await f.start(service)
+    await f.start(service, { actorId: 'c' })
+    const first = (await f.store.read(f.owner))!
+    const second = (await f.store.read({ ...f.owner, actorId: 'c', actorIncarnation: 'c' }))!
+    const read = f.store.read.bind(f.store)
+    const corrupt = { ...first, revisionNonce: 'broken' }
+    f.store.expiredBatch = async () => [first, second]
+    f.store.read = async (owner) => (owner.actorId === first.actorId ? corrupt : read(owner))
+
+    const { output, result } = await captureAce(async () => {
+      await createIgnitor(f.config).ace().handle(['masquerade:prune', '--batch-size=2'])
+      return process.exitCode
+    })
+    assert.equal(result, 1)
+    assert.include(
+      output,
+      'Prune failed during malformed_row: confirmed expired 1 mode(s); confirmed deleted 0 event(s).'
+    )
+    assert.include(output, 'Cause: E_MASQUERADE_INVALID_MODE_ROW: Masquerade is unavailable')
+    assert.notInclude(output, 'Earlier row(s) were also skipped')
+  })
+
+  test('reports unadvanceable_row causes with their specific UnavailableException subclass', async ({
+    assert,
+  }) => {
+    // Revision exhaustion
+    {
+      const f = fixture()
+      const service = await f.create()
+      await f.start(service)
+      const active = (await f.store.read(f.owner))!
+      const exhausted = { ...active, revision: Number.MAX_SAFE_INTEGER }
+      f.store.expiredBatch = async () => [exhausted]
+      f.store.read = async () => exhausted
+
+      const { output, result } = await captureAce(async () => {
+        await createIgnitor(f.config).ace().handle(['masquerade:prune', '--batch-size=1'])
+        return process.exitCode
+      })
+      assert.equal(result, 1)
+      assert.include(
+        output,
+        'Prune failed during unadvanceable_row: confirmed expired 0 mode(s); confirmed deleted 0 event(s).'
+      )
+      assert.include(
+        output,
+        'Cause: InvalidTransitionException (E_MASQUERADE_UNAVAILABLE): Masquerade is unavailable'
+      )
+    }
+
+    // Clock skew (row updated in the future)
+    {
+      const f = fixture()
+      const service = await f.create()
+      await f.start(service)
+      const active = (await f.store.read(f.owner))!
+      const futureRow = {
+        ...active,
+        updatedAt: new Date(Date.now() + 3_600_000).toISOString(),
+      }
+      f.store.expiredBatch = async () => [futureRow]
+      f.store.read = async () => futureRow
+
+      const { output, result } = await captureAce(async () => {
+        await createIgnitor(f.config).ace().handle(['masquerade:prune', '--batch-size=1'])
+        return process.exitCode
+      })
+      assert.equal(result, 1)
+      assert.include(
+        output,
+        'Prune failed during unadvanceable_row: confirmed expired 0 mode(s); confirmed deleted 0 event(s).'
+      )
+      assert.include(
+        output,
+        'Cause: ClockInvalidException (E_MASQUERADE_UNAVAILABLE): Masquerade is unavailable'
+      )
+    }
   })
 
   test('lets Ace render invalid batch-size failures', async ({ assert }) => {
