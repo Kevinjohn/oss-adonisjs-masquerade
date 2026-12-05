@@ -49,4 +49,4 @@ flowchart TD
     G -->|Store or account inspection failure| J
 ```
 
-**Code references:** [blocker](../../src/account_kit/account_blocker_middleware.ts), [active mode assessment](../../src/service.ts), [integration guide](../../docs/guide/account-kit.md#block-host-owned-account-routes), [route report classification](../../commands/routes.ts), [recognised markers](../../src/integration/route_markers.ts).
+**Code references:** [blocker](../../src/account_kit/account_blocker_middleware.ts), [active mode assessment](../../src/service.ts), [integration guide](../../docs/guide/account-kit.md#block-host-owned-account-routes), [route report classification](../../src/integration/route_coverage.ts), [recognised markers](../../src/integration/route_markers.ts).
