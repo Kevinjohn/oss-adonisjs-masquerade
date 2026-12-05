@@ -330,3 +330,12 @@ test('accepts a logger factory and rejects non-function, non-logger values', asy
   })
   await assert.rejects(() => badFactory.resolver(app), 'Invalid masquerade configuration: logger')
 })
+
+test('rejects a logger factory in validateConfig', ({ assert }) => {
+  const f = fixture()
+  const logger = { info: () => {}, error: () => {} }
+  assert.throws(
+    () => validateConfig({ ...f.config, logger: (() => logger) as never }),
+    'Invalid masquerade configuration: logger'
+  )
+})
