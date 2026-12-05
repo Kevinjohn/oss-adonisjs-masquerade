@@ -217,6 +217,59 @@ test.group('operator mode stop', () => {
     assert.equal(ids.state.inspectCount, inspected)
   })
 
+  test('validates namespace and requires actorIncarnation for cross-namespace stops', async ({
+    assert,
+  }) => {
+    const f = fixture()
+    const otherConfig = {
+      ...f.config,
+      authority: { ...f.config.authority, namespace: 'other-ns' },
+    }
+    const otherService = await createMasqueradeService(validateConfig(otherConfig), f.dependencies)
+    await f.start(otherService)
+    const otherOwner = { ...f.owner, namespace: 'other-ns' }
+    const inspectionsBefore = f.state.inspectCount
+
+    // Invalid namespace is rejected before touching the authority or store.
+    assert.equal(
+      await errorCode(() =>
+        stopActiveModes(f.config, f.dependencies, {
+          actorId: 'a',
+          actorIncarnation: 'a',
+          namespace: 'bad space',
+        })
+      ),
+      'E_MASQUERADE_INVALID_INPUT'
+    )
+
+    // Cross-namespace stop without actorIncarnation is rejected.
+    assert.equal(
+      await errorCode(() =>
+        stopActiveModes(f.config, f.dependencies, {
+          actorId: 'a',
+          namespace: 'other-ns',
+        })
+      ),
+      'E_MASQUERADE_INVALID_INPUT'
+    )
+    assert.equal(f.state.inspectCount, inspectionsBefore)
+    const activeRow = await f.store.read(otherOwner)
+    assert.equal(activeRow?.state, 'active')
+
+    // Valid cross-namespace stop with actorIncarnation succeeds.
+    assert.deepEqual(
+      await stopActiveModes(f.config, f.dependencies, {
+        actorId: 'a',
+        actorIncarnation: 'a',
+        namespace: 'other-ns',
+      }),
+      { stopped: 1, expired: 0 }
+    )
+    assert.equal(f.state.inspectCount, inspectionsBefore)
+    const idleRow = await f.store.read(otherOwner)
+    assert.equal(idleRow?.state, 'idle')
+  })
+
   test('a single stop that keeps losing its conditional write is a stop conflict', async ({
     assert,
   }) => {

@@ -24,7 +24,12 @@ export function formatErrorCause(cause: unknown): string | undefined {
       : typeof record.name === 'string' && record.name.length > 0
         ? record.name
         : 'Error'
-  const label = code ?? className
+  const label =
+    code === 'E_MASQUERADE_UNAVAILABLE' &&
+    className !== 'UnavailableException' &&
+    className !== 'Error'
+      ? `${className} (${code})`
+      : (code ?? className)
   const message =
     typeof record.message === 'string' && record.message.length > 0 ? record.message : undefined
   return message ? `${label}: ${message}` : label

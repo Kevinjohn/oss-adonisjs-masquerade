@@ -782,6 +782,58 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     assert.include(output.join('\n'), 'Cause: ECONNRESET: database connection dropped')
   })
 
+  test('status prints the cause when listing active modes fails', async ({ assert }) => {
+    const f = fixture()
+    const failure = Object.assign(new Error('active batch query failed'), { code: 'ECONNREFUSED' })
+    f.store.activeBatch = async () => {
+      throw failure
+    }
+    const output: string[] = []
+    let commandError: unknown
+    const exitCode = await ace(
+      f.config,
+      ['masquerade:status'],
+      undefined,
+      undefined,
+      output,
+      'test',
+      (error) => {
+        commandError = error
+      }
+    )
+    assert.equal(exitCode, 1)
+    assert.instanceOf(commandError, errors.E_MASQUERADE_STORE_UNAVAILABLE)
+    assert.equal((commandError as Error).cause, failure)
+    assert.include(output.join('\n'), 'Cause: ECONNREFUSED: active batch query failed')
+  })
+
+  test('stop --actor prints the cause when inspecting the authority fails', async ({ assert }) => {
+    const f = fixture()
+    const failure = Object.assign(new Error('authority directory unreachable'), {
+      code: 'ETIMEDOUT',
+    })
+    f.config.authority.inspectAccount = async () => {
+      throw failure
+    }
+    const output: string[] = []
+    let commandError: unknown
+    const exitCode = await ace(
+      f.config,
+      ['masquerade:stop', '--actor=a'],
+      undefined,
+      undefined,
+      output,
+      'test',
+      (error) => {
+        commandError = error
+      }
+    )
+    assert.equal(exitCode, 1)
+    assert.instanceOf(commandError, errors.E_MASQUERADE_AUTHORITY_FAILED)
+    assert.equal((commandError as Error).cause, failure)
+    assert.include(output.join('\n'), 'Cause: ETIMEDOUT: authority directory unreachable')
+  })
+
   test('stop --actor says when no mode matched a non-canonical id under incarnation id', async ({
     assert,
   }) => {

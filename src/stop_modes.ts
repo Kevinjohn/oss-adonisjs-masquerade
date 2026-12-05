@@ -139,8 +139,8 @@ async function resolveIncarnation<User, Request>(
   let snapshot
   try {
     snapshot = await config.authority.inspectAccount(actorId)
-  } catch {
-    throw new E_MASQUERADE_AUTHORITY_FAILED()
+  } catch (error) {
+    throw new E_MASQUERADE_AUTHORITY_FAILED({ cause: error })
   }
   // A deleted or reused account has no current incarnation; the operator names the row's.
   if (!snapshot || snapshot.subject.id !== actorId) throw new E_MASQUERADE_UNKNOWN_ACTOR_ACCOUNT()

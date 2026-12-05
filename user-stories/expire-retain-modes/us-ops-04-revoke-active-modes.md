@@ -4,22 +4,23 @@ As a host operator, I want to stop a selected actor's mode or confirm stopping a
 
 **Status:** Operator; Ace stop command is available when configured.
 **Access:** Host operator with server command access and control-store access.
-**Entry:** `node ace masquerade:stop --actor id [--incarnation value]` or `node ace masquerade:stop --all [--force]`.
+**Entry:** `node ace masquerade:stop --actor id [--incarnation value] [--namespace value]` or `node ace masquerade:stop --all [--force]`.
 **Documentation:** [See and end active modes](../../docs/guide/operations.md#see-and-end-active-modes).
 **Source:** [StopCommand](../../commands/stop.ts), [stopActiveModes](../../src/stop_modes.ts).
 **Coverage:** [Stop command tests](../../tests/mode_commands.spec.ts), [stop mode tests](../../tests/stop_modes.spec.ts).
 
 ## Acceptance criteria
 
-| Option          | Control      | Required/default/conditions                                           |
-| --------------- | ------------ | --------------------------------------------------------------------- |
-| `--actor`       | String flag  | Required unless `--all`; actor account ID                             |
-| `--incarnation` | String flag  | Optional with `--actor`; disambiguates a deleted/reused actor account |
-| `--all`         | Boolean flag | Selects every active mode; mutually exclusive with actor/incarnation  |
-| `--force`       | Boolean flag | Skips confirmation for `--all` only                                   |
+| Option          | Control      | Required/default/conditions                                                                                     |
+| --------------- | ------------ | --------------------------------------------------------------------------------------------------------------- |
+| `--actor`       | String flag  | Required unless `--all`; actor account ID                                                                       |
+| `--incarnation` | String flag  | Optional with `--actor`; disambiguates a deleted/reused account; required when `--namespace` differs            |
+| `--namespace`   | String flag  | Optional with `--actor`; authority namespace of the mode, defaulting to the configured authority namespace      |
+| `--all`         | Boolean flag | Selects every active mode in every namespace; mutually exclusive with `--actor`, `--incarnation`, `--namespace` |
+| `--force`       | Boolean flag | Skips confirmation for `--all` only                                                                             |
 
-- Exactly one of `--actor` or `--all` is required; incarnation is allowed only with actor.
-- `--all` prompts “End every active masquerade mode?” unless `--force`; declining reports “Nothing stopped.”
+- Exactly one of `--actor` or `--all` is required; `--incarnation` and `--namespace` are allowed only with `--actor`. Stopping a mode in a namespace other than the configured authority namespace requires `--incarnation`.
+- `--all` prompts “End every active mode in every namespace?” unless `--force`; declining reports “Nothing stopped.”
 - The command uses the configured authority when supplied. If omitted, it reads the authority from the [configured runtime](../configure-masquerade/us-setup-03-register-integration-callbacks.md).
 - When Lucid skips a malformed or revision-exhausted row, `--all` warns once per owner and continues through eligible modes. Skipped rows are excluded from both counts and may remain even when the remaining eligible batch is empty. The warning identifies their owners for store inspection.
 - A well-formed explicit owner with no active matching row returns zero; resolving an omitted incarnation may fail if the actor cannot be found. Invalid input or unavailable storage returns an error. A successful operator stop records an `invalidated` event, not `stopped`; expired rows clear with `expired` without increasing the stopped count. Bulk stop scans batches of 100 until empty, a batch makes no progress, or 100 batches have been processed; single-actor stop allows three total attempts when transitions conflict. Contention can leave modes active after `--all`. Check status and retry remaining work. The command also reports cleared expired modes when nonzero. Failures during the bulk scan and uncertain single-actor commits report the confirmed stopped count and any indeterminate commit; `E_MASQUERADE_STOP_PROGRESS` is a class with public code `E_MASQUERADE_UNAVAILABLE`.

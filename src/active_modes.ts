@@ -78,8 +78,9 @@ export async function listActiveModes<User, Request>(
     candidates = await store.activeBatch({ limit, activeAt: now, onSkipped: options.onSkipped })
     if (!Array.isArray(candidates) || candidates.length > limit)
       throw new E_MASQUERADE_STORE_UNAVAILABLE()
-  } catch {
-    throw new E_MASQUERADE_STORE_UNAVAILABLE()
+  } catch (error) {
+    if (error instanceof E_MASQUERADE_STORE_UNAVAILABLE) throw error
+    throw new E_MASQUERADE_STORE_UNAVAILABLE({ cause: error })
   }
   return candidates
     .map(requireActiveCandidate)
