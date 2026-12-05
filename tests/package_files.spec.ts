@@ -24,4 +24,11 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
     assert.include(files, 'build/stubs/make/migration/create_masquerade_modes.stub')
     assert.include(files, 'build/stubs/make/migration/create_masquerade_events.stub')
   })
+
+  test('built routes command does not export inspectRouteCoverage', async ({ assert }) => {
+    const routesCommandPath = new URL('../build/commands/routes.js', import.meta.url).href
+    const routesCommand = (await import(routesCommandPath)) as Record<string, unknown>
+    assert.isFunction(routesCommand.default)
+    assert.notProperty(routesCommand, 'inspectRouteCoverage')
+  })
 }

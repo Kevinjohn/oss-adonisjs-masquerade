@@ -21,6 +21,7 @@ import type { MasqueradeRoutesOptions, NativeRuntimeAdapter } from '../types.ts'
 import { MasqueradeRuntime } from './runtime.ts'
 import { guardRegistration } from './guard_registration.ts'
 import type { NativeGuardDriver } from './guard_registration.ts'
+import { deriveGuardWiring } from './guard_wiring.ts'
 import { routeGuards } from './route_guards.ts'
 import { classifyRouteGuard } from './route_guard_selection.ts'
 import { mountControlRoutes } from '../http/control_routes.ts'
@@ -74,20 +75,14 @@ export async function resolveRuntimeConfiguration(
       'Native masquerade binding must match configured namespace and guard'
     )
   const auth = await app.container.make('auth.manager')
-  const primaryRaw = native.guard ?? native.authority.guard
-  if (primaryRaw !== config.authority.guard)
+  const derived = deriveGuardWiring(auth.config.guards, native)
+  const primaryRaw = derived.primaryRawGuard
+  if (!primaryRaw || primaryRaw !== config.authority.guard)
     throw new InvalidArgumentsException(
       'Native masquerade binding must match configured namespace and guard'
     )
-  const rawAdapters =
-    native.adapters ??
-    Object.freeze(
-      Object.assign(Object.create(null), { [primaryRaw]: native }) as Record<
-        string,
-        NativeRuntimeAdapter
-      >
-    )
-  if (!Object.hasOwn(rawAdapters, primaryRaw))
+  const rawAdapters = derived.rawAdapters
+  if (!rawAdapters || !Object.hasOwn(rawAdapters, primaryRaw))
     throw new InvalidArgumentsException(
       'Native masquerade adapter map must include the primary guard'
     )
@@ -115,11 +110,10 @@ export async function resolveRuntimeConfiguration(
     throw new InvalidArgumentsException(
       'The default auth guard must be an effective masquerade guard'
     )
-  const effectiveRawGuards: Record<string, string> = Object.create(null)
   const effectiveDrivers: Record<string, NativeGuardDriver> = Object.create(null)
   for (const [name, factory] of Object.entries(auth.config.guards)) {
     if (!guardRegistration.isEffectiveFactory(factory)) continue
-    const raw = guardRegistration.getEffectiveFactoryRawGuard(factory)
+    const raw = derived.effectiveRawGuards[name]
     if (!raw || !Object.hasOwn(rawAdapters, raw))
       throw new InvalidArgumentsException(
         `Effective masquerade guard ${name} has no registered raw adapter`
@@ -131,7 +125,6 @@ export async function resolveRuntimeConfiguration(
       throw new InvalidArgumentsException(
         `Effective masquerade guard ${name} wraps the raw guard registered as ${registeredAs.join(', ')}, but authenticates through raw guard ${raw}`
       )
-    effectiveRawGuards[name] = raw
     const effectiveDriver = guardRegistration.getEffectiveGuardDriver(factory)
     if (!effectiveDriver)
       throw new InvalidArgumentsException(
@@ -151,22 +144,14 @@ export async function resolveRuntimeConfiguration(
       .filter(([, factory]) => guardRegistration.isEffectiveFactory(factory))
       .map(([name]) => name)
   )
-  const registeredRawGuardNames = Object.freeze(
-    Object.entries(auth.config.guards)
-      .filter(
-        ([, factory]) =>
-          typeof factory === 'function' && !guardRegistration.isEffectiveFactory(factory)
-      )
-      .map(([name]) => name)
-  )
   return {
     config,
     native,
     effectiveGuardName,
     effectiveGuardNames,
-    effectiveRawGuards: Object.freeze(effectiveRawGuards),
+    effectiveRawGuards: derived.effectiveRawGuards,
     effectiveDrivers: Object.freeze(effectiveDrivers),
-    registeredRawGuardNames,
+    registeredRawGuardNames: derived.registeredRawGuards,
     rawAdapters,
   }
 }

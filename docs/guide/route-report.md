@@ -61,7 +61,7 @@ middleware manually. The label confirms registration; review execution order and
 
 The `unresolved handler` flag means a possible controller reference could not be loaded or resolved
 by the report. The `unsupported mixed effective/non-effective guards` flag means one route lists
-both kinds of guard. The `unsupported distinct effective credential transports` flag means one
+both kinds of guard. The `effective guards wrap different raw guards` flag means one
 route lists effective guards that wrap different raw guards, such as a session guard and an
 access-token guard; give each route one effective guard. Resolve either case by inspecting the registered handler and route definition.
 
@@ -102,7 +102,7 @@ suggest intent and still require an explicit exclusion if the route is outside t
 The verification mode accepts recognised Masquerade controls on one raw guard with a registered
 native adapter and Account Kit routes after blocker verification. The report resolves string
 controller registrations through the application importer. A business marker outside compatible
-effective auth, mixed effective/non-effective guards, distinct credential transports, empty or
+effective auth, mixed effective/non-effective guards, effective guards over different raw guards, empty or
 unregistered named auth, an invalid package control guard or unverified Account Kit coverage fails
 even when listed as an exclusion. The check
 reads the committed router for the current environment. Review any environment-dependent route

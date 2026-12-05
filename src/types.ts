@@ -548,7 +548,7 @@ export interface RequestAdmission<User> {
   readonly effective: Readonly<Subject<User>>
 }
 
-/** The credential transport a route resolves to. */
+/** The raw guard a route resolves to. */
 export type RouteGuardSelection =
   | { kind: 'none' | 'raw' | 'effective'; raw: string }
   // Several native guards on a route Masquerade does not own: native auth keeps working, but no

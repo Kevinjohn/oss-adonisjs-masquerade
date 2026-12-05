@@ -6,7 +6,7 @@ As an application maintainer, I want to report and verify route coverage so that
 **Access:** Application maintainer with command access.
 **Entry:** `node ace masquerade:routes` to report, or add `--verify` to fail a deployment check on coverage findings.
 **Documentation:** [Route report](../../docs/guide/route-report.md).
-**Source:** [RoutesCommand and inspectRouteCoverage](../../commands/routes.ts).
+**Source:** [RoutesCommand](../../commands/routes.ts) and [analyzeRouteCoverage](../../src/integration/route_coverage.ts).
 **Coverage:** [Routes command tests](../../tests/routes_command.spec.ts), [managed route report and blocker agreement](../../tests/account_kit_provider.spec.ts), [route metadata tests](../../tests/route_metadata.spec.ts).
 
 ## Acceptance criteria
