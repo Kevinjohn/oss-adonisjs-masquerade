@@ -48,8 +48,9 @@ const fail = (field: ConfigFieldName): never => {
   throw new InvalidArgumentsException(`Invalid masquerade configuration: ${field}`)
 }
 
+// A callable value with `info` and `error` methods is a logger, not a factory.
 const isLogger = (value: unknown): value is MasqueradeLogger =>
-  typeof value === 'object' &&
+  (typeof value === 'object' || typeof value === 'function') &&
   value !== null &&
   typeof (value as MasqueradeLogger).info === 'function' &&
   typeof (value as MasqueradeLogger).error === 'function'
@@ -90,7 +91,10 @@ export function defineConfig<User, Request, Store extends RequestControlStore = 
 ): ConfigProvider<MasqueradeConfig<User, Request, Store>> {
   const validated = validateConfigFields(config, true)
   const openStore = config.store.bind(config)
-  const openLogger = typeof config.logger === 'function' ? config.logger.bind(config) : undefined
+  const openLogger =
+    typeof config.logger === 'function' && !isLogger(config.logger)
+      ? config.logger.bind(config)
+      : undefined
   return configProvider.create(async (app) => {
     const logger = openLogger ? await openLogger(app) : validated.logger
     if (openLogger && !isLogger(logger)) fail('logger')
@@ -236,7 +240,7 @@ function validateConfigFields<User, Request, Store extends RequestControlStore>(
           : {}),
       }),
     }),
-    ...(config.logger && typeof config.logger !== 'function' ? { logger: config.logger } : {}),
+    ...(isLogger(config.logger) ? { logger: config.logger } : {}),
     contextEnforcement: config.contextEnforcement,
     retention:
       typeof config.retention === 'object'

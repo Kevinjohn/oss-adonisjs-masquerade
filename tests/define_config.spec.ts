@@ -331,6 +331,23 @@ test('accepts a logger factory and rejects non-function, non-logger values', asy
   await assert.rejects(() => badFactory.resolver(app), 'Invalid masquerade configuration: logger')
 })
 
+test('uses a callable logger with info and error as the logger, not as a factory', async ({
+  assert,
+}) => {
+  const f = fixture()
+  const app = { tag: 'app' } as never
+  const calls: unknown[] = []
+  const logger = Object.assign((...args: unknown[]) => calls.push(args), {
+    info: () => {},
+    error: () => {},
+  })
+
+  const config = await defineConfig({ ...f.config, logger }).resolver(app)
+  assert.strictEqual(config.logger, logger)
+  assert.strictEqual(validateConfig({ ...f.config, logger }).logger, logger)
+  assert.deepEqual(calls, [])
+})
+
 test('rejects a logger factory in validateConfig', ({ assert }) => {
   const f = fixture()
   const logger = { info: () => {}, error: () => {} }
