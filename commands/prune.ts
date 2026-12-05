@@ -51,8 +51,6 @@ export default class PruneCommand extends BaseCommand {
       this.logger.error(this.error.message)
       const cause = formatErrorCause(this.error.cause)
       if (cause) this.logger.error(`Cause: ${cause}`)
-      if (this.error.skippedPhase)
-        this.logger.warning(`Earlier row(s) were also skipped during ${this.error.skippedPhase}.`)
       return true
     }
     if (this.error instanceof E_MASQUERADE_UNAVAILABLE && this.error.cause !== undefined) {

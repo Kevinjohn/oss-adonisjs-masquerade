@@ -135,6 +135,17 @@ test.group('Masquerade exceptions', () => {
       legacyPrune.message,
       'Prune failed during read: confirmed expired 0 mode(s); confirmed deleted 1 event(s).'
     )
+    const skipped = new errors.E_MASQUERADE_PRUNE_PROGRESS(
+      'read',
+      { expired: 0, eventsDeleted: 0 },
+      false,
+      { cause: storeFailure, skippedPhase: 'malformed_row' }
+    )
+    assert.equal(
+      skipped.message,
+      'Prune failed during read: confirmed expired 0 mode(s); confirmed deleted 0 event(s). Earlier row(s) were also skipped during malformed_row.'
+    )
+    assert.equal(skipped.skippedPhase, 'malformed_row')
 
     for (const error of [stop, prune]) {
       assert.equal(error.code, 'E_MASQUERADE_UNAVAILABLE')

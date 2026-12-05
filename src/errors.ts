@@ -213,7 +213,10 @@ class PruneProgressException extends UnavailableException {
     this.message =
       `Prune failed during ${phase}: confirmed expired ${completed.expired} mode(s); ` +
       `confirmed deleted ${completed.eventsDeleted} event(s).` +
-      (indeterminate ? ' The failed operation may also have committed.' : '')
+      (indeterminate ? ' The failed operation may also have committed.' : '') +
+      (options?.skippedPhase
+        ? ` Earlier row(s) were also skipped during ${options.skippedPhase}.`
+        : '')
   }
 }
 
