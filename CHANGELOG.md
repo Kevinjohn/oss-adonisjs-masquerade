@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Prune and stop name malformed rows separately and print the failure cause.
+- Prune and stop name malformed rows separately and print the failure cause. A prune pass that
+  skips rows now reports `E_MASQUERADE_PRUNE_PROGRESS` with phase `malformed_candidate`,
+  `malformed_row` or `unadvanceable_row` (previously `candidate`, `read` or `expiry_commit`), and
+  a later store failure in the same pass carries the skipped phase in `skippedPhase`.
 - `masquerade:stop --actor` says when no mode matched.
 - Add `masquerade:stop --namespace`; state the whole-store scope of `--all` and status.
 - Add the `UpgradeMasqueradeTablesV1` migration to upgrade tables created before 0.12 without
