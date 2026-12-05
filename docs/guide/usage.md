@@ -164,6 +164,11 @@ business work. If another request wins the transition, handle `E_MASQUERADE_CONT
 by refreshing on a new request. Authentication, request-local policy and store failures still
 reject. Use raw `status(request)` when you only need to inspect stored state without changing it.
 
+`runtime.admit(ctx)`, `service.resolve(ctx)` and `service.resolveView(ctx)` perform admission
+only: they do not enforce effective-route selection, context tokens or route markers. Business code
+reads identity from `ctx.auth` on an effective route after `MasqueradeContextMiddleware` has run;
+`service.resolveView(ctx)` is safe for status screens.
+
 ## Use the effective customer identity
 
 Attach the route markers from the public HTTP entry point and the effective guard to business

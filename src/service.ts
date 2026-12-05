@@ -255,6 +255,11 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
   ): Promise<RequestControlStore & Pick<ControlStore, K>> {
     return requireStoreCapabilities(await this.#stores.current(), required)
   }
+  /**
+   * Read-only active-mode check: verifies expiry, account eligibility and security stamps without
+   * mutating the row or running policy callbacks (used by the Account Kit blocker). Admission
+   * applies policy and owns invalidation; every divergence fails closed.
+   */
   async [checkActiveMode](owner: OwnerKey): Promise<boolean> {
     if (
       owner.namespace !== this.#config.authority.namespace ||
@@ -478,6 +483,10 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
       throw new E_MASQUERADE_PERMISSION_FAILED()
     }
   }
+  /**
+   * Persisted projection only: projects an expired row as idle and never clears or invalidates.
+   * Divergences from `activeMode` or admission fail closed on admission.
+   */
   async status(request: Request): Promise<ModeView> {
     const actor = await this.#authenticateActor(request)
     const owner = this.#buildOwnerKey(actor)
@@ -660,11 +669,21 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     throw denial
   }
 
-  /** §7.2 business admission through admit(), once per request (I10). */
+  /**
+   * §7.2 business admission through admit(), once per request (I10). Performs admission only (no
+   * effective-route selection, context tokens or route markers); business code reads identity from
+   * `ctx.auth` on an effective route after `MasqueradeContextMiddleware` has run. Admission applies
+   * policy and owns invalidation; every divergence from `status` or `activeMode` fails closed.
+   */
   async resolve(request: Request): Promise<ResolvedContext> {
     const admitted = await this[admitOnce](request)
     return admitted.context
   }
+  /**
+   * View of this request's admitted snapshot. Performs admission only (no effective-route
+   * selection, context tokens or route markers), so it is safe for status screens; business code
+   * reads identity from `ctx.auth` on an effective route after `MasqueradeContextMiddleware`.
+   */
   async resolveView(request: Request): Promise<ModeView> {
     const outcome = await this.#observeAdmission(request)
     if (outcome.kind === 'admitted') return outcome.admission.view

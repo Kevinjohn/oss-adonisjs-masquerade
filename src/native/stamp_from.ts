@@ -4,7 +4,10 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 
 /**
  * Build a stable security stamp from the host-selected account fields.
- * Date-like values must be converted to a stable string by the selector.
+ *
+ * Selected values must be byte-identical in every process: convert date-like values to a stable
+ * string using a persisted immutable value or zone-explicit columns, and run every process in one
+ * `TZ` (offset-free SQL timestamps depend on process `TZ` even with `.toUTC()`).
  *
  * @example
  * ```ts

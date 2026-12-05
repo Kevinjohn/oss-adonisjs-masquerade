@@ -11,6 +11,10 @@ import { hasAuthMiddleware, routeGuards, routeMarkers } from '../integration/rou
 /**
  * Register after initialize_auth and before silent_auth on the host router.
  *
+ * The Auth named middleware must be registered under the literal key `auth`. Under another key,
+ * effective routes fall back to the raw actor, `masquerade:routes --verify` reports
+ * `"outside effective guard"`, and raw `masqueradeEdge.share` still shows the stored mode.
+ *
  * @example
  * ```ts
  * import { MasqueradeContextMiddleware } from '@kevinjohn/adonisjs-masquerade/http'

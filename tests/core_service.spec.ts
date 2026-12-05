@@ -399,6 +399,7 @@ test('a denied second start records the attempted target without inheriting acti
   assert.notProperty(denied, 'reason')
   const persisted = await f.store.read(f.owner)
   assert.equal(persisted?.state, 'active')
+  assert.equal(denied.modeId, persisted?.modeId)
 })
 
 test('every outcome code the service writes is a member of AuditOutcomeCode for its kind', async ({

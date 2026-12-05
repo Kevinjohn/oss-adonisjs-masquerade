@@ -7,6 +7,10 @@ import type { EffectiveAccessTokensUser, ResolvedContext } from '../types.ts'
 
 /**
  * Wraps the native token guard with effective-user admission.
+ *
+ * Requires the Auth named middleware to be registered under the literal key `auth`. Under another
+ * key, effective routes fall back to the raw actor, `masquerade:routes --verify` reports
+ * `"outside effective guard"`, and raw `masqueradeEdge.share` still shows the stored mode.
  * @internal
  */
 export class EffectiveAccessTokensGuard<RawUser> implements GuardContract<
