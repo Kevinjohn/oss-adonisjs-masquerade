@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -8,6 +9,29 @@ export const admissionReleaseUrl =
   'https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.8.0/kevinjohn-adonisjs-account-admission-0.8.0.tgz'
 export const kitReleaseVersion = '0.16.0'
 export const kitSourceRevision = '354d2c10ce6b8c2fb1125003dab86ccbacbc2328'
+export const kitCandidateRevision = 'a9405ec295f9375bdd28c70644a2abfab6c0794f'
+export const kitCandidateSha256 = '5e40c864356268416909879277ee253ec736565433506b9dc4abc435f11aed07'
+
+export function verifyKitCandidate(bytes: Uint8Array): { sha256: string; sourceRevision: string } {
+  const suppliedRevision = process.env.ACCOUNT_KIT_CANDIDATE_SOURCE_REVISION
+  const suppliedSha256 = process.env.ACCOUNT_KIT_CANDIDATE_SHA256
+  if (Boolean(suppliedRevision) !== Boolean(suppliedSha256))
+    throw new Error(
+      'Set ACCOUNT_KIT_CANDIDATE_SOURCE_REVISION and ACCOUNT_KIT_CANDIDATE_SHA256 together'
+    )
+  const sourceRevision = suppliedRevision ?? kitCandidateRevision
+  const expectedSha256 = suppliedSha256 ?? kitCandidateSha256
+  if (!/^[a-f\d]{40}$/i.test(sourceRevision))
+    throw new Error('ACCOUNT_KIT_CANDIDATE_SOURCE_REVISION must be a full Git revision')
+  if (!/^[a-f\d]{64}$/i.test(expectedSha256))
+    throw new Error('ACCOUNT_KIT_CANDIDATE_SHA256 must be a SHA-256 digest')
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  if (sha256 !== expectedSha256)
+    throw new Error(
+      `Account Kit candidate SHA-256 mismatch: expected ${expectedSha256}, found ${sha256}`
+    )
+  return { sha256, sourceRevision }
+}
 
 export async function overlay(sourceDir: string, destinationDir: string): Promise<void> {
   for (const entry of await readdir(sourceDir, { withFileTypes: true })) {

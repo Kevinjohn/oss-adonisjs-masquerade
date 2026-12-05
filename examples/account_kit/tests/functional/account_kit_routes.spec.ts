@@ -77,6 +77,15 @@ async function controlState(actorId: number) {
   }
 }
 
+function isCandidateProofRoute<T extends { name: string; method: string }>(
+  route: T
+): route is T & { method: 'POST' } {
+  return (
+    route.method === 'POST' &&
+    /^auth\.(?:passwordReset|emailVerification|emailChange)\.(?:inspect|complete)$/.test(route.name)
+  )
+}
+
 test.group('packed Account Kit managed route blocker', (group) => {
   group.setup(() => testUtils.db().migrate())
   group.each.teardown(() => cleanAccountKitUsers())
@@ -90,6 +99,20 @@ test.group('packed Account Kit managed route blocker', (group) => {
     const registration = managedRoutes.registration(router)
     assert.exists(registration)
     assert.isTrue(registration!.routes.length > 0)
+    if (process.env.ACCOUNT_KIT_CANDIDATE_ARTIFACT) {
+      const proofRoutes = registration!.routes.filter(isCandidateProofRoute)
+      assert.deepEqual(
+        proofRoutes.map(({ name, method }) => [name, method]),
+        [
+          ['auth.passwordReset.inspect', 'POST'],
+          ['auth.passwordReset.complete', 'POST'],
+          ['auth.emailVerification.inspect', 'POST'],
+          ['auth.emailVerification.complete', 'POST'],
+          ['auth.emailChange.inspect', 'POST'],
+          ['auth.emailChange.complete', 'POST'],
+        ]
+      )
+    }
     for (const route of registration!.routes) {
       if (route.name === 'account.credential.revoke' || route.name === 'auth.csrf') continue
       const path = route.path.replace(/:[^/]+/g, 'not-a-proof')
@@ -100,9 +123,59 @@ test.group('packed Account Kit managed route blocker', (group) => {
       assert.equal(result.errors?.[0]?.blockedBy, 'sensitive', route.name)
       assert.deepEqual(await controlState(actor.id), before, route.name)
     }
+    const csrfRoute = registration!.routes.find((route) => route.name === 'auth.csrf')
+    if (strategy === 'session') {
+      assert.exists(csrfRoute)
+      assert.equal((await requestManaged(session, csrfRoute!.path, csrfRoute!.method)).status, 200)
+    } else assert.isUndefined(csrfRoute)
+    const revokeRoute = registration!.routes.find(
+      (route) => route.name === 'account.credential.revoke'
+    )
+    assert.exists(revokeRoute)
+    assert.equal(
+      (await requestManaged(session, revokeRoute!.path, revokeRoute!.method)).status,
+      204
+    )
+    assert.deepEqual(await controlState(actor.id), before)
     const excluded = await requestManaged(session, '/kit/auth/methods', 'GET')
     assert.equal(excluded.status, 404)
   })
+
+  test('candidate POST proof handlers return Kit invalid-token responses outside active mode', async ({
+    assert,
+  }) => {
+    const { actor } = await createAccountKitUsers()
+    const session = await actorSession(actor)
+    const proofRoutes = managedRoutes.registration(router)?.routes.filter(isCandidateProofRoute)
+    assert.isArray(proofRoutes)
+    assert.lengthOf(proofRoutes!, 6)
+    for (const route of proofRoutes!) {
+      const path = route.path.replace(/:[^/]+/g, 'not-a-proof')
+      const response = await session.http.json(
+        path,
+        route.method,
+        {
+          token: 'invalid-candidate-proof-token',
+          ...(route.name.endsWith('.complete') && !route.name.startsWith('auth.emailChange.')
+            ? {
+                password: 'Candidate-Password-1!',
+                passwordConfirmation: 'Candidate-Password-1!',
+              }
+            : {}),
+        },
+        headers(session)
+      )
+      assert.equal(response.status, 400, route.name)
+      const result = await json(response)
+      assert.equal(
+        result.errors?.[0]?.code,
+        route.name.startsWith('auth.passwordReset.')
+          ? 'E_ACCOUNT_KIT_INVALID_PASSWORD_TOKEN'
+          : 'E_ACCOUNT_KIT_INVALID_EMAIL_TOKEN',
+        route.name
+      )
+    }
+  }).skip(!process.env.ACCOUNT_KIT_CANDIDATE_ARTIFACT, 'requires the pinned candidate artifact')
 
   test('blocks a token lacking masquerade ability while an actor mode is active', async ({
     assert,

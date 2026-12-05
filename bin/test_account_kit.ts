@@ -16,6 +16,7 @@ import {
   kitReleaseUrl,
   kitReleaseVersion,
   kitSourceRevision,
+  verifyKitCandidate,
   overlay,
   rewriteManifest,
   wireAuth,
@@ -60,8 +61,18 @@ if (Number(process.versions.node.split('.')[0]) !== 24)
   throw new Error('Account Kit consumer requires Node 24')
 
 const source = process.env.ACCOUNT_KIT_SOURCE
+const candidateArtifact = process.env.ACCOUNT_KIT_CANDIDATE_ARTIFACT
 if (source && !source.startsWith('/'))
   throw new Error('ACCOUNT_KIT_SOURCE must be an absolute path')
+if (candidateArtifact && !candidateArtifact.startsWith('/'))
+  throw new Error('ACCOUNT_KIT_CANDIDATE_ARTIFACT must be an absolute path')
+if (
+  (process.env.ACCOUNT_KIT_CANDIDATE_SOURCE_REVISION || process.env.ACCOUNT_KIT_CANDIDATE_SHA256) &&
+  !candidateArtifact
+)
+  throw new Error('Candidate revision and SHA-256 overrides require ACCOUNT_KIT_CANDIDATE_ARTIFACT')
+if (source && candidateArtifact)
+  throw new Error('Use either ACCOUNT_KIT_SOURCE or ACCOUNT_KIT_CANDIDATE_ARTIFACT, not both')
 
 const output = resolve(
   process.env.ACCOUNT_KIT_EVIDENCE_DIR ?? (await mkdtemp(join(tmpdir(), 'masquerade-account-kit-')))
@@ -71,7 +82,7 @@ const logs = join(output, 'logs')
 const installed: string[] = []
 await mkdir(logs, { recursive: true })
 const evidence: Record<string, unknown> = {
-  mode: source ? 'local-source' : 'release-artifact',
+  mode: candidateArtifact ? 'candidate-artifact' : source ? 'local-source' : 'release-artifact',
   node: process.versions.node,
   requested: { profile, database, strategy, sessionManagement },
   matrix: [],
@@ -217,7 +228,30 @@ async function setupPostgres(
 
 try {
   const kitArtifact = join(output, 'account-kit.tgz')
-  if (source) {
+  if (candidateArtifact) {
+    const artifact = await readFile(candidateArtifact)
+    const candidate = verifyKitCandidate(artifact)
+    const manifest = JSON.parse(
+      execFileSync('tar', ['-xOf', candidateArtifact, 'package/package.json'], {
+        encoding: 'utf8',
+      })
+    ) as { name?: string; version?: string }
+    if (
+      manifest.name !== '@kevinjohn/adonisjs-account-kit' ||
+      manifest.version !== kitReleaseVersion
+    )
+      throw new Error(
+        `Expected Account Kit candidate @kevinjohn/adonisjs-account-kit@${kitReleaseVersion}, found ${manifest.name}@${manifest.version}`
+      )
+    await writeFile(kitArtifact, artifact)
+    evidence.accountKit = {
+      url: null,
+      sha256: candidate.sha256,
+      version: manifest.version,
+      sourceRevision: candidate.sourceRevision,
+      candidate: true,
+    }
+  } else if (source) {
     const checkout = resolve(source)
     const baseline = kitSourceRevision
     const selectedRevision = process.env.ACCOUNT_KIT_SOURCE_REVISION ?? kitSourceRevision

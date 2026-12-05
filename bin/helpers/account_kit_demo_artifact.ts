@@ -1,10 +1,18 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readFile, rename, writeFile } from 'node:fs/promises'
-import { kitReleaseSha256, kitReleaseUrl } from './account_kit_host_wiring.ts'
+import { kitReleaseSha256, kitReleaseUrl, verifyKitCandidate } from './account_kit_host_wiring.ts'
 
 export async function ensureKitArtifact(path: string, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted()
+  const candidate = process.env.ACCOUNT_KIT_CANDIDATE_ARTIFACT
+  if (candidate) {
+    const bytes = await readFile(candidate)
+    verifyKitCandidate(bytes)
+    signal?.throwIfAborted()
+    await writeFile(path, bytes)
+    return
+  }
   if (existsSync(path)) {
     const digest = createHash('sha256')
       .update(await readFile(path))
