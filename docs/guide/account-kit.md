@@ -1,14 +1,14 @@
 # Account Kit integration
 
-Masquerade 0.12.2 ships adapters for the Account Kit `0.16.0` GitHub release. Install the Account
+Masquerade 0.12.2 ships adapters for the Account Kit `0.17.0` GitHub release. Install the Account
 Kit archive with pnpm:
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.16.0/kevinjohn-adonisjs-account-kit-0.16.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.0/kevinjohn-adonisjs-account-kit-0.17.0.tgz
 ```
 
 Verify the downloaded archive against the SHA-256 published in the
-[Account Kit 0.16.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.16.0)
+[Account Kit 0.17.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.17.0)
 before installing it.
 
 If the host uses admission, install Account Admission `0.8.0`, then run its configure command and
@@ -318,7 +318,7 @@ error whose `reason` is `registration` (mounted routes differ from Account Kit's
 commit the routes as `<group>.accountKit.*`, which the blocker does not match, so startup fails with
 `is not mounted`.
 
-This prerelease targets Account Kit `0.16.0` (optional peer `0.16.0`). Historical matrix results cover the unscoped release for both strategies, with session
+This prerelease targets Account Kit `0.17.0` (optional peer `0.17.0`). Historical matrix results cover the unscoped release for both strategies, with session
 management on and off, on SQLite and PostgreSQL at the declared floor and latest compatible peers.
 The scoped release is validated separately in the pull request that updates this dependency. Other Account Kit versions and MySQL are not tested; a second composed Masquerade transport is unsupported. The declared release resolves `configProvider` through
 `@adonisjs/core`, so Ace starts under Core `7.0.0`.

@@ -7,7 +7,7 @@ import { ensureKitArtifact } from '../bin/helpers/account_kit_demo_artifact.ts'
 
 test('rejects a corrupt cached pinned artifact without changing it', async ({ assert }) => {
   const directory = await mkdtemp(join(tmpdir(), 'account-kit-artifact-'))
-  const artifact = join(directory, 'account-kit-0.16.0.tgz')
+  const artifact = join(directory, 'account-kit-0.17.0.tgz')
   try {
     await writeFile(artifact, 'wrong artifact')
     await assert.rejects(() => ensureKitArtifact(artifact), /SHA-256 mismatch/)
@@ -22,7 +22,7 @@ test('replaces a cached candidate with the pinned release on the next release ru
   cleanup,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), 'account-kit-artifact-'))
-  const artifact = join(directory, 'account-kit-0.16.0.tgz')
+  const artifact = join(directory, 'account-kit-0.17.0.tgz')
   const candidate = join(directory, 'candidate.tgz')
   const saved = { ...process.env }
   const fetchBefore = globalThis.fetch

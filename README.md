@@ -30,7 +30,7 @@ defaults to read-only access and hard-blocks sensitive endpoints.
 
 ## Install
 
-Requires Node.js 24+, AdonisJS 7, Lucid 22 and (when used with Account Kit) Account Kit `0.16.0`
+Requires Node.js 24+, AdonisJS 7, Lucid 22 and (when used with Account Kit) Account Kit `0.17.0`
 ([0.12.2 release notes](https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/tag/v0.12.2)):
 
 ```sh
@@ -78,7 +78,7 @@ before `@kevinjohn/adonisjs-masquerade/masquerade_provider` in `adonisrc.ts`). S
 
 | Package                                                                                                | Role                                                                                |
 | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (optional peer `0.16.0`; integrates via `AccountKitBlocker`) |
+| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (optional peer `0.17.0`; integrates via `AccountKitBlocker`) |
 | [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission)                       | Domain allowlists, invitation evidence and approval queues                          |
 | [Access Control](https://github.com/Kevinjohn/oss-adonisjs-access-control)                             | Team memberships, ranked roles and Bouncer abilities                                |
 | [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations                              |

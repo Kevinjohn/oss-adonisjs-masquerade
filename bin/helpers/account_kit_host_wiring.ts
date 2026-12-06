@@ -3,12 +3,12 @@ import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export const kitReleaseUrl =
-  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.16.0/kevinjohn-adonisjs-account-kit-0.16.0.tgz'
-export const kitReleaseSha256 = '2efadc6c533a2d3de302ace7fbe7c25c9dc376b3e120b2d5b7b65772f0232a6d'
+  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.0/kevinjohn-adonisjs-account-kit-0.17.0.tgz'
+export const kitReleaseSha256 = 'c36c9806b2e68af184cfd24d30c3844c7f840de30f476444b5aed41d8353e656'
 export const admissionReleaseUrl =
   'https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.8.0/kevinjohn-adonisjs-account-admission-0.8.0.tgz'
-export const kitReleaseVersion = '0.16.0'
-export const kitSourceRevision = '354d2c10ce6b8c2fb1125003dab86ccbacbc2328'
+export const kitReleaseVersion = '0.17.0'
+export const kitSourceRevision = 'bb9864169f417e6fb35066b3293470741024aa37'
 export const kitCandidateRevision = 'a9405ec295f9375bdd28c70644a2abfab6c0794f'
 export const kitCandidateSha256 = '5e40c864356268416909879277ee253ec736565433506b9dc4abc435f11aed07'
 
