@@ -83,11 +83,7 @@ export async function runAccountKitDemoCheck(): Promise<void> {
     await stage('typecheck', 'pnpm typecheck', () =>
       runDemoCommand('pnpm', ['typecheck'], prepared.app, prepared.env, controller.signal)
     )
-    const testEnv = {
-      ...prepared.env,
-      NODE_ENV: 'test',
-      ...(process.env.ACCOUNT_KIT_CANDIDATE_ARTIFACT ? { KIT_TEST_CANDIDATE: 'true' } : {}),
-    }
+    const testEnv = { ...prepared.env, NODE_ENV: 'test' }
     await ace('functional', ['test', 'functional'], testEnv)
     await ace('browser', ['test', 'browser'], testEnv)
     console.log('Account Kit demo finite check passed')

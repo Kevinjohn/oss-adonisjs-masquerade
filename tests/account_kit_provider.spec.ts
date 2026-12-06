@@ -404,15 +404,21 @@ test.group('Account Kit provider', () => {
   for (const field of ['method', 'path'] as const)
     test(`rejects a registered route with a changed ${field}`, async ({ assert }) => {
       const host = await fixture()
+      // Account Kit freezes its registration, so serve a drifted copy instead of editing it.
+      const registration = host.managedRoutes.registration(host.router)!
+      const [first, ...rest] = registration.routes
+      const drifted = {
+        ...registration,
+        routes: [{ ...first, [field]: field === 'method' ? 'DELETE' : '/wrong' }, ...rest],
+      }
+      host.managedRoutes.registration = () => drifted
       try {
-        const registration = host.managedRoutes.registration(host.router)!
-        const route = registration.routes[0] as { method: string; path: string }
-        route[field] = field === 'method' ? 'DELETE' : '/wrong'
         await assert.rejects(
           () => readyAfterServerBoot(host),
           'Account Kit managed route accountKit.auth.csrf is not registered'
         )
       } finally {
+        Reflect.deleteProperty(host.managedRoutes, 'registration')
         await host.app.terminate()
       }
     }).skip(

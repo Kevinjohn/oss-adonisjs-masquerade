@@ -4,7 +4,7 @@ Source-reviewed integration and operator journeys for Masquerade's HTTP controls
 
 “Current” records source availability under the stated configuration; it does not claim that an application journey was run.
 
-Source baseline: `10812fbf9dbc3637d74babb661729ae217f1977e`. Masquerade v0.12.2 declares Account Kit v0.16.0 for its optional integration. The catalogue retains 26 stories. Package capabilities, exports, configuration and commands were reconciled with source at this revision; test-support APIs and the two retained example/recipe stories are identified separately. No application journey was run for this documentation review.
+Source baseline: `10812fbf9dbc3637d74babb661729ae217f1977e`. Masquerade v0.13.0 declares Account Kit v0.17.0 for its optional integration. The catalogue retains 26 stories. Package capabilities, exports, configuration and commands were reconciled with source at this revision; test-support APIs and the two retained example/recipe stories are identified separately. No application journey was run for this documentation review.
 
 ## Index
 

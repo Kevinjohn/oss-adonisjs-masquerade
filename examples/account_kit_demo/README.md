@@ -62,6 +62,10 @@ them together with the [Account Kit integration guide](../../docs/guide/account-
 JavaScript must be enabled for Account Kit login, logout, and display-name forms. The support
 workspace itself uses native forms.
 
+The demo does not serve email-link landing pages; Account Kit's
+[notification configuration](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/main/docs/guide/notifications.md#configuration)
+shows how a landing page reads `#token=` from `location.hash` and posts it.
+
 ## Local files and reset
 
 The launcher creates a persistent workspace at `tmp/account-kit-demo/`. The generated application

@@ -61,12 +61,13 @@ async function startMode(session: Awaited<ReturnType<typeof actorSession>>, targ
 async function requestManaged(
   session: Awaited<ReturnType<typeof actorSession>>,
   path: string,
-  method: string
+  method: string,
+  body: Record<string, unknown> = {}
 ) {
   return session.http.request(path, {
     method,
     headers: { ...headers(session), 'content-type': 'application/json' },
-    ...(method === 'GET' ? {} : { body: '{}' }),
+    ...(method === 'GET' ? {} : { body: JSON.stringify(body) }),
   })
 }
 
@@ -77,13 +78,25 @@ async function controlState(actorId: number) {
   }
 }
 
-function isCandidateProofRoute<T extends { name: string; method: string }>(
+// The fixture enables passwordReset, emailVerification and emailPasswordManagement. Kit mounts
+// auth.magicLink.* only with magicLinkLogin and auth.invitation.* only with invitations, so those
+// four proof routes are not registered here.
+function isProofRoute<T extends { name: string; method: string }>(
   route: T
 ): route is T & { method: 'POST' } {
   return (
     route.method === 'POST' &&
     /^auth\.(?:passwordReset|emailVerification|emailChange)\.(?:inspect|complete)$/.test(route.name)
   )
+}
+
+function proofBody(name: string): Record<string, string> {
+  return {
+    token: 'invalid-proof-token',
+    ...(name.endsWith('.complete') && !name.startsWith('auth.emailChange.')
+      ? { password: 'Proof-Password-1!', passwordConfirmation: 'Proof-Password-1!' }
+      : {}),
+  }
 }
 
 test.group('packed Account Kit managed route blocker', (group) => {
@@ -99,24 +112,28 @@ test.group('packed Account Kit managed route blocker', (group) => {
     const registration = managedRoutes.registration(router)
     assert.exists(registration)
     assert.isTrue(registration!.routes.length > 0)
-    if (process.env.ACCOUNT_KIT_CANDIDATE_ARTIFACT) {
-      const proofRoutes = registration!.routes.filter(isCandidateProofRoute)
-      assert.deepEqual(
-        proofRoutes.map(({ name, method }) => [name, method]),
-        [
-          ['auth.passwordReset.inspect', 'POST'],
-          ['auth.passwordReset.complete', 'POST'],
-          ['auth.emailVerification.inspect', 'POST'],
-          ['auth.emailVerification.complete', 'POST'],
-          ['auth.emailChange.inspect', 'POST'],
-          ['auth.emailChange.complete', 'POST'],
-        ]
-      )
-    }
+    const proofRoutes = registration!.routes.filter(isProofRoute)
+    assert.deepEqual(
+      proofRoutes.map(({ name, method }) => [name, method]),
+      [
+        ['auth.passwordReset.inspect', 'POST'],
+        ['auth.passwordReset.complete', 'POST'],
+        ['auth.emailVerification.inspect', 'POST'],
+        ['auth.emailVerification.complete', 'POST'],
+        ['auth.emailChange.inspect', 'POST'],
+        ['auth.emailChange.complete', 'POST'],
+      ]
+    )
+    // The blocker classifies by the committed name, so each proof route sits under accountKit.*.
+    const committed = new Set((router.toJSON().root ?? []).map((route) => route.name))
+    for (const route of proofRoutes) assert.isTrue(committed.has(`accountKit.${route.name}`))
     for (const route of registration!.routes) {
       if (route.name === 'account.credential.revoke' || route.name === 'auth.csrf') continue
       const path = route.path.replace(/:[^/]+/g, 'not-a-proof')
-      const response = await requestManaged(session, path, route.method)
+      // A proof route gets a well-formed token body, so a 403 here is the blocker, not validation;
+      // an inspect route that reached Kit would never answer 403.
+      const body = isProofRoute(route) ? proofBody(route.name) : {}
+      const response = await requestManaged(session, path, route.method, body)
       assert.equal(response.status, 403, `${route.name} ${route.method} ${path}`)
       const result = await json(response)
       assert.equal(result.errors?.[0]?.code, 'E_MASQUERADE_ACTION_BLOCKED', route.name)
@@ -141,12 +158,12 @@ test.group('packed Account Kit managed route blocker', (group) => {
     assert.equal(excluded.status, 404)
   })
 
-  test('candidate POST proof handlers return Kit invalid-token responses outside active mode', async ({
+  test('POST proof handlers return Kit invalid-token responses outside active mode', async ({
     assert,
   }) => {
     const { actor } = await createAccountKitUsers()
     const session = await actorSession(actor)
-    const proofRoutes = managedRoutes.registration(router)?.routes.filter(isCandidateProofRoute)
+    const proofRoutes = managedRoutes.registration(router)?.routes.filter(isProofRoute)
     assert.isArray(proofRoutes)
     assert.lengthOf(proofRoutes!, 6)
     for (const route of proofRoutes!) {
@@ -154,15 +171,7 @@ test.group('packed Account Kit managed route blocker', (group) => {
       const response = await session.http.json(
         path,
         route.method,
-        {
-          token: 'invalid-candidate-proof-token',
-          ...(route.name.endsWith('.complete') && !route.name.startsWith('auth.emailChange.')
-            ? {
-                password: 'Candidate-Password-1!',
-                passwordConfirmation: 'Candidate-Password-1!',
-              }
-            : {}),
-        },
+        proofBody(route.name),
         headers(session)
       )
       assert.equal(response.status, 400, route.name)
@@ -175,7 +184,7 @@ test.group('packed Account Kit managed route blocker', (group) => {
         route.name
       )
     }
-  }).skip(!process.env.ACCOUNT_KIT_CANDIDATE_ARTIFACT, 'requires the pinned candidate artifact')
+  })
 
   test('blocks a token lacking masquerade ability while an actor mode is active', async ({
     assert,
