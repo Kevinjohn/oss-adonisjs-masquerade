@@ -3,6 +3,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { DateTime } from 'luxon'
 import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
+import accountKitConfig from '#config/account_kit'
 import { AccountAdmission } from '@kevinjohn/adonisjs-account-admission'
 import { AccountKitHttp } from '#tests/helpers/account_kit_http'
 import { cleanUsers, createUsers } from '#tests/helpers/users'
@@ -10,6 +11,22 @@ import { cleanUsers, createUsers } from '#tests/helpers/users'
 test.group('Account Kit demo pages', (group) => {
   group.setup(() => testUtils.db().migrate())
   group.each.teardown(() => cleanUsers())
+
+  test('builds action links for each enabled proof destination', async ({ assert }) => {
+    const config = await accountKitConfig.resolver(app)
+    const candidate = process.env.KIT_TEST_CANDIDATE === 'true'
+    assert.include(config.enabled, 'emailVerification')
+    assert.include(config.enabled, 'emailPasswordManagement')
+    for (const [name, path] of [
+      ['emailVerification', 'verify-email'],
+      ['emailChange', 'confirm-email'],
+    ] as const) {
+      const link = new URL(config.urls[name]('candidate-proof-token'))
+      assert.equal(link.pathname, candidate ? `/${path}` : `/${path}/candidate-proof-token`)
+      assert.equal(link.search, '')
+      assert.equal(link.hash, candidate ? '#token=candidate-proof-token' : '')
+    }
+  })
 
   test('renders public and signed-in pages and redirects anonymous support', async ({ assert }) => {
     const anonymous = new AccountKitHttp()
