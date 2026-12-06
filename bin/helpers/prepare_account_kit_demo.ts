@@ -56,11 +56,7 @@ export async function prepare(
     prospective.PORT = String(port)
     prospective.APP_URL = `http://127.0.0.1:${port}`
   }
-  const runnerEnv = { ...process.env }
-  delete runnerEnv.ACCOUNT_KIT_CANDIDATE_ARTIFACT
-  delete runnerEnv.ACCOUNT_KIT_CANDIDATE_SOURCE_REVISION
-  delete runnerEnv.ACCOUNT_KIT_CANDIDATE_SHA256
-  const childEnv = childDemoEnv(prospective, runnerEnv, port)
+  const childEnv = childDemoEnv(prospective, process.env, port)
   signal?.throwIfAborted()
   await mkdir(workspace, { recursive: true })
   await runDemoCommand('pnpm', ['build'], root, childEnv, signal)
@@ -94,13 +90,13 @@ export async function prepare(
         .replace(/^APP_URL=.*$/m, `APP_URL=http://127.0.0.1:${port}`)
     )
   }
-  Object.assign(childEnv, childDemoEnv((await readDemoEnv(envFile))!, runnerEnv, port))
+  Object.assign(childEnv, childDemoEnv((await readDemoEnv(envFile))!, process.env, port))
   await runDemoCommand('pnpm', ['install', '--no-frozen-lockfile'], app, childEnv, signal)
   const fileEnv = (await readDemoEnv(envFile))!
   if (!fileEnv.APP_KEY || fileEnv.APP_KEY === 'replace_me_with_node_ace_generate_key') {
     await runDemoCommand(process.execPath, ['ace.js', 'generate:key'], app, childEnv, signal)
   }
-  Object.assign(childEnv, childDemoEnv((await readDemoEnv(envFile))!, runnerEnv, port))
+  Object.assign(childEnv, childDemoEnv((await readDemoEnv(envFile))!, process.env, port))
   const existingMigrations = await snapshotDemoMigrations(app)
   await runDemoCommand(
     process.execPath,
