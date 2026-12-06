@@ -20,7 +20,7 @@ export function verifyKitCandidate(bytes: Uint8Array): { sha256: string; sourceR
       'Set ACCOUNT_KIT_CANDIDATE_SOURCE_REVISION and ACCOUNT_KIT_CANDIDATE_SHA256 together'
     )
   const sourceRevision = suppliedRevision ?? kitCandidateRevision
-  const expectedSha256 = suppliedSha256 ?? kitCandidateSha256
+  const expectedSha256 = (suppliedSha256 ?? kitCandidateSha256).toLowerCase()
   if (!/^[a-f\d]{40}$/i.test(sourceRevision))
     throw new Error('ACCOUNT_KIT_CANDIDATE_SOURCE_REVISION must be a full Git revision')
   if (!/^[a-f\d]{64}$/i.test(expectedSha256))
