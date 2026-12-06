@@ -14,17 +14,16 @@ test.group('Account Kit demo pages', (group) => {
 
   test('builds action links for each enabled proof destination', async ({ assert }) => {
     const config = await accountKitConfig.resolver(app)
-    const candidate = process.env.KIT_TEST_CANDIDATE === 'true'
     assert.include(config.enabled, 'emailVerification')
     assert.include(config.enabled, 'emailPasswordManagement')
     for (const [name, path] of [
       ['emailVerification', 'verify-email'],
       ['emailChange', 'confirm-email'],
     ] as const) {
-      const link = new URL(config.urls[name]('candidate-proof-token'))
-      assert.equal(link.pathname, candidate ? `/${path}` : `/${path}/candidate-proof-token`)
+      const link = new URL(config.urls[name]('demo-proof-token'))
+      assert.equal(link.pathname, `/${path}`)
       assert.equal(link.search, '')
-      assert.equal(link.hash, candidate ? '#token=candidate-proof-token' : '')
+      assert.equal(link.hash, '#token=demo-proof-token')
     }
   })
 
