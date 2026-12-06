@@ -51,11 +51,12 @@ function canResolveAccountKitProvider(): boolean {
 
 async function dispatch(
   server: { handle(req: IncomingMessage, res: ServerResponse): unknown },
-  url: string
+  url: string,
+  method = 'GET'
 ) {
   const request = new IncomingMessage(new Socket())
   request.url = url
-  request.method = 'GET'
+  request.method = method
   request.headers.host = 'localhost'
   const response = new ServerResponse(request)
   let body = ''
@@ -233,7 +234,7 @@ test.group('Account Kit integration lifecycle', () => {
       assert.isTrue(await hasBlockerOnEveryManagedRoute(router, BlockManagedRoutesMiddleware))
 
       const server = await app.container.make('server')
-      const result = await dispatch(server, '/kit/auth/password-reset/token')
+      const result = await dispatch(server, '/kit/auth/password-reset/inspect', 'POST')
       assert.equal(result.status, 403)
       assert.equal(result.body, 'blocked')
       assert.deepEqual(events, ['blocker:accountKit.auth.passwordReset.inspect:true'])
