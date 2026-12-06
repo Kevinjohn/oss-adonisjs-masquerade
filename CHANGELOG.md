@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.13.0 - 2026-12-06
+
 - Require Account Kit `0.17.0` exactly. Upgrade the packages together. Its managed email-link
   proof routes (inspect, complete and invitation accept, which take `{ token }` in the JSON body)
   are named `accountKit.*`, so the global blocker refuses them during an active mode with no
