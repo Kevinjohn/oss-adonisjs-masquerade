@@ -2,12 +2,12 @@
 
 As an application developer integrating Account Kit, I want to register the Account Kit provider and global blocker so that managed account actions are blocked while the actor has an active mode and a mismatched guard or route registration fails during validation.
 
-**Status:** Current when the host registers both; released integration targets Account Kit 0.17.0. The candidate note below is not release evidence.
+**Status:** Current when the host registers both; the integration targets Account Kit 0.17.0.
 **Access:** Application developer with permission to edit `adonisrc.ts` providers and `start/kernel.ts` router middleware.
 **Entry:** Register `@kevinjohn/adonisjs-masquerade/account-kit/provider` as a provider and the default export of `@kevinjohn/adonisjs-masquerade/account-kit/managed_blocker_middleware` in `router.use([...])`, after `initialize_auth_middleware`.
 **Documentation:** [Install the provider and blocker](../../docs/guide/account-kit.md#install-the-provider-and-blocker).
 **Source:** [AccountKitBlocker](../../src/account_kit/managed_blocker_middleware.ts), [AccountKitProvider](../../providers/account_kit_provider.ts).
-**Coverage:** [Blocker tests](../../tests/account_kit_blocker.spec.ts), [provider tests](../../tests/account_kit_provider.spec.ts), [lifecycle tests](../../tests/account_kit_lifecycle.spec.ts).
+**Coverage:** [Blocker tests](../../tests/account_kit_blocker.spec.ts), [provider tests](../../tests/account_kit_provider.spec.ts), [lifecycle tests](../../tests/account_kit_lifecycle.spec.ts), [route classification tests](../../tests/account_kit_route_classification.spec.ts).
 
 ## Acceptance criteria
 
@@ -18,14 +18,19 @@ As an application developer integrating Account Kit, I want to register the Acco
 - Once verified, `masquerade:routes` lists managed routes as blocked while active (current credential revocation and CSRF as exempt); otherwise they stay `UNCLASSIFIED`.
 - Host-owned account routes are not covered by this global blocker; see US-ACCOUNT-01.
 
-## Candidate acceptance (not released)
+## Managed proof routes
 
-Account Kit merge [`a9405ec`](https://github.com/Kevinjohn/oss-adonisjs-account-kit/commit/a9405ec295f9375bdd28c70644a2abfab6c0794f) changes the transport for existing named proof routes. In this fixture, three enabled proof families register six public POST routes: `auth.passwordReset.inspect` and `.complete`, `auth.emailVerification.inspect` and `.complete`, and `auth.emailChange.inspect` and `.complete`. The candidate keeps these routes under the managed registration checked by this blocker. While a mode is active, each is refused before its proof handler; while idle, invalid proofs reach the Kit handler and return HTTP 400 with `E_ACCOUNT_KIT_INVALID_PASSWORD_TOKEN` or `E_ACCOUNT_KIT_INVALID_EMAIL_TOKEN`. Current-credential revocation remains available in both strategies; CSRF inspection is present and exempt only with the session strategy.
+Account Kit 0.17.0 serves its five email-link proof flows on fixed public POST routes that take `{ token }` in the JSON body: `auth.passwordReset.inspect` and `.complete`, `auth.magicLink.inspect` and `.complete`, `auth.emailVerification.inspect` and `.complete`, `auth.invitation.inspect` and `auth.invitation.accept`, and `auth.emailChange.inspect` and `.complete`. Kit names each mounted route `accountKit.<name>`, so the blocker classifies all ten as managed with no list to update.
 
-For configured email verification and email change destinations, this candidate defaults generated action links to `#token=…` on the frontend page. The current released 0.17.0 fixture still expects path-token URLs. These candidate route and URL details stay provisional until [release follow-up #641](https://github.com/Kevinjohn/oss-adonisjs-masquerade/issues/641) updates the supported dependency.
+- While a mode is active, each mounted proof route is refused with `E_MASQUERADE_ACTION_BLOCKED` before its proof handler, even with a well-formed token body. An inspection is refused the same way; it never reaches Kit's handler or its response.
+- While idle, an invalid `{ token }` reaches the Kit handler and returns HTTP 400 with `E_ACCOUNT_KIT_INVALID_PASSWORD_TOKEN` for password reset or `E_ACCOUNT_KIT_INVALID_EMAIL_TOKEN` for email verification and email change.
+- The fixture enables password reset, email verification and email-password management, so it mounts six of the ten routes. The magic link and invitation routes need Kit's `magicLinkLogin` and `invitations` capabilities, which the fixture does not enable; the classification test covers their names.
+- Current-credential revocation remains available in both strategies; CSRF inspection is present and exempt only with the session strategy.
 
-**Candidate source:** [route registration](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/a9405ec295f9375bdd28c70644a2abfab6c0794f/src/http/routes.ts), [action URL builder](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/a9405ec295f9375bdd28c70644a2abfab6c0794f/src/action_urls.ts).
-**Candidate coverage:** [managed-route checks](../../examples/account_kit/tests/functional/account_kit_routes.spec.ts), [demo destination checks](../../examples/account_kit_demo/tests/functional/demo_routes.spec.ts), and [acceptance results for issue #640](https://github.com/Kevinjohn/oss-adonisjs-masquerade/pull/642). These links identify candidate-specific acceptance and do not change the declared release target.
+Generated action links for configured destinations default to `<destination>#token=…`: the host's landing page reads the token from the fragment and posts it. Neither example serves those landing pages.
+
+**Kit source:** [proof routes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/http/routes.ts#L47-L143), [action link token placement](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/action_urls.ts#L125-L136).
+**Proof route coverage:** [managed-route checks](../../examples/account_kit/tests/functional/account_kit_routes.spec.ts), [route classification tests](../../tests/account_kit_route_classification.spec.ts), [demo destination checks](../../examples/account_kit_demo/tests/functional/demo_routes.spec.ts).
 
 ## User flow
 
@@ -82,4 +87,4 @@ flowchart TD
     O -->|No| L
 ```
 
-**Code references:** [provider](../../providers/account_kit_provider.ts), [shared route verification](../../src/account_kit/managed_route_verification.ts), [deferred route verification](../../src/account_kit/verify_routes_middleware.ts), [global blocker](../../src/account_kit/managed_blocker_middleware.ts), [route registration validation](../../src/account_kit/route_validation.ts), [raw actor blocker](../../src/account_kit/account_blocker_middleware.ts), [installation guide](../../docs/guide/account-kit.md#install-the-provider-and-blocker), [route report classification](../../src/integration/route_coverage.ts), [Kit guard assertion](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/authentication.ts), [Kit route registration](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/http/route_registration.ts).
+**Code references:** [provider](../../providers/account_kit_provider.ts), [shared route verification](../../src/account_kit/managed_route_verification.ts), [deferred route verification](../../src/account_kit/verify_routes_middleware.ts), [global blocker](../../src/account_kit/managed_blocker_middleware.ts), [route registration validation](../../src/account_kit/route_validation.ts), [raw actor blocker](../../src/account_kit/account_blocker_middleware.ts), [installation guide](../../docs/guide/account-kit.md#install-the-provider-and-blocker), [route report classification](../../src/integration/route_coverage.ts), [Kit guard assertion](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/authentication.ts#L176-L186), [Kit route registration](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/http/route_registration.ts#L26-L60).
