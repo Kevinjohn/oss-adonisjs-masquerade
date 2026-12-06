@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Require Account Kit `0.17.0` exactly. Upgrade the packages together. Its managed email-link
+  proof routes (inspect, complete and invitation accept, which take `{ token }` in the JSON body)
+  are named `accountKit.*`, so the global blocker refuses them during an active mode with no
+  configuration change.
+- Align the compatibility hosts and demo with Account Admission `0.10.0` and its matching Kit peer.
+  The fixture now checks the proof routes on every run, not only against a pre-release Kit build.
+
 - Clarify the route report for effective guards over different raw guards.
 - Prune and stop name malformed rows separately and print the failure cause. A prune pass that
   skips rows now reports `E_MASQUERADE_PRUNE_PROGRESS` with phase `malformed_candidate`,
