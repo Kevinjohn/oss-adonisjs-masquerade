@@ -1,19 +1,22 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { kitReleaseSha256, kitReleaseUrl, verifyKitCandidate } from './account_kit_host_wiring.ts'
 
 export async function ensureKitArtifact(path: string, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted()
+  // A candidate occupies the release file name; the marker lets the next release run replace it.
+  const candidateMarker = `${path}.candidate`
   const candidate = process.env.ACCOUNT_KIT_CANDIDATE_ARTIFACT
   if (candidate) {
     const bytes = await readFile(candidate)
     verifyKitCandidate(bytes)
     signal?.throwIfAborted()
+    await writeFile(candidateMarker, '')
     await writeFile(path, bytes)
     return
   }
-  if (existsSync(path)) {
+  if (existsSync(path) && !existsSync(candidateMarker)) {
     const digest = createHash('sha256')
       .update(await readFile(path))
       .digest('hex')
@@ -34,4 +37,5 @@ export async function ensureKitArtifact(path: string, signal?: AbortSignal): Pro
   const temporary = `${path}.download`
   await writeFile(temporary, bytes)
   await rename(temporary, path)
+  await rm(candidateMarker, { force: true })
 }

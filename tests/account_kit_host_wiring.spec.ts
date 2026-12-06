@@ -1,10 +1,12 @@
 import { test } from '@japa/runner'
+import { createHash } from 'node:crypto'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   overlay,
+  verifyKitCandidate,
   wireAuth,
   wireKernel,
   wireProviders,
@@ -110,4 +112,16 @@ test('applies optional Account Kit host route imports and other wiring', async (
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test('accepts a candidate SHA-256 override in either hex case', ({ assert, cleanup }) => {
+  const saved = { ...process.env }
+  cleanup(() => {
+    process.env = saved
+  })
+  const bytes = Buffer.from('candidate artifact')
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  process.env.ACCOUNT_KIT_CANDIDATE_SOURCE_REVISION = 'a'.repeat(40)
+  process.env.ACCOUNT_KIT_CANDIDATE_SHA256 = sha256.toUpperCase()
+  assert.deepEqual(verifyKitCandidate(bytes), { sha256, sourceRevision: 'a'.repeat(40) })
 })
