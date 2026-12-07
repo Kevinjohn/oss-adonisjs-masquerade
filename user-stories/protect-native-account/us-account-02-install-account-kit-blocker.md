@@ -2,7 +2,7 @@
 
 As an application developer integrating Account Kit, I want to register the Account Kit provider and global blocker so that managed account actions are blocked while the actor has an active mode and a mismatched guard or route registration fails during validation.
 
-**Status:** Current when the host registers both; the integration targets Account Kit 0.17.0.
+**Status:** Current when the host registers both; the integration targets Account Kit 0.17.2.
 **Access:** Application developer with permission to edit `adonisrc.ts` providers and `start/kernel.ts` router middleware.
 **Entry:** Register `@kevinjohn/adonisjs-masquerade/account-kit/provider` as a provider and the default export of `@kevinjohn/adonisjs-masquerade/account-kit/managed_blocker_middleware` in `router.use([...])`, after `initialize_auth_middleware`.
 **Documentation:** [Install the provider and blocker](../../docs/guide/account-kit.md#install-the-provider-and-blocker).
@@ -11,7 +11,7 @@ As an application developer integrating Account Kit, I want to register the Acco
 
 ## Acceptance criteria
 
-- The provider's `ready` hook requires an Account Kit native adapter with a managed guard and Account Kit 0.17.0 authentication service, then calls `kit.authentication.assertGuard(adapter.managedGuard)`. A missing piece throws `InvalidArgumentsException` and startup fails.
+- The provider's `ready` hook requires an Account Kit native adapter with a managed guard and Account Kit 0.17.2 authentication service, then calls `kit.authentication.assertGuard(adapter.managedGuard)`. A missing piece throws `InvalidArgumentsException` and startup fails.
 - Once the router is committed, the provider checks the registered `accountKit.*` routes against the registration returned by the `account_kit.managed_routes` container service for that router, and rejects verification with `Account Kit managed-route blocker (AccountKitBlocker) is missing` when any mounted `accountKit.*` route lacks the blocker, including the request-time exemptions. In the console, `ready` checks only the guard and leaves routes to `masquerade:routes` (US-OPS-02), so other commands run. Route registration is asserted first: registered `accountKit.*` routes that are not mounted fail verification with an `is not mounted` error. Outside the console, the provider's `boot` hook installs server middleware that verifies before dispatch, whether the router commits before or after `ready`; failure is logged and returns `E_MASQUERADE_UNAVAILABLE` on every request. The verification promise is cached and shared with `ready`. With no mounted `accountKit.*` route, the blocker-installation check is skipped.
 - On a request, the global blocker passes any route that is not named `accountKit.*`, and passes `accountKit.account.credential.revoke` and `accountKit.auth.csrf` after validating current route registration and without reading the mode store. These routes let the actor revoke the current credential or obtain a CSRF token while support mode is active.
 - For other managed routes it validates the current registration, then applies the raw-actor check: unauthenticated requests continue; an authenticated actor with an unexpired active mode whose account snapshots remain eligible and stamps match receives `E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: 'sensitive'` before the handler; a store or adapter failure is `E_MASQUERADE_UNAVAILABLE`. An expired stored row is treated as inactive without changing it.
@@ -20,7 +20,7 @@ As an application developer integrating Account Kit, I want to register the Acco
 
 ## Managed proof routes
 
-Account Kit 0.17.0 serves its five email-link proof flows on fixed public POST routes that take `{ token }` in the JSON body: `auth.passwordReset.inspect` and `.complete`, `auth.magicLink.inspect` and `.complete`, `auth.emailVerification.inspect` and `.complete`, `auth.invitation.inspect` and `auth.invitation.accept`, and `auth.emailChange.inspect` and `.complete`. Kit names each mounted route `accountKit.<name>`, so the blocker classifies all ten as managed with no list to update.
+Account Kit 0.17.2 serves its five email-link proof flows on fixed public POST routes that take `{ token }` in the JSON body: `auth.passwordReset.inspect` and `.complete`, `auth.magicLink.inspect` and `.complete`, `auth.emailVerification.inspect` and `.complete`, `auth.invitation.inspect` and `auth.invitation.accept`, and `auth.emailChange.inspect` and `.complete`. Kit names each mounted route `accountKit.<name>`, so the blocker classifies all ten as managed with no list to update.
 
 - While a mode is active, each mounted proof route is refused with `E_MASQUERADE_ACTION_BLOCKED` before its proof handler, even with a well-formed token body. An inspection is refused the same way; it never reaches Kit's handler or its response.
 - While idle, an invalid `{ token }` reaches the Kit handler and returns HTTP 400 with `E_ACCOUNT_KIT_INVALID_PASSWORD_TOKEN` for password reset or `E_ACCOUNT_KIT_INVALID_EMAIL_TOKEN` for email verification and email change.
@@ -29,7 +29,7 @@ Account Kit 0.17.0 serves its five email-link proof flows on fixed public POST r
 
 Generated action links for configured destinations default to `<destination>#token=…`: the host's landing page reads the token from the fragment and posts it. Neither example serves those landing pages.
 
-**Kit source:** [proof routes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/http/routes.ts#L47-L143), [action link token placement](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/action_urls.ts#L125-L136).
+**Kit source:** [proof routes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/3dbd0ac5bc3e569912595dbaad21694c245a524b/src/http/routes.ts#L47-L143), [action link token placement](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/3dbd0ac5bc3e569912595dbaad21694c245a524b/src/action_urls.ts#L125-L136).
 **Proof route coverage:** [managed-route checks](../../examples/account_kit/tests/functional/account_kit_routes.spec.ts), [route classification tests](../../tests/account_kit_route_classification.spec.ts), [demo destination checks](../../examples/account_kit_demo/tests/functional/demo_routes.spec.ts).
 
 ## User flow
@@ -87,4 +87,4 @@ flowchart TD
     O -->|No| L
 ```
 
-**Code references:** [provider](../../providers/account_kit_provider.ts), [shared route verification](../../src/account_kit/managed_route_verification.ts), [deferred route verification](../../src/account_kit/verify_routes_middleware.ts), [global blocker](../../src/account_kit/managed_blocker_middleware.ts), [route registration validation](../../src/account_kit/route_validation.ts), [raw actor blocker](../../src/account_kit/account_blocker_middleware.ts), [installation guide](../../docs/guide/account-kit.md#install-the-provider-and-blocker), [route report classification](../../src/integration/route_coverage.ts), [Kit guard assertion](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/authentication.ts#L176-L186), [Kit route registration](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/bb9864169f417e6fb35066b3293470741024aa37/src/http/route_registration.ts#L26-L60).
+**Code references:** [provider](../../providers/account_kit_provider.ts), [shared route verification](../../src/account_kit/managed_route_verification.ts), [deferred route verification](../../src/account_kit/verify_routes_middleware.ts), [global blocker](../../src/account_kit/managed_blocker_middleware.ts), [route registration validation](../../src/account_kit/route_validation.ts), [raw actor blocker](../../src/account_kit/account_blocker_middleware.ts), [installation guide](../../docs/guide/account-kit.md#install-the-provider-and-blocker), [route report classification](../../src/integration/route_coverage.ts), [Kit guard assertion](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/3dbd0ac5bc3e569912595dbaad21694c245a524b/src/authentication.ts#L176-L186), [Kit route registration](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/3dbd0ac5bc3e569912595dbaad21694c245a524b/src/http/route_registration.ts#L26-L60).

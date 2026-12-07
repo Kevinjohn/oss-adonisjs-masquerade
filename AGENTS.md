@@ -37,8 +37,7 @@ The same rules as `CONTRIBUTING.md`; every change follows them.
 - `pnpm pg:stop` — stops the local PostgreSQL test service.
 - `pnpm check:changed` — runs checks selected for changed files.
 - `pnpm precompile` — runs `pnpm lint` before compilation.
-- `pnpm compile` — compiles the package, emits declarations and copies the stub templates into the build output.
-- `pnpm postcompile` — generates the Ace command index.
+- `pnpm compile` — compiles the package, emits declarations, copies the stub templates into the build output and generates the Ace command index.
 - `pnpm build` — runs `pnpm compile`.
 - `pnpm docs:api` — generates the API reference.
 - `pnpm docs:dev` — generates the API reference and serves the documentation site.

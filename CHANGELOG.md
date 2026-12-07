@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.13.2 - 2026-12-07
+
+- Require Account Kit `0.17.2` exactly for the optional integration. Update the Account Kit
+  compatibility hosts and demo to the published Account Kit `0.17.2` and Account Admission `0.10.2`
+  releases.
+- Align the build command and development tool ranges with the suite.
+
 ## 0.13.1 - 2026-12-07
 
 - Development only: test scripts set their environment variables with a plain shell prefix, and the
