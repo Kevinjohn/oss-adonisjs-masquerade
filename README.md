@@ -5,7 +5,7 @@
 [![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
-> Pre-release (`0.13.0`). Installed from GitHub releases; not published to npm.
+> Pre-release (`0.13.1`). Installed from GitHub releases; not published to npm.
 
 Server-side account masquerade (support impersonation) for AdonisJS 7: let an authorised operator
 inspect or act as another account for a fixed window while remaining authenticated as themselves.
@@ -31,10 +31,10 @@ defaults to read-only access and hard-blocks sensitive endpoints.
 ## Install
 
 Requires Node.js 24+, AdonisJS 7, Lucid 22 and (when used with Account Kit) Account Kit `0.17.0`
-([0.13.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/tag/v0.13.0)):
+([0.13.1 release notes](https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/tag/v0.13.1)):
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/download/v0.13.0/kevinjohn-adonisjs-masquerade-0.13.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/download/v0.13.1/kevinjohn-adonisjs-masquerade-0.13.1.tgz
 node ace configure @kevinjohn/adonisjs-masquerade --namespace=my_app --guard=web
 node ace migration:run
 ```
