@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.13.3 - 2026-12-09
+
+- Require Account Kit `0.17.3` exactly for the optional integration. Update the Account Kit
+  compatibility hosts and demo to the published Account Kit `0.17.3` and Account Admission `0.10.3`
+  releases.
+
 ## 0.13.2 - 2026-12-07
 
 - Require Account Kit `0.17.2` exactly for the optional integration. Update the Account Kit
