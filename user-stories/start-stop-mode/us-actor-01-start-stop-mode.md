@@ -30,11 +30,11 @@ As a signed-in actor, I want to start a temporary support mode for an eligible t
 
 The JSON controller requires a raw guard for both start and stop. It forwards invalid control shapes to the service so authenticated, admitted control attempts reach the same denial audit boundary. Authentication, Shield and limiter failures retain their host handling.
 
-The generated form controller uses the shared transition path for an explicit HTML preference. It accepts URL-encoded forms, flashes the action on success or the stable Masquerade code on failure, then redirects to the host-selected path. Other exceptions propagate. Requests preferring JSON delegate to the package controller. Both response paths prevent caching.
+The generated form controller uses the shared transition path when the request explicitly accepts `text/html` or `application/xhtml+xml` and prefers it to JSON. It accepts URL-encoded forms, flashes the action on success or the stable Masquerade code on failure, then redirects to the host-selected path. Other exceptions propagate. Requests preferring JSON delegate to the package controller. Both response paths prevent caching.
 
 **Source:** [control parser](../../src/http/control_input.ts), [controller](../../src/http/masquerade_controller.ts), [generated form controller](../../stubs/app/controllers/masquerade_form_controller.stub). **Coverage:** [controller tests](../../tests/http_controllers.spec.ts), [form adapter tests](../../tests/form_controller_stub.spec.ts).
 
-The default [Lucid transition boundary](../REFERENCE.md#configuration-and-persistence) saves the row and transition ledger entry together; observer failures cannot undo an acknowledged commit. Custom stores must implement that contract. The optional HTML adapter defaults success and error redirects to `/`; the host overrides them. It changes response presentation, not control validation.
+The default [Lucid transition boundary](../REFERENCE.md#configuration-and-persistence) saves the row and transition ledger entry together. After acknowledgement the package invokes observers without awaiting delivery and builds the returned view. Custom stores must implement that contract. The optional HTML adapter defaults success and error redirects to `/`; the host overrides them. It changes response presentation, not control validation.
 
 ## User flow
 
@@ -58,15 +58,24 @@ Scope: raw-guarded control handler through the service start transition and resp
 
 ```mermaid
 flowchart TD
-    A["runtime.registerRoutes mounts POST /start"] --> B["MasqueradeController.start"]
+    A["Raw-auth POST /start with a route limiter; cookie host applies CSRF"] --> N1{"Generated form controller and explicit HTML preference?"}
+    N1 -->|No| B["MasqueradeController.start"]
+    N1 -->|Yes| H0["MasqueradeFormController.start uses formTransition with URL-encoded body only"]
+    H0 --> H1["Require raw runtime and parseStartControl with formOnly"]
+    H1 --> F
     B --> C["MasqueradeController.#control"]
     C --> D["resolveRuntime and raw-guard check"]
+    D -->|Unavailable| X
+    H1 -->|Unavailable| J4["Flash stable error code and redirect"]
     D --> E["parseStartControl(ctx)"]
     E --> F["runtime.service.start(ctx, input); authenticate actor and read row"]
     F -->|Authentication failure| X["Propagate refusal before control audit"]
+    F -->|Store read or row validation fails| I
     F -->|Authenticated| G["Validate input shape and context; mismatch throws E_MASQUERADE_CONTEXT_CHANGED"]
     G -->|Invalid| I
-    G --> L{"Existing row active?"}
+    G --> A2{"Revision can advance?"}
+    A2 -->|No| I
+    A2 -->|Yes| L{"Existing row active?"}
     L -->|Lapsed| M["Attempt expired transition to idle"]
     M -->|Cleared; context changed| I
     M -->|Other failure| I
@@ -76,10 +85,13 @@ flowchart TD
     L -->|No| P["Validate selection, actor, target and policies"]
     P --> H{"Accepted, including request-local policy and stamps?"}
     H -->|No| I["Record start_denied, then propagate refusal; audit failure returns unavailable"]
-    H -->|Yes| K["Commit mode and audit event by CAS"]
+    H -->|Yes| K["Commit mode and audit event by CAS; invoke observers after acknowledgement without awaiting delivery"]
     K -->|Applied| J["Return ModeView and rotated contextToken"]
+    J -->|JSON adapter| J2["#control sends HTTP 200 JSON"]
+    J -->|HTML adapter| J3["Flash started and redirect"]
+    I -->|HTML adapter handles Masquerade error| J4
     K -->|Conflict or unavailable| I
     K -->|Unknown commit| U["Outcome uncertain; inspect status before a new action"]
 ```
 
-**Code references:** [route mount](../../src/http/control_routes.ts), [controller](../../src/http/masquerade_controller.ts), [parser](../../src/http/control_input.ts), [service start and active-row refusals](../../src/service.ts), [start guide](../../docs/guide/usage.md#read-status-and-start).
+**Code references:** [route mount](../../src/http/control_routes.ts), [HTML adapter](../../stubs/app/controllers/masquerade_form_controller.stub), [controller](../../src/http/masquerade_controller.ts), [parser](../../src/http/control_input.ts), [service start and active-row refusals](../../src/service.ts), [start guide](../../docs/guide/usage.md#read-status-and-start).

@@ -40,7 +40,7 @@ flowchart TD
  B --> C["#control sets no-store and Vary; #requireRawRuntime resolves runtime and requires raw selection"]
  C --> D["CoreService.status authenticates through selected adapter; token adapter checks configured ability before mode read"]
  D --> D1["Read owner row and reject an exhausted revision"]
- C -->|Non-raw selection| X["Propagate unavailable"]
+ C -->|Runtime unavailable or non-raw selection| X["Propagate unavailable"]
  D -->|Authentication or ability failure| Y["Propagate refusal"]
  D1 -->|Read or revision failure| Y
  D1 --> Q1{"Active row has expired?"}

@@ -13,7 +13,7 @@ As an application developer integrating Account Kit, I want account-management r
 
 - Host applies the blocker to account registration/management operations and authenticates them with the raw guard, not the effective target identity.
 - When unauthenticated, the blocker continues to the route's normal guest/auth handling. When authenticated and the actor has an unexpired active mode with eligible account snapshots and matching stamps, it throws `E_MASQUERADE_ACTION_BLOCKED` with `blockedBy: sensitive`.
-- Logout and CSRF routes remain outside the blocked group so the actor can end their native session.
+- Keep logout, CSRF and Masquerade controls outside the blocked group. The host chooses the routes and the named blocker applies wherever it is mounted. A raw credential can be subject to the blocker even without the Masquerade ability.
 - The package cannot enforce this boundary on host routes where the middleware/guard is omitted. For host-owned account routes `masquerade:routes` can report `account blocker AccountKitAccountBlocker registered` for the recognised named middleware reference, as well as guard category and route markers; this is diagnostic, not enforcement. It classifies only `accountKit.*` route names as Account Kit managed.
 
 ## User flow
@@ -26,6 +26,7 @@ flowchart TD
     B -->|Yes| D{"Mode unexpired with eligible accounts and matching stamps?"}
     D -->|Yes| E["Refuse managed account action"]
     D -->|No| F["Continue as raw actor"]
+    D -->|Lookup failure| U["Receive unavailable response"]
     R -->|Yes| H["Route stays outside the blocker"]
 ```
 
@@ -44,7 +45,8 @@ flowchart TD
     G --> H{"Mode unexpired with eligible accounts and matching stamps?"}
     H -->|Yes| I["Throw E_MASQUERADE_ACTION_BLOCKED"]
     H -->|No| E
-    C -->|Guard failure| J["Return E_MASQUERADE_UNAVAILABLE"]
+    B -->|Adapter or guard lookup fails| J["Throw unavailable"]
+    C -->|Guard failure| J
     F -->|Identity resolution failure| J
     G -->|Store or account inspection failure| J
 ```

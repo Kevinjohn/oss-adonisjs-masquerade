@@ -47,14 +47,15 @@ flowchart TD
     P["resolveRuntimeConfiguration checks registered guards and declared transport metadata"] --> V{"Valid wiring?"}
     V -->|No| W["Fail boot"]
     V -->|Yes| A["runtime.selectGuard on live request"]
-    A --> Q{"Single mapped native transport?"}
-    Q -->|No| R["Fail Masquerade operation"]
+    A --> Q{"Route guard selection?"}
+    Q -->|Invalid| R["Log the reason once per request and fail unavailable"]
+    Q -->|Ambiguous or no raw adapter| R2["Refuse service authentication"]
     Q -->|Yes, effective| B["Verify both live driver names"]
     Q -->|Yes, raw or primary raw fallback| C["Authenticate actor through adapter"]
-    B --> S{"Drivers match registration?"}
+    B --> S{"Facades and native guards construct with matching live drivers?"}
     S -->|Yes| C
-    S -->|No| R
-    C -->|Authentication or token ability fails| R
+    S -->|No| R2
+    C -->|Authentication or token ability fails| R2
     C -->|Authenticated| T["Return actor subject to the calling status, control or admission flow"]
 ```
 

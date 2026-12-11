@@ -15,7 +15,7 @@ As an application developer rendering Edge pages, I want the current mode status
 - On an effective-guard route it shares the request's memoised admission, so the view cannot show a mode newer than the one the handler ran under. On any other route it shares read-only status; it does not admit, invalidate or apply `canUseRequest`. An expired raw status is presented as idle with the persisted context token; it does not clear the row.
 - When the context has no Edge `view`, the call still returns the mode and shares nothing.
 - The hidden field carries the context token only. Cookie-authenticated forms still need Shield's `csrfField()` alongside it.
-- The `--banner` scaffold calls `shareEffective`: on authenticated effective routes it shares both Edge values and shares `masquerade` with Inertia. On raw routes or native unauthorised admission it shares nothing and continues. The banner reads `masquerade.contextToken` directly.
+- The `--banner` scaffold calls `shareEffective`: on authenticated effective routes it shares both Edge values and shares `masquerade` with Inertia. On raw routes or native unauthorised admission it shares nothing and continues. An active banner shows target ID, access and the fixed deadline. It only renders **Stop masquerade** when a POST route named `masquerade.stop` exists. Its form reads `masquerade.contextToken` directly.
 
 ## User flow
 
@@ -25,7 +25,9 @@ flowchart TD
     A -->|Generated banner middleware| H["Page renders with shared effective mode"]
     B --> F["Form includes masqueradeContextField and csrfField"]
     H --> C{"Mode active?"}
-    C -->|Yes| D["Banner Stop form includes csrfField and masquerade.contextToken"]
+    C -->|Yes| A2{"Named POST stop route available?"}
+    A2 -->|Yes| D["Stop masquerade form includes CSRF and the current context"]
+    A2 -->|No| R["Read target, access and deadline without a stop form"]
     C -->|No| E["No banner"]
     F --> G["Submit sends the token the page was rendered with"]
     D --> G

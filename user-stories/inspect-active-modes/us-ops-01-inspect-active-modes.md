@@ -41,7 +41,7 @@ Scope: Ace command through the read-only active-mode store query.
 ```mermaid
 flowchart TD
     A["StatusCommand.run"] --> B["Validate limit and load masquerade config"]
-    B --> C["Open operator store and capture current time"]
+    B --> C["Borrow the booted runtime store or open the configured store; capture the scan time"]
     C --> D["activeBatch with limit, activeAt and onSkipped"]
     B -->|Invalid input or setup| X["Propagate error"]
     C -->|Store opening or clock fails| X

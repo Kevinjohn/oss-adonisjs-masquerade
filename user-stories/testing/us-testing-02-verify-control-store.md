@@ -6,7 +6,7 @@ As an application developer with a custom control store, I want to run the packa
 
 **Status:** Current; source-reviewed test helper, not runtime-tested.
 **Access:** Application test author with a factory that returns a fresh, isolated store per call.
-**Entry:** `await controlStoreConformance.assert(createStore)` from `@kevinjohn/adonisjs-masquerade/testing`, inside a test.
+**Entry:** `await controlStoreConformance.assert(createStore, options?)` from `@kevinjohn/adonisjs-masquerade/testing`, inside a test.
 **Documentation:** [Run the conformance suite](../../docs/guide/custom-stores.md#run-the-conformance-suite).
 **Source:** [controlStoreConformance](../../src/testing/control_store_conformance.ts), [MemoryControlStore](../../src/testing/memory_control_store.ts).
 **Coverage:** [Conformance rejection tests](../../tests/control_store_conformance.spec.ts), [memory store tests](../../tests/memory_control_store.spec.ts).
@@ -15,7 +15,7 @@ As an application developer with a custom control store, I want to run the packa
 
 - `createStore` is called once per run and must return a clean, isolated store.
 - The suite fails when the store breaks the observable contract, for example owner isolation, detached reads, one winner among competing compare-and-set calls, revision and event agreement, control outcomes that incorrectly create or change a mode row, expiry and active batch ordering, or bounded event pruning. Assertions run throughout; a store's unexpected exception also fails the test.
-- A pass does not prove database isolation or behaviour under independent connections; the guide asks for adapter-level tests for those.
+- The optional `seed(store, row)` hook installs fixture rows unchanged for skipped-row diagnostics. Optional `transaction(store, run)` supplies a valid write transaction for success and absent-owner checks when the store implements `readForUpdate`. The suite checks rejection of an invalid transaction whenever the method exists. Adapter-level connection, race and rollback tests establish guarantees outside this single-store suite.
 - `MemoryControlStore` is an in-process test utility, not a production persistence choice.
 
 ## User flow
@@ -37,8 +37,9 @@ flowchart TD
     A["controlStoreConformance.assert(createStore)"] --> B["createStore()"]
     B --> C["store.read, compareAndSet and conflict checks"]
     C --> D["recordControlOutcome never creates or changes a row"]
-    D --> E["pruneEvents and expiredBatch checks; activeBatch bounds and order without an activeAt cutoff"]
-    E --> F{"All remaining checks pass?"}
+    D --> E["Check expiry, retention, lifecycle and activeBatch ordering with and without activeAt"]
+    E --> Z["Check readForUpdate if present and use optional transaction and seed hooks when supplied"]
+    Z --> F{"All checks pass?"}
     C -->|Unexpected failure| G["Reject test"]
     D -->|Unexpected failure| G
     F -->|No| G

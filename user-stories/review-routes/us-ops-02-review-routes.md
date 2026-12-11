@@ -46,7 +46,10 @@ flowchart TD
     A["RoutesCommand.run"] --> T{"Exclusions supplied without verify?"}
     T -->|Yes| J["Log invalid flags and exit 1"]
     T -->|No| B["Resolve config, router and auth manager; commit router and read toJSON"]
-    B --> N["Read configured or runtime authority; if verifying, resolve NativeAdapter guard names"]
+    B --> M{"Account Kit provider registered?"}
+    M -->|Yes| A2["Run verifyManagedRoutes and retain any failure"]
+    M -->|No| N
+    A2 --> N["Derive guard wiring; resolve NativeAdapter for verification if bound; use runtime only if primary raw guard is unresolved"]
     N --> D["analyzeRouteCoverage iterates committed domain, methods and patterns"]
     D --> Q{"classifyAccountKitRoute by route name"}
     Q -->|Managed or exempt| V{"Blocker verified?"}
@@ -66,7 +69,7 @@ flowchart TD
     P --> G
     X --> G
     U --> G
-    G --> C["Record unused exclusions; log report and findings"]
+    G --> C["Record unused exclusions; log sections and findings including any Account Kit failure"]
     C -->|Findings| Z["Set exitCode to 1"]
     C -->|No findings| OK["Complete successfully"]
 ```
