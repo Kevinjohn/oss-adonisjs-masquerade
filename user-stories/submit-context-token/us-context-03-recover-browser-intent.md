@@ -41,7 +41,8 @@ flowchart TD
     Z -->|React| R["installSupportHistoryRecovery or useIdentityFreshness on visibility or deadline"]
     R --> H["Mark identity pending and replace location with /support"]
     Z -->|Vue| V{"Browser restoration outside /support after a customer visit?"}
-    V -->|Yes| V1["installSupportHistoryRecovery replaces location with /support"]
+    V -->|Yes| V2["installSupportHistoryRecovery handles browser restoration"]
+    V2 --> V1["router.visit replaces the current entry with /support"]
     V -->|No| W["useWorkspaceFreshness or customer useIdentityFreshness fetches /support/identity"]
     W -->|Context changed or deadline passed| V1
     W -->|Latest identity matches| W2["Enable the relevant view"]
