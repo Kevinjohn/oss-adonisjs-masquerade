@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.13.4 - 2026-12-11
+
+- Require Account Kit `0.17.4` exactly for the optional integration. Move the compatibility hosts
+  and demo to Account Kit `0.17.4` and Account Admission `0.10.4`, which declares Account Kit
+  `0.17.4` as its exact peer.
+
 ## 0.13.3 - 2026-12-09
 
 - Require Account Kit `0.17.3` exactly for the optional integration. Update the Account Kit

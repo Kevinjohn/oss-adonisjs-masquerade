@@ -9,26 +9,26 @@ boundary and [custom authorities](custom-authorities.md) for the native authorit
 Hosts using Account Kit should also read the [Account Kit integration](account-kit.md).
 
 This guide follows the current checkout. For the published archive, follow the
-[0.13.3 setup guide](https://github.com/Kevinjohn/oss-adonisjs-masquerade/blob/v0.13.3/docs/guide/setup.md).
+[0.13.4 setup guide](https://github.com/Kevinjohn/oss-adonisjs-masquerade/blob/v0.13.4/docs/guide/setup.md).
 
 ## Generate the starter files
 
 Use Node 24 and pnpm. Masquerade is not published to a package registry. The
-`0.13.3` [GitHub release](https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/tag/v0.13.3)
+`0.13.4` [GitHub release](https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/tag/v0.13.4)
 carries the packed tarball. Install it directly in the AdonisJS application:
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/download/v0.13.3/kevinjohn-adonisjs-masquerade-0.13.3.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/download/v0.13.4/kevinjohn-adonisjs-masquerade-0.13.4.tgz
 ```
 
-The release notes list the tarball SHA-256, and the `v0.13.3` tag marks the source commit. To build
+The release notes list the tarball SHA-256, and the `v0.13.4` tag marks the source commit. To build
 the same version yourself, check out the tag in a clean worktree so the source and lockfile stay
 fixed:
 
 ```sh
 git fetch origin --tags
-git worktree add --detach ../masquerade-v0.13.3 v0.13.3
-cd ../masquerade-v0.13.3
+git worktree add --detach ../masquerade-v0.13.4 v0.13.4
+cd ../masquerade-v0.13.4
 nvm use
 pnpm install --frozen-lockfile
 pnpm build
