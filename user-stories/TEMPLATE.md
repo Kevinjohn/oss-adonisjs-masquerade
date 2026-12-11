@@ -57,6 +57,7 @@ flowchart TD
     E -->|Authentication, ability, read or revision failure| Y["Propagate refusal"]
     E --> P{"Stored active row expired?"}
     P -->|Yes| I["Return idle view with existing token"]
+    P -->|Clock failure while checking active row| Y
     P -->|No| V["Project stored status and token"]
     I --> F["ctx.response.status(200).json(result)"]
     V --> F

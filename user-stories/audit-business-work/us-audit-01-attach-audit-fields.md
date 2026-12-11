@@ -41,7 +41,8 @@ flowchart TD
     C -->|No| D["runtime.actor(ctx); actor as both identities"]
     C -->|Yes| E["runtime.service.resolve(ctx) runs memoised admission"]
     E --> G{"Admitted?"}
-    G -->|Yes| F["Return frozen fields"]
+    G -->|Active| F1["Return frozen actor and target identifiers, mode ID and access"]
+    G -->|Idle| F["Return frozen actor identifiers for both identities; null mode ID and access"]
     G -->|"Expired or invalidated mode"| H["Throw E_MASQUERADE_CONTEXT_CHANGED"]
     G -->|"Store or policy failure"| I["Throw E_MASQUERADE_UNAVAILABLE"]
     G -->|Request-local policy refusal| J["Throw E_MASQUERADE_NOT_ALLOWED"]

@@ -60,8 +60,9 @@ flowchart TD
     E -->|No| G{"Active mode and unsafe method?"}
     G -->|No| H["Mark context enforced; next() to effective authentication and host handler"]
     G -->|Yes| I{"Edit access and allowMutation marker?"}
-    I -->|No| F
+    I -->|No, view access| F1["Throw E_MASQUERADE_ACTION_BLOCKED with view_only"]
+    I -->|No, edit without marker| F2["Throw E_MASQUERADE_ACTION_BLOCKED with mutation_not_allowed"]
     I -->|Yes| H
 ```
 
-**Code references:** [allowMutation and routeMarkers](../../src/integration/route_markers.ts), [MasqueradeContextMiddleware](../../src/http/context_middleware.ts), [route guard selection](../../src/integration/route_guard_selection.ts), [MasqueradeService[admitOnce]](../../src/service.ts#L684), [effective authentication flow](../view-effective-account/us-actor-02-view-effective-account.md#code-flow), [shared context flow](../submit-context-token/us-context-01-submit-context-token.md#code-flow).
+**Code references:** [allowMutation and routeMarkers](../../src/integration/route_markers.ts), [MasqueradeContextMiddleware](../../src/http/context_middleware.ts), [route guard selection](../../src/integration/route_guard_selection.ts), [MasqueradeService[admitOnce]](../../src/service.ts#L745), [effective authentication flow](../view-effective-account/us-actor-02-view-effective-account.md#code-flow), [shared context flow](../submit-context-token/us-context-01-submit-context-token.md#code-flow).

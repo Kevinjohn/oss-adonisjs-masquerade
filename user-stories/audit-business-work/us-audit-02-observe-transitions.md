@@ -13,7 +13,7 @@ As an application developer, I want to subscribe to support transitions so that 
 
 - Listen for `masquerade:started`, `masquerade:stopped`, `masquerade:expired` and `masquerade:invalidated`. Each committed transition supplies a frozen projection with its ledger event ID and no start reason.
 - Denied and no-op controls emit no transition. Unknown commit acknowledgements do not emit a success. Inspect authoritative status before taking further action.
-- Emitter and info logger callbacks run independently. Throws, rejected promises and indefinitely pending observers do not change the committed result. Delivery to an external alert destination remains the host’s responsibility.
+- Emitter and info logger callbacks run independently. Throws, rejected promises and indefinitely pending observers leave the committed result intact. Delivery failures reaching the package adapter send a bounded observer diagnostic to the configured logger before the observer error reporter runs. Delivery to an external alert destination remains the host’s responsibility.
 
 ## User flow
 
@@ -33,9 +33,9 @@ flowchart TD
     Q -->|Yes| B["Freeze redacted projection"]
     Q -->|No| R["No success event; return conflict or propagate error"]
     B --> C["observe invokes emitter.emit and logger.info independently without awaiting"]
-    C -->|Throw or rejected promise| D["observerErrorHandler; failure reporter rejection becomes bounded diagnostic"]
+    C -->|Throw or rejected promise| D["Log observer delivery diagnostic; call observerErrorHandler; report failure of that reporter separately"]
     C -->|Successful or pending observers| E["Return applied without waiting for notification"]
     D -.-> E
 ```
 
-**Code references:** [Transition acknowledgement](../../src/mode_transition.ts#L50), [observer delivery](../../src/observers.ts#L41), [provider event types](../../providers/masquerade_provider.ts).
+**Code references:** [Transition acknowledgement](../../src/mode_transition.ts#L70), [observer delivery](../../src/observers.ts#L43), [provider event types](../../providers/masquerade_provider.ts).

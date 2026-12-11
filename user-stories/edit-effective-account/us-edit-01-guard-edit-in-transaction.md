@@ -6,7 +6,7 @@ As an application developer, I want to recheck an admitted support edit in the t
 **Access:** Application developer wiring an authorised edit-mode handler, with transaction-aware account inspection and a store that supports locking reads.
 **Entry:** Inside the host's write transaction, after [effective-route admission and target authorisation](us-actor-03-edit-effective-account.md), call `runtime.service.assertActiveInTransaction(ctx, trx)` immediately before the write.
 **Documentation:** [Guard an irreversible edit](../../docs/guide/usage.md#guard-an-irreversible-edit), [transaction-time edit checks](../../docs/guide/security.md#transaction-time-edit-checks), [custom store contract](../../docs/guide/custom-stores.md#contract).
-**Source:** [Service method](../../src/types.ts#L417), [guard](../../src/service.ts#L623), [Lucid locking read](../../src/stores/lucid.ts#L137), [native authority hook](../../src/native/account_authority.ts#L47).
+**Source:** [Service method](../../src/types.ts#L549), [guard](../../src/service.ts#L693), [Lucid locking read](../../src/stores/lucid.ts#L170), [native authority hook](../../src/native/account_authority.ts#L47).
 **Coverage:** [Transaction admission tests](../../tests/transaction_admission.spec.ts).
 
 ## Acceptance criteria
@@ -38,7 +38,7 @@ The flow starts in the illustrative host helper `resolveTicket` after the shared
 flowchart TD
     A["Authorised handler calls the illustrative host resolveTicket helper"] --> B["Host opens transaction on the store write connection and calls assertActiveInTransaction(ctx, trx)"]
     B --> C{"Completed edit admission cached for ctx?"}
-    C -->|Missing, pending, idle or view| R["Propagate guard error out of callback; Lucid rolls back"]
+    C -->|Missing, pending, idle, view or rejected| R["Propagate guard error or cached rejection out of callback; Lucid rolls back"]
     C -->|Yes| D["Store readForUpdate reloads owner row in trx"]
     D -->|Lucid PostgreSQL| P["Read owner row with FOR UPDATE"]
     D -->|Lucid SQLite| S["Reserve database writer, then read owner row"]
@@ -62,4 +62,4 @@ flowchart TD
     J -->|Yes| W["Host writes using trx; Lucid commits on success"]
 ```
 
-**Code references:** [Host transaction recipe](../../docs/guide/usage.md#guard-an-irreversible-edit), [admission cache and guard](../../src/service.ts#L623), [shared eligibility and policy checks](../../src/service.ts#L710), [Lucid transaction validation and locking](../../src/stores/lucid.ts#L137), [native snapshot construction](../../src/native/account_authority.ts#L47).
+**Code references:** [Host transaction recipe](../../docs/guide/usage.md#guard-an-irreversible-edit), [admission cache and guard](../../src/service.ts#L693), [shared eligibility and policy checks](../../src/service.ts#L791), [Lucid transaction validation and locking](../../src/stores/lucid.ts#L170), [native snapshot construction](../../src/native/account_authority.ts#L47).

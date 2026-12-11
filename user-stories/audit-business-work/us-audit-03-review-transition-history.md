@@ -19,9 +19,7 @@ As an authorised host reviewer, I want to filter the control ledger by time so t
 
 ## User flow
 
-Intended host journey. The review route and view are unavailable in the package and example.
-
-Intended host integration; unavailable until the host supplies and mounts the route and view.
+Intended journey after the host supplies the route and view.
 
 ```mermaid
 flowchart TD

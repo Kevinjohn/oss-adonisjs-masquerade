@@ -13,7 +13,7 @@ As an application test author, I want to exercise a real support mode through th
 
 ## Acceptance criteria
 
-- `target` is a model with an `id` or a string, number or bigint ID. Options are `access` (`view` by default or `edit`), `reason`, `durationSeconds` and `prefix`; per-request prefix overrides the plugin prefix, whose default is `/masquerade`.
+- `target` is a model with an `id` or a string, number or bigint ID. A numeric ID must be a safe integer and an ID string must be nonempty. The helper sends a string ID; the server validates the canonical request. Options can be omitted and include `access` (server default `view` or explicit `edit`), `reason`, `durationSeconds` and `prefix`; per-request prefix overrides the plugin prefix, whose default is `/masquerade`.
 - Before the requested route, the plugin uses the `loginAs` actor's credentials to read status and start through the real control routes with the current status context. The host's limiter, policy callbacks, security-stamp checks and audit path therefore run.
 - The plugin adds the active context header to unsafe methods only when the request does not already carry one; an explicitly supplied header is preserved so tests can exercise stale or mismatched context. Cookie-authenticated unsafe requests still need Shield CSRF.
 - Setup requires `loginAs`. Status and start must return HTTP 200 with a boolean `isMasquerading` and a string `contextToken`. Preflight status must be idle. Start must return `isMasquerading: true`. A failed check prevents the protected request.
@@ -46,7 +46,8 @@ Scope: Japa API client test plugin through the host's actual control routes and 
 
 ```mermaid
 flowchart TD
- A["masqueradeApiClient registers request.masquerading"] --> B["ApiClient setup requires same-request loginAs authData"]
+ A["masqueradeApiClient registers request.masquerading; the macro normalises targetId"] --> B["ApiClient setup requires same-request loginAs authData"]
+ B -->|Credential missing| E
  B --> C["GET status and require a valid idle response"]
  C -->|Invalid or active| E
  C -->|Idle| C2["POST start with idle context; add Shield CSRF when available"]
@@ -61,7 +62,7 @@ flowchart TD
  V -->|No| X["Throw cleanup error; fail test"]
  V -->|Yes| K{"Active and token equals started.contextToken?"}
  K -->|No| L["Finish cleanup"]
- K -->|Yes| M["POST stop with started.contextToken"]
+ K -->|Yes| M["POST stop with started.contextToken; add Shield CSRF when available"]
  M --> W{"Stop is 200 with isMasquerading false and string contextToken?"}
  W -->|No| X
  W -->|Yes| L

@@ -22,7 +22,7 @@ As an application developer integrating Account Kit, I want to register the Acco
 
 Account Kit 0.17.3 serves its five email-link proof flows on fixed public POST routes that take `{ token }` in the JSON body: `auth.passwordReset.inspect` and `.complete`, `auth.magicLink.inspect` and `.complete`, `auth.emailVerification.inspect` and `.complete`, `auth.invitation.inspect` and `auth.invitation.accept`, and `auth.emailChange.inspect` and `.complete`. Kit names each mounted route `accountKit.<name>`, so the blocker classifies all ten as managed with no list to update.
 
-- While a mode is active, each mounted proof route is refused with `E_MASQUERADE_ACTION_BLOCKED` before its proof handler, even with a well-formed token body. An inspection is refused the same way; it never reaches Kit's handler or its response.
+- For a signed-in actor whose current mode satisfies the blocker’s eligibility and expiry assessment, each mounted proof route is refused with `E_MASQUERADE_ACTION_BLOCKED` before its proof handler, even with a well-formed token body. An inspection is refused the same way; it never reaches Kit's handler or its response.
 - While idle, an invalid `{ token }` reaches the Kit handler and returns HTTP 400 with `E_ACCOUNT_KIT_INVALID_PASSWORD_TOKEN` for password reset or `E_ACCOUNT_KIT_INVALID_EMAIL_TOKEN` for email verification and email change.
 - The fixture enables password reset, email verification and email-password management, so it mounts six of the ten routes. The magic link and invitation routes need Kit's `magicLinkLogin` and `invitations` capabilities, which the fixture does not enable; the classification test covers their names.
 - Current-credential revocation remains available in both strategies; CSRF inspection is present and exempt only with the session strategy.
@@ -47,7 +47,8 @@ flowchart TD
     F -->|Yes| G["Route proceeds without a mode check"]
     F -->|No| H{"Actor has an eligible, unexpired active mode?"}
     H -->|Yes| I["Refused: action blocked while masquerading"]
-    H -->|No| J["Route proceeds as the actor"]
+    H -->|No| J["Account Kit handles the incoming credentials or public proof request"]
+    H -->|Lookup fails| V
 ```
 
 ## Code flow
@@ -64,13 +65,14 @@ flowchart TD
     D --> E{"Router committed?"}
     S["AccountKitProvider.boot outside the console"] --> F["Install server middleware with cached verification promise"]
     E -->|No| F1
+    E -->|Yes| G["Run shared verifyManagedRoutes for the committed router"]
     F --> F1["Before dispatch, VerifyAccountKitRoutesMiddleware.handle runs verification"]
     F1 --> G1["Run the same managed-route registration and blocker verification"]
     G1 -->|Failure| F2["Log and throw E_MASQUERADE_UNAVAILABLE"]
     G1 -->|Success| L
-    E -->|Yes| G["Resolve account_kit.managed_routes; assertManagedRouteRegistration against registration(router)"]
-    G -->|Registration fails| C
-    G --> Q{"Any accountKit.* route mounted?"}
+    G --> G2["Resolve account_kit.managed_routes and validate registration for this router"]
+    G2 -->|Registration fails| C
+    G2 --> Q{"Any accountKit.* route mounted?"}
     Q -->|No| R["Return without recording blocker verification"]
     Q -->|Yes| H{"Blocker on every accountKit.* route?"}
     H -->|No| C

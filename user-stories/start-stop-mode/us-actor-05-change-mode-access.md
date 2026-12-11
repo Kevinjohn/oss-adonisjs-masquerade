@@ -16,7 +16,7 @@ As a signed-in actor, I want to restart my support mode with a different access 
 | `access`              | Start request choice                           | Optional; `view` default or `edit`; no in-place mode change exists |
 | Current context token | `_masqueradeContext` or `X-Masquerade-Context` | Read new status after stop and use its rotated token on restart    |
 
-- Access level remains fixed until the mode stops. To change it, stop then start a new mode; the target and policy are re-evaluated.
+- Follow the [stop](us-actor-04-stop-mode.md) and [start](us-actor-01-start-stop-mode.md) inputs for the two controls. Access level remains fixed until the mode stops. To change it, stop then start a new mode; the target and policy are re-evaluated.
 - `edit` is accepted only when `canEdit` returns literal `true`; absent, false, non-boolean or throwing policy does not grant edit.
 - A stale context or failed restart policy is refused; an old action must not be replayed with a freshly fetched token. If a transition has an unknown commit outcome, inspect authoritative status before choosing another action.
 
@@ -50,7 +50,7 @@ flowchart TD
     A["MasqueradeController.stop"] --> B["MasqueradeService.stop attempts idle transition"]
     B -->|Stop fails| R
     B -->|Unknown commit| U
-    B -->|Committed; context rotated| C["MasqueradeController.status reads current ModeView"]
+    B -->|Committed or already idle| C["MasqueradeController.status reads current ModeView"]
     C -->|Status fails| R
     C --> D["MasqueradeController.start parses new input"]
     D --> E["MasqueradeService.start checks context, idle row, selection and canMasquerade"]

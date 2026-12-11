@@ -56,7 +56,7 @@ flowchart TD
     D -->|Confirmed| P{"Masquerade config provides authority?"}
     C -->|No| P
     P -->|Config missing| Z["Throw InvalidArgumentsException"]
-    P -->|Authority supplied| F["Validate namespace and cross-namespace incarnation, then stopActiveModes opens operator store once"]
+    P -->|Authority supplied| F["Validate namespace and cross-namespace incarnation, then stopActiveModes uses runtime store or opens configured store"]
     P -->|Authority omitted| R["Resolve masquerade.runtime and use runtime.config.authority"]
     R --> F
     P -->|Setup resolution fails| Z2["Propagate ordinary failure"]
@@ -73,12 +73,13 @@ flowchart TD
     A3 -->|Applied invalidation or expiry| J
     A3 -->|Conflict and attempts remain| A2
     A3 -->|Three conflicts or ordinary failure| Z2
-    A3 -->|Unknown commit| Y["completed reports phase, confirmed stopped count and any indeterminate commit"]
+    A3 -->|Unknown commit| Y["completed logs failure phase, confirmed counts, commit uncertainty when applicable and formatted Cause"]
+    Z2 --> Z3["completed logs unavailable faults with Cause when present; otherwise Ace renders the error"]
     M -->|Bulk| B1["Validate batch size and initialize counts"]
     B1 -->|Invalid| Z2
     B1 -->|Valid| S["Fetch activeBatch without cutoff to include lapsed rows"]
     S -.->|Lucid reports skipped owner| T["SkippedModeReporter warns once per owner"]
-    S -->|Empty| J
+    S -->|Empty| J["Log confirmed stopped and cleared-expired counts"]
     S -->|Read or batch validation fails| Y
     S -->|Candidates| B2["Validate each candidate; reread owner row and compare active revision with snapshot"]
     B2 -->|Invalid candidate or read fails| Y

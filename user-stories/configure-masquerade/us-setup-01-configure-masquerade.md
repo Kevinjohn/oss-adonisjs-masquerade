@@ -18,15 +18,16 @@ As an AdonisJS application developer, I want to scaffold and finish Masquerade i
 
 - Omitted flags prompt for their values. Invalid names stop with an error before scaffolding.
 - The command requires configured AdonisJS auth, a resolvable user model, assembler and Lucid. An existing `package.json` that cannot be read or is not JSON stops the command with that error before files are written; if absent, the model directory fallback is used. When no database config is already loaded, configure reads `config/database.ts` and extracts literal migration paths for the selected connection without executing the config. It can resolve `env.get('DB_CONNECTION')` from the process environment or supported dotenv files. When no usable paths are found, configure uses the host migration directory. Read or parse failures stop configure before files are written. Configure resolves the user model from the host import map, falling back to the `adonisrc.ts` models directory. The default Lucid connection’s migration directories take precedence over the `adonisrc.ts` migrations directory. Configure searches those directories for existing modes and events migrations independently before selecting destinations. Multiple matches for either table stop configure before it writes files; an occupied proposed path that Lucid ignores also stops configure. Generated services, providers, controllers, middleware, config, start files and views follow their respective host directories.
-- Without `--force`, any existing generated destination stops the command with an error and exit code 1 before files are written; if a stub is nonetheless skipped, the command stops with exit code 1 before providers or commands are registered. `--force` replaces other generated files and preserves each existing table migration’s path and contents, generating only a missing table migration. Optional `--banner`, `--form-controller` and `--control-routes` add host-owned scaffolds.
+- Without `--force`, configure lists and keeps existing scaffolds and generates only missing files. `--force` replaces listed scaffolds and preserves each existing table migration's path and contents. If a codemod skips a requested file, configure exits 1 before registering providers or commands. Review any files already generated before rerunning.
+- `--control-routes` requires limiter configuration. Configure refuses a conflicting route profile found in the opposite generated route file or its preload. It checks `start/routes.ts` for hand-mounted controls and refuses a generated control profile over either hand-mounted profile, or the form controller or banner over hand-mounted JSON controls. When a kept config and newly generated routes or limiters use different literal guard names, configure refuses before writing. If it cannot read a literal guard, it warns and uses the supplied guard in the new files.
 - The command creates native-session configuration, authority/user provider and, on first setup, separate modes and events migrations using the fixed v1 schema helpers, registers provider and Ace commands, adds the generated routes file to the `adonisrc.ts` preloads with `--control-routes`, appends the status middleware to the router stack with `--banner`, and prints the steps for the host's effective guard, context middleware and control routes.
-- Native opaque access-token integration is host-configured separately with an effective token guard and authority, as described in the [access-token guide](../../docs/guide/access-tokens.md). Configure does not automatically wire token authentication.
+- Native opaque access-token integration is host-configured separately with an effective token guard and authority, as described in the [access-token guide](../../docs/guide/access-tokens.md). Token authentication is wired by the host.
 - Host completes account incarnation, security stamp, active-account and deny-by-default `canMasquerade` callbacks, reviews and applies the migrations, and verifies context enforcement. The generated config starts with `contextEnforcement: 'enforce'`. Covered unsafe business requests need a current token even when no support mode is active. Set `report` temporarily to log freshness failures while existing clients add tokens, then restore enforcement. An ordinary rerun preserves existing config, including a deliberate `report` setting. `--force` replaces it with the scaffold and restores `enforce`. The scaffold calls for a different stamp after privilege, password or suspension changes and whenever all sessions are revoked.
 - `defineConfig` normalises and validates supplied values. To defer native adapter or policy wiring until provider boot, follow [US-SETUP-03](us-setup-03-register-integration-callbacks.md). Custom authorities/stores are explicit host integrations; this scaffold does not infer their policy.
 
-Additional configure flags default to off: `--force` refreshes generated destinations while preserving discovered migrations; `--banner` generates and registers status middleware plus an Edge banner; `--form-controller` generates an HTML adapter; `--control-routes` generates and preloads JSON routes, or form routes when combined with `--form-controller`, plus separate limiters. `--control-routes` requires an existing host limiter config before generation. Named route-marker middleware is registered as `masquerade` even without these optional flags.
+Additional configure flags default to off: `--force` refreshes generated destinations while preserving discovered migrations; `--banner` generates and registers status middleware and generates an Edge banner and its form controller; `--form-controller` generates an HTML adapter; `--control-routes` generates and preloads JSON routes, or form routes when combined with `--form-controller`, plus separate limiters. `--control-routes` requires an existing host limiter config before generation. Named route-marker middleware is registered as `masquerade` even without these optional flags.
 
-Configuration inputs, defaults and Lucid persistence choices are shared in [the integration reference](../REFERENCE.md#configuration-and-persistence).
+Configuration inputs, defaults and Lucid persistence choices are shared in [the integration reference](../REFERENCE.md#configuration-and-persistence). An existing database created before 0.12 needs [US-SETUP-04](us-setup-04-upgrade-lucid-tables.md).
 
 ## User flow
 
@@ -38,10 +39,11 @@ flowchart TD
     B -->|No| C["See setup error and satisfy prerequisite"]
     B -->|Yes| M{"Migration location valid and unambiguous?"}
     M -->|No| P["Resolve the reported directory problem or competing migrations"]
-    M -->|Yes| D{"Generated destination already exists?"}
-    D -->|Yes without force| E["Existing files and context setting stay as saved; review before rerunning with force"]
-    D -->|No| S{"Any generated path skipped?"}
-    D -->|Yes with force| U["Refresh scaffolds with context enforcement on; keep existing table migrations"]
+    M -->|Yes| P2{"Optional profile, limiter and kept guard compatible?"}
+    P2 -->|No| E["Resolve the reported conflict and rerun"]
+    P2 -->|Yes, ordinary run| K["Keep existing scaffolds and generate missing ones"]
+    P2 -->|Yes, forced run| U["Replace selected scaffolds with context enforcement on"]
+    K --> S{"Any requested generation skipped?"}
     U --> S
     S -->|Yes| T["See partial-files error; nothing registered; review and rerun with force"]
     S -->|No| F["Review config, provider, migrations and host wiring"]
@@ -72,11 +74,11 @@ flowchart TD
     L -->|loadDatabaseConfig throws| R
     L --> M{"resolveMigrationPathsOrReport resolves an unambiguous destination?"}
     M -->|No| E
-    M -->|Yes| L2{"Control routes requested without limiter config?"}
+    M -->|Yes| L2{"Missing limiter or conflicting route profile?"}
     L2 -->|Yes| E
-    L2 -->|No| X{"Destinations exist and no force?"}
-    X -->|Yes| Y["Log existing-files error, exitCode 1, stop"]
-    X -->|No| F["codemods.makeUsingStub generates config with contextEnforcement enforce"]
+    L2 -->|No| X{"New guard files would conflict with a kept literal guard?"}
+    X -->|Yes| E
+    X -->|No| F["Keep and list existing files unless forced; warn if the kept guard could not be read; generate requested scaffolds"]
     F --> P["For modes and events separately, preserve discovered migrations"]
     P --> Q["codemods.makeUsingStub only for each missing v1 table migration"]
     Q --> Z{"Any stub skipped?"}
