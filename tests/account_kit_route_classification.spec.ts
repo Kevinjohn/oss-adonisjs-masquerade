@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { classifyAccountKitRoute } from '../src/integration/account_kit_route_classification.ts'
 
 test.group('Account Kit route classification', () => {
-  test('treats every Account Kit 0.17.3 POST proof route as managed', ({ assert }) => {
+  test('treats every Account Kit 0.17.4 POST proof route as managed', ({ assert }) => {
     for (const name of [
       'auth.passwordReset.inspect',
       'auth.passwordReset.complete',

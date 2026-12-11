@@ -36,7 +36,7 @@ See [releasing](releasing.md) for the release procedure and local dry-run comman
 - Core depends on explicit ports: `ControlStore`, `NativeAuthority` and `MasqueradePermissions`.
 - Framework and database integrations use narrow subpaths. Root import does not resolve Lucid or
   Account Kit. Lucid supports SQLite and PostgreSQL. Account Kit support is a v1.2 prerelease
-  preview pinned to GitHub release artifact `0.17.3`; public registry publication is separate. The
+  preview pinned to GitHub release artifact `0.17.4`; public registry publication is separate. The
   upstream Core `7.0.0` startup compatibility and the Masquerade floor/latest database and strategy
   matrix are verified. See the [integration guide](../guide/account-kit.md),
   [acceptance evidence](requirement-ledger.md#v12-account-kit-acceptance-t-kit-and-t-kit-http), and
@@ -136,12 +136,13 @@ the same suite directly against your server; it does not start or stop that serv
   table.
 - The `compat` workflow checks minimum and latest supported peers, packed native-session consumers
   at floor/latest on SQLite and PostgreSQL, and the Account Kit consumer matrix. It runs weekly,
-  on pull requests that change compatibility paths, and on manual dispatch.
+  and on manual dispatch. Dispatch it on the pull request head when changing compatibility pins.
 - The `checks` workflow runs the coverage suite on SQLite and PostgreSQL for every pull request.
   Its SQLite cell also runs formatting, lint, typechecking, build, and built-export tests.
-  The `examples` workflow runs the recipe, launchers, and browser journeys weekly, on pull requests
-  that change example paths, and on manual dispatch. The `docs` workflow builds the site and uploads an
-  artifact on pull requests; main-branch pushes and manual dispatch can deploy Pages.
+  The `examples` workflow runs the recipe, launchers, and browser journeys weekly or by manual
+  dispatch. Dispatch it on the pull request head when changing example paths. The `docs` workflow
+  builds the site and uploads an artifact on pull requests; main-branch pushes and manual dispatch
+  can deploy Pages.
   Automatic checks remain gated for private repositories; manual dispatch runs them.
 - Do not publish, tag, merge, or rename as part of a release-candidate implementation task unless
   separately authorized by the owner.
