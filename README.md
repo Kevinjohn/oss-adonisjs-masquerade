@@ -76,14 +76,15 @@ before `@kevinjohn/adonisjs-masquerade/masquerade_provider` in `adonisrc.ts`). S
 
 ## Companion ecosystem
 
-| Package                                                                                                | Role                                                                                |
-| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (optional peer `0.17.4`; integrates via `AccountKitBlocker`) |
-| [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission)                       | Domain allowlists, invitation evidence and approval queues                          |
-| [Access Control](https://github.com/Kevinjohn/oss-adonisjs-access-control)                             | Team memberships, ranked roles and Bouncer abilities                                |
-| [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations                              |
-| **Masquerade**                                                                                         | Time-bounded support impersonation (this package)                                   |
-| [Starter Examples](https://github.com/Kevinjohn/oss-adonisjs-starter-examples)                         | Four runnable apps demonstrating Masquerade with Account Kit and Access Control     |
+| Package                                                                                                | Role                                                                                 |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| [Account Kit](https://github.com/Kevinjohn/oss-adonisjs-account-kit)                                   | Core account lifecycle (optional peer `0.17.4`; integrates via `AccountKitBlocker`)  |
+| [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission)                       | Domain allowlists, invitation evidence and approval queues                           |
+| [Access Control](https://github.com/Kevinjohn/oss-adonisjs-access-control)                             | Team memberships, ranked roles and Bouncer abilities                                 |
+| [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation for sensitive operations                               |
+| **Masquerade**                                                                                         | Time-bounded support impersonation (this package)                                    |
+| [Audit Log](https://github.com/Kevinjohn/oss-adonisjs-audit-log)                                       | Transactional security and domain audit logging with dual-identity masquerade fields |
+| [Starter Examples](https://github.com/Kevinjohn/oss-adonisjs-starter-examples)                         | Four runnable apps demonstrating Masquerade with Account Kit and Access Control      |
 
 ## Where to go next
 
