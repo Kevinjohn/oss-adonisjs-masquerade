@@ -25,11 +25,13 @@ These keep their published spelling, even inside British prose:
 
 ## Distribution
 
-Releases are distributed as GitHub prereleases with a packed tarball. The manually dispatched
-`release` workflow accepts only `main` and requires every expected job in the exact commit’s
-`checks.yml` push or manual run to succeed. Its package gate checks the tag and dated changelog,
-builds and packs the package, and creates release notes with an install command and SHA-256 digest.
-See [releasing](releasing.md) for the release procedure and local dry-run command.
+Releases are distributed as GitHub prereleases with a packed tarball. Before dispatching the
+main-only `release` workflow, run Code Conventions `release-readiness.yml` on `main` with this
+repository's short slug in `candidates`; wait for success and pass its numeric run ID as
+`readiness_run`. The package repository's `RELEASE_EVIDENCE_READ` secret must contain a token with
+Actions:read access to Code Conventions only. The release gate validates the tag and dated
+changelog, reuses the exact candidate archive and verifies the release asset. See
+[releasing](releasing.md) for the complete procedure and local dry-run command.
 
 ## Architecture and boundaries
 

@@ -10,6 +10,14 @@ import { ConsumerCommandError, ConsumerProcessRunner } from './helpers/consumer_
 import { selectRegistryVersion } from './helpers/registry_version.ts'
 import { verifyConsumerEventTypes } from './helpers/consumer_event_types.ts'
 import {
+  readSuiteInputs,
+  suiteDependencies,
+  suiteOverrides,
+  suiteRuntimeClosure,
+  verifyInstalledArchive,
+  verifyOriginalPins,
+} from './helpers/consumer_suite_archives.ts'
+import {
   issueNativePgLease,
   nativePgTarget,
   revokeNativePgLease,
@@ -28,7 +36,15 @@ const database = args.get('database') ?? 'all'
 if (!['all', 'floor', 'latest'].includes(profile) || !['all', 'sqlite', 'pg'].includes(database))
   throw new Error('Use --profile=floor|latest|all --database=sqlite|pg|all')
 if (Number(process.versions.node.split('.')[0]) !== 24) throw new Error('Use Node 24')
-const artifact = consumerArtifact(root, args.get('package'))
+const suite = await readSuiteInputs(
+  process.env,
+  '@kevinjohn/adonisjs-masquerade',
+  'oss-adonisjs-masquerade'
+)
+if (suite && (profile === 'all' || database === 'all'))
+  throw new Error('Suite archive runs need one --profile and one --database')
+const runtimeArchives = suite ? await suiteRuntimeClosure(suite.archives, suite.candidate) : []
+const artifact = suite?.candidate.path ?? consumerArtifact(root, args.get('package'))
 const digest = createHash('sha256')
   .update(await readFile(artifact))
   .digest('hex')
@@ -222,6 +238,24 @@ try {
     })
     await mkdir(join(app, 'tmp'), { recursive: true })
     const manifest = JSON.parse(await readFile(join(app, 'package.json'), 'utf8'))
+    if (suite) {
+      await verifyOriginalPins(
+        [
+          { path: 'examples/native-session/package.json', value: manifest },
+          ...suite.archives.map((archive) => ({
+            path: archive.path,
+            value: JSON.parse(
+              execFileSync('tar', ['-xOf', archive.path, 'package/package.json'], {
+                encoding: 'utf8',
+              })
+            ),
+          })),
+        ],
+        suite.archives,
+        { path: 'examples/native-session/package.json', name: suite.candidate.name }
+      )
+      Object.assign(manifest.dependencies, suiteDependencies(runtimeArchives))
+    }
     for (const [name, version] of Object.entries(versions)) {
       const section = name in manifest.devDependencies ? 'devDependencies' : 'dependencies'
       manifest[section][name] = version
@@ -231,7 +265,14 @@ try {
     manifest.dependencies['@kevinjohn/adonisjs-masquerade'] = 'file:./package.tgz'
     await writeFile(
       join(app, 'pnpm-workspace.yaml'),
-      JSON.stringify({ overrides: versions, allowBuilds: manifest.allowScripts }, null, 2) + '\n'
+      JSON.stringify(
+        {
+          overrides: { ...versions, ...(suite ? suiteOverrides(runtimeArchives) : {}) },
+          allowBuilds: manifest.allowScripts,
+        },
+        null,
+        2
+      ) + '\n'
     )
     await cp(artifact, join(app, 'package.tgz'))
     await writeFile(join(app, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
@@ -280,6 +321,9 @@ try {
       if (installed.version !== version)
         throw new Error(`${selected}: ${name} resolved ${installed.version}, expected ${version}`)
     }
+    if (suite)
+      for (const archive of runtimeArchives)
+        await verifyInstalledArchive(archive, join(app, 'node_modules', archive.name))
     await run(
       app,
       ['exec', 'node', '--input-type=module', '--eval', rootProbe],
@@ -400,6 +444,24 @@ try {
           fixtureBuild: 'passed',
           packageSha256: digest,
         })
+        if (suite)
+          await writeFile(
+            process.env.SUITE_CONSUMER_EVIDENCE!,
+            JSON.stringify(
+              {
+                name: suite.candidate.name,
+                version: suite.candidate.version,
+                sha256: digest,
+                profile: selected,
+                database: engine,
+                archives: Object.fromEntries(
+                  runtimeArchives.map(({ name, sha256 }) => [name, sha256])
+                ),
+              },
+              null,
+              2
+            ) + '\n'
+          )
         await writeFile(
           join(directory, 'results.json'),
           JSON.stringify(
