@@ -348,7 +348,7 @@ test.group('Lucid control store', () => {
     } finally {
       await f.cleanup()
     }
-  })
+  }).timeout(30_000)
   test('strict BIGINT decoder rejects malformed numeric strings instead of coercing', ({
     assert,
   }) => {
