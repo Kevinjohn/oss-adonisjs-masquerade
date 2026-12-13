@@ -22,6 +22,7 @@ and the SHA-256. `bash bin/release_check.sh` runs the package gate locally. The 
 exact candidate archive from readiness, verifies the tag and release asset, and does not repack a
 different candidate. It does not rewrite version-bearing documentation for you.
 
-After every candidate in the release set is published, update the Code Conventions version index
-and run `pnpm verify:published <evidence-directory>` there. See the [release candidate verification
+After every candidate in the release set is published, update the version index in
+`oss-adonisjs-repos`, then run `pnpm verify:published <evidence-directory>` from Code Conventions.
+See the [release candidate verification
 procedure](https://github.com/Kevinjohn/oss-adonisjs-code-conventions#verify-a-release-candidate).
