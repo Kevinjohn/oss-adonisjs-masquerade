@@ -2,7 +2,7 @@
 
 ## Source baseline and scope
 
-Source baseline: [`d33503d93f256e58995a9b3160178417e108ef80`](https://github.com/Kevinjohn/oss-adonisjs-masquerade/commit/d33503d93f256e58995a9b3160178417e108ef80). Inventory covers production runtime exports and types, configure scaffolds, Lucid schema upgrades, HTTP controls, effective guards, context and markers, native and Account Kit integrations, Lucid persistence and the four Ace commands. Public test-support stories are identified separately; examples are identified separately. US-AUDIT-03 is a retained host recipe without a mounted entry. US-CONTEXT-03 and US-ACTOR-07 cover example-only browser recovery and workspace browsing. US-OPS-05 is a host database procedure. Test links identify coverage locations, not executed tests.
+Source baseline: [`a61febd7eb393aaf598ee604238ae1f75e3c3dfa`](https://github.com/Kevinjohn/oss-adonisjs-masquerade/commit/a61febd7eb393aaf598ee604238ae1f75e3c3dfa), Masquerade 0.13.4. Account Kit 0.17.4 is an optional peer. The [Account Kit demo](../bin/helpers/account_kit_host_wiring.ts) also installs Account Admission 0.10.4. Inventory covers production runtime exports and types, configure scaffolds, Lucid schema upgrades, HTTP controls, effective guards, context and markers, native and Account Kit integrations, Lucid persistence and the four Ace commands. Public test-support stories are identified separately; examples are identified separately. US-AUDIT-03 is a retained host recipe without a mounted entry. US-CONTEXT-03 and US-ACTOR-07 cover example-only browser recovery and workspace browsing. US-OPS-05 is a host database procedure. Test links identify coverage locations, not executed tests.
 
 ## Roles and boundaries
 
