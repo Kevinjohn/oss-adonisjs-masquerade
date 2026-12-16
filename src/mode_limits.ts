@@ -6,7 +6,7 @@ import type { OwnerKey } from './types.ts'
 
 /** The longest mode, in seconds. */
 export const MAX_MODE_SECONDS = 3600
-export const NAMESPACE_MAX_BYTES = 128
+const NAMESPACE_MAX_BYTES = 128
 export const ACTOR_ID_MAX_BYTES = 255
 export const INCARNATION_MAX_BYTES = 128
 export const TARGET_ID_MAX_BYTES = 255
