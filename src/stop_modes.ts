@@ -42,7 +42,7 @@ type AuditOutcomeFields<Kind extends TransitionEvent['kind']> = {
   outcomeCode: AuditOutcomeCode<Kind>
 }
 
-export const DEFAULT_STOP_BATCH_SIZE = 100
+const DEFAULT_STOP_BATCH_SIZE = 100
 const CONFLICT_RETRIES = 3
 export const MAX_STOP_BATCHES = 100
 
