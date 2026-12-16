@@ -31,8 +31,7 @@ const { ready } = useIdentityFreshness(props.mode, props.mode.expiresAt)
       <p>Email: {{ customer.email }}</p>
       <p>
         Account-wide support access is active until
-        <time :datetime="mode.expiresAt">{{ new Date(mode.expiresAt).toLocaleString() }}</time
-        >.
+        <time :datetime="mode.expiresAt">{{ new Date(mode.expiresAt).toLocaleString() }}</time>.
       </p>
       <p>
         Customer email updates: <strong>{{ emailUpdates ? 'On' : 'Off' }}</strong>

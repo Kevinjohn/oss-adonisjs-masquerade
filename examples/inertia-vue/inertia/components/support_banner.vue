@@ -17,8 +17,7 @@ defineProps<{
     >
     <span
       >Scope: this account across all devices. Ends
-      <time :datetime="expiresAt">{{ new Date(expiresAt).toLocaleString() }}</time
-      >.</span
+      <time :datetime="expiresAt">{{ new Date(expiresAt).toLocaleString() }}</time>.</span
     >
   </aside>
 </template>
