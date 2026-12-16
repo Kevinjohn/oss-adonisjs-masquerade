@@ -54,6 +54,6 @@ export default class StatusCommand extends BaseCommand {
   }
 
   completed(): boolean {
-    return logUnavailableErrorCause(this.error, this.logger)
+    return logUnavailableErrorCause(this.error, () => this.logger)
   }
 }

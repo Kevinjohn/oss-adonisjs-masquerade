@@ -59,6 +59,7 @@ const fullInputs = [
   /^examples\/(native-session|account_kit)\//,
   /^bin\/(test_consumer|test_account_kit)\.ts$/,
   /^bin\/helpers\/(consumer_[a-z_]+|owned_process|registry_version|account_kit_host_wiring)\.ts$/,
+  /^tsconfig\.build\.json$/,
 ]
 
 const isSpec = (path: string) => /^tests\/.+\.spec\.ts$/.test(path)

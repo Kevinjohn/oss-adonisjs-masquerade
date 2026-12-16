@@ -146,6 +146,6 @@ export default class StopCommand extends BaseCommand {
       if (cause) this.logger.error(`Cause: ${cause}`)
       return true
     }
-    return logUnavailableErrorCause(this.error, this.logger)
+    return logUnavailableErrorCause(this.error, () => this.logger)
   }
 }

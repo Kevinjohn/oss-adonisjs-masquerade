@@ -13,7 +13,7 @@ export type ManagedRouteFailure = {
 }
 
 async function checkManagedBlockerCoverage(
-  managed: { name?: string; middleware: { all(): Set<unknown> } }[]
+  managed: { middleware: { all(): Set<unknown> } }[]
 ): Promise<boolean> {
   for (const route of managed) {
     let found = false

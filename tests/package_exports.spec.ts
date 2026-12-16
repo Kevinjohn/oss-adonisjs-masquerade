@@ -1,10 +1,15 @@
 import { rejects } from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
 
 if (process.env.TEST_BUILT_EXPORTS === '1') {
+  test('build excludes tests and tooling directories', ({ assert }) => {
+    const entries = readdirSync(new URL('../build/', import.meta.url))
+    for (const directory of ['tests', 'bin']) assert.notInclude(entries, directory)
+  })
+
   test('loads every built public export', async ({ assert }) => {
     const root = await import('@kevinjohn/adonisjs-masquerade')
     const types = await import('@kevinjohn/adonisjs-masquerade/types')
