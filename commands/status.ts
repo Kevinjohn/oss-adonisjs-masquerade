@@ -6,8 +6,7 @@ import {
   listActiveModes,
 } from '../src/active_modes.ts'
 import { resolveMasqueradeConfig } from '../src/define_config.ts'
-import { E_MASQUERADE_UNAVAILABLE } from '../src/errors.ts'
-import { formatErrorCause } from '../src/format_error_cause.ts'
+import { logUnavailableErrorCause } from '../src/format_error_cause.ts'
 import { SkippedModeReporter } from '../src/skipped_mode_reporter.ts'
 import { runtimeStoreOpener } from '../src/integration/runtime_builder.ts'
 
@@ -55,12 +54,6 @@ export default class StatusCommand extends BaseCommand {
   }
 
   completed(): boolean {
-    if (this.error instanceof E_MASQUERADE_UNAVAILABLE && this.error.cause !== undefined) {
-      this.logger.error(this.error.message)
-      const cause = formatErrorCause(this.error.cause)
-      if (cause) this.logger.error(`Cause: ${cause}`)
-      return true
-    }
-    return false
+    return logUnavailableErrorCause(this.error, this.logger)
   }
 }

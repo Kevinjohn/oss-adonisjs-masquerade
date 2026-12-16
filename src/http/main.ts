@@ -4,4 +4,4 @@ export { default as MasqueradeRouteMarkerMiddleware } from './route_marker_middl
 export { isMasqueradeRequestError, renderMasqueradeError } from './errors.ts'
 export { contextField, masqueradeEdge } from './edge.ts'
 export { masqueradeAudit } from './audit_fields.ts'
-export { sensitive, allowMutation } from '../integration/route_metadata.ts'
+export { sensitive, allowMutation } from '../integration/route_marker_factories.ts'

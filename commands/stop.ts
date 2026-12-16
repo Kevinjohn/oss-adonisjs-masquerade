@@ -2,10 +2,9 @@ import { debugLogger, reportObserverError } from '../src/debug.ts'
 import {
   E_MASQUERADE_INVALID_INPUT,
   E_MASQUERADE_STOP_PROGRESS,
-  E_MASQUERADE_UNAVAILABLE,
   E_MASQUERADE_UNKNOWN_ACTOR_ACCOUNT,
 } from '../src/errors.ts'
-import { formatErrorCause } from '../src/format_error_cause.ts'
+import { formatErrorCause, logUnavailableErrorCause } from '../src/format_error_cause.ts'
 import { isPersistedNamespaceV1 } from '../src/mode_limits.ts'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { stopActiveModes } from '../src/stop_modes.ts'
@@ -147,12 +146,6 @@ export default class StopCommand extends BaseCommand {
       if (cause) this.logger.error(`Cause: ${cause}`)
       return true
     }
-    if (this.error instanceof E_MASQUERADE_UNAVAILABLE && this.error.cause !== undefined) {
-      this.logger.error(this.error.message)
-      const cause = formatErrorCause(this.error.cause)
-      if (cause) this.logger.error(`Cause: ${cause}`)
-      return true
-    }
-    return false
+    return logUnavailableErrorCause(this.error, this.logger)
   }
 }

@@ -13,12 +13,8 @@ export type ManagedRouteFailure = {
 }
 
 async function checkManagedBlockerCoverage(
-  domains: Record<string, { name?: string; middleware: { all(): Set<unknown> } }[]>
+  managed: { name?: string; middleware: { all(): Set<unknown> } }[]
 ): Promise<boolean> {
-  const managed = Object.values(domains)
-    .flat()
-    .filter((route) => route.name?.startsWith('accountKit.'))
-  if (!managed.length) return false
   for (const route of managed) {
     let found = false
     for (const item of route.middleware.all()) {
@@ -79,11 +75,11 @@ async function runVerification(
   } catch (error) {
     return { reason: 'registration', error: error as InvalidArgumentsException }
   }
-  const mounted = Object.values(domains)
+  const managed = Object.values(domains)
     .flat()
-    .some((route) => route.name?.startsWith('accountKit.'))
-  if (!mounted) return
-  if (!(await checkManagedBlockerCoverage(domains)))
+    .filter((route) => route.name?.startsWith('accountKit.'))
+  if (!managed.length) return
+  if (!(await checkManagedBlockerCoverage(managed)))
     return {
       reason: 'blocker_missing',
       error: new InvalidArgumentsException(

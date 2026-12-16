@@ -59,7 +59,7 @@
     "check:changed": "node --import=@poppinss/ts-exec --enable-source-maps bin/check_changed.ts",
     "bump:account-kit": "node --import=@poppinss/ts-exec --enable-source-maps bin/bump_account_kit.ts",
     "precompile": "pnpm lint",
-    "compile": "tsdown && tsc --emitDeclarationOnly --declaration && adonis-kit index build/commands",
+    "compile": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly --declaration && adonis-kit index build/commands",
     "build": "pnpm compile",
     "docs:api": "typedoc",
     "docs:dev": "pnpm docs:api && vitepress dev docs",
@@ -194,7 +194,6 @@
     "fixedExtension": false,
     "dts": false,
     "treeshake": false,
-    "sourcemaps": false,
     "target": "esnext",
     "outputOptions": {
       "codeSplitting": {
@@ -222,7 +221,9 @@
     ],
     "exclude": [
       "tests/**",
-      "bin/**"
+      "bin/**",
+      "examples/**",
+      "tmp/**"
     ],
     "check-coverage": true,
     "statements": 94,
