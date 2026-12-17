@@ -2,7 +2,7 @@
 
 The catalogue covers integrating Masquerade, using its HTTP controls and effective identity, hosting the Account Kit blocker, operating the control store, and testing an integration. Named example and host recipe journeys carry their own availability.
 
-Source baseline: [`a61febd7eb393aaf598ee604238ae1f75e3c3dfa`](https://github.com/Kevinjohn/oss-adonisjs-masquerade/commit/a61febd7eb393aaf598ee604238ae1f75e3c3dfa) (Masquerade 0.13.4 with optional Account Kit 0.17.4). All 29 stories carry forward from `d33503d93f256e58995a9b3160178417e108ef80`. Availability is source-reviewed. No application journey was run for this refresh.
+Source baseline: [`c9ee064a135599b07d4541a353c8847bbfd994f1`](https://github.com/Kevinjohn/oss-adonisjs-masquerade/commit/c9ee064a135599b07d4541a353c8847bbfd994f1) (Masquerade 0.13.4 with optional Account Kit 0.17.4). All 29 stories carry forward from `a61febd7eb393aaf598ee604238ae1f75e3c3dfa`. Availability is source-reviewed. No application journey was run for this refresh.
 
 ## Index
 
