@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.13.5 - 2026-12-17
+
+- Use Account Kit `0.17.5` exactly for the optional integration and Account Admission `0.10.5` in the demo.
+- Defer CLI logger access until an unavailable error needs reporting and refresh development tooling.
+
 ## 0.13.4 - 2026-12-11
 
 - Require Account Kit `0.17.4` exactly for the optional integration. Move the compatibility hosts
