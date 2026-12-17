@@ -58,8 +58,8 @@ flowchart TD
     X --> Y
     Y --> Z{"PruneCommand.completed sees E_MASQUERADE_PRUNE_PROGRESS or E_MASQUERADE_UNAVAILABLE with cause?"}
     Z -->|Progress| P["Log the progress message including any skippedPhase, and formatted Cause; return true"]
-    Z -->|Unavailable with cause| U["Log message and formatted Cause; return true"]
+    Z -->|Unavailable with cause| U["logUnavailableErrorCause logs message and formatted Cause; return true"]
     Z -->|No| Q["Return false so Ace renders the error"]
 ```
 
-**Code references:** [PruneCommand](../../commands/prune.ts), [pruneMasquerade](../../src/prune.ts), [schedule guide](../../docs/guide/operations.md#schedule-recurring-work).
+**Code references:** [CLI cause handling](../../src/format_error_cause.ts), [PruneCommand](../../commands/prune.ts), [pruneMasquerade](../../src/prune.ts), [schedule guide](../../docs/guide/operations.md#schedule-recurring-work).

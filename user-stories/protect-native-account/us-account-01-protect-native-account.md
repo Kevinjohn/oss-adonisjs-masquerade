@@ -45,10 +45,11 @@ flowchart TD
     G --> H{"Mode unexpired with eligible accounts and matching stamps?"}
     H -->|Yes| I["Throw E_MASQUERADE_ACTION_BLOCKED"]
     H -->|No| E
-    B -->|Adapter or guard lookup fails| J["Throw unavailable"]
+    B -->|Adapter or guard lookup fails| J["Throw E_MASQUERADE_ACTOR_AUTHENTICATION_FAILED (public unavailable)"]
     C -->|Guard failure| J
     F -->|Identity resolution failure| J
-    G -->|Store or account inspection failure| J
+    G -->|Package request exception| K["Rethrow existing request exception"]
+    G -->|Unexpected failure| J
 ```
 
 **Code references:** [blocker](../../src/account_kit/account_blocker_middleware.ts), [active mode assessment](../../src/service.ts), [integration guide](../../docs/guide/account-kit.md#block-host-owned-account-routes), [route report classification](../../src/integration/route_coverage.ts), [recognised markers](../../src/integration/route_markers.ts).

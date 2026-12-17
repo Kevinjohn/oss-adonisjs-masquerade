@@ -309,9 +309,10 @@ in its `ready` hook when the router has committed. Ace commands check only the g
 `masquerade:routes` runs the route check itself, so a coverage problem does not stop
 `masquerade:stop` or any other command. Outside Ace, the provider's `boot` hook registers
 `@kevinjohn/adonisjs-masquerade/account-kit/verify_routes_middleware` as server middleware, so the
-same verification also runs before any request reaches a route. A web process commits its router
-before `ready`, so a failed check there reports the startup error and every request answers
-`503 E_MASQUERADE_UNAVAILABLE` rather than reaching an unblocked managed route. Each refused request logs an
+same cached verification runs before any request reaches a route. If the router has committed
+by `ready`, a failed check throws during startup. When verification is deferred, a failed
+check returns `503 E_MASQUERADE_UNAVAILABLE` on every request. With valid registration and no
+mounted `accountKit.*` routes, verification succeeds without requiring or recording a blocker. Each refused request logs an
 error whose `reason` is `registration` (mounted routes differ from Account Kit's registration),
 `blocker_missing` (a mounted `accountKit.*` route lacks the blocker) or `unexpected`. Import `managedRoutes` from
 `@kevinjohn/adonisjs-account-kit/services/managed_routes` and call `managedRoutes.register(router, options)` outside any route group that has its own name: a group name prefix would

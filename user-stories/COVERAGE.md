@@ -1,6 +1,6 @@
 # Capability coverage
 
-Inventory at `a61febd7eb393aaf598ee604238ae1f75e3c3dfa` covers production runtime implementation, exports, configuration/templates and commands. Examples, host database procedures and test-support APIs are identified by their entry and availability. All 29 stories carry forward from the previous source review.
+Inventory at `c9ee064a135599b07d4541a353c8847bbfd994f1` covers production runtime implementation, exports, configuration/templates and commands. Examples, host database procedures and test-support APIs are identified by their entry and availability. All 29 stories carry forward from the previous source review.
 
 | Story                                                                                | Action                                                                               | Access                                                                | Status   | Catalogue |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | -------- | --------- |
@@ -64,4 +64,4 @@ Every `package.json` export has a disposition below. Related types and internal 
 
 All 29 story IDs and paths are retained and reconciled with their source boundaries. US-AUDIT-03 is Hidden because its host route and view are absent; US-CONTEXT-03 is Demo because the recovery workspaces are example-owned. US-TESTING-01/02/03 describe public test support, not production journeys.
 
-The [decision gaps](GAPS.md#catalogue-refresh-at-d33503d) record material corrections. Unchanged stories retain their current source-backed scope and status.
+The [decision gaps](GAPS.md#catalogue-refresh-at-c9ee064) record material corrections. Unchanged stories retain their current source-backed scope and status.

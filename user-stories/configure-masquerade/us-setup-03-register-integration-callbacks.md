@@ -54,4 +54,4 @@ flowchart TD
     K -->|Success| L["The container service exposes masquerade.runtime"]
 ```
 
-**Code references:** [Host and fallback bindings](../../providers/masquerade_provider.ts#L18), [factory resolution](../../src/callback_registration.ts#L11), [runtime validation](../../src/integration/runtime_builder.ts#L44), [runtime creation](../../src/integration/runtime_builder.ts#L158), [standalone service](../../src/service.ts#L98).
+**Code references:** [Host and fallback bindings](../../providers/masquerade_provider.ts#L13), [factory resolution](../../src/callback_registration.ts#L39), [runtime validation](../../src/integration/runtime_builder.ts#L44), [runtime creation](../../src/integration/runtime_builder.ts#L158), [standalone service](../../src/service.ts#L98).

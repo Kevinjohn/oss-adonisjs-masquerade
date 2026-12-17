@@ -74,7 +74,7 @@ flowchart TD
     A3 -->|Conflict and attempts remain| A2
     A3 -->|Three conflicts or ordinary failure| Z2
     A3 -->|Unknown commit| Y["completed logs failure phase, confirmed counts, commit uncertainty when applicable and formatted Cause"]
-    Z2 --> Z3["completed logs unavailable faults with Cause when present; otherwise Ace renders the error"]
+    Z2 --> Z3["completed delegates unavailable errors with a cause to logUnavailableErrorCause; otherwise Ace renders the error"]
     M -->|Bulk| B1["Validate batch size and initialize counts"]
     B1 -->|Invalid| Z2
     B1 -->|Valid| S["Fetch activeBatch without cutoff to include lapsed rows"]
@@ -96,4 +96,4 @@ flowchart TD
     B6 -->|No, stalled or batch cap| B7["Log confirmed counts, scan stop reason and retry instruction"]
 ```
 
-**Code references:** [StopCommand](../../commands/stop.ts), [stopActiveModes](../../src/stop_modes.ts), [Lucid activeBatch](../../src/stores/lucid.ts), [warning formatter](../../src/skipped_mode_reporter.ts), [operator guide](../../docs/guide/operations.md#see-and-end-active-modes).
+**Code references:** [CLI cause handling](../../src/format_error_cause.ts), [StopCommand](../../commands/stop.ts), [stopActiveModes](../../src/stop_modes.ts), [Lucid activeBatch](../../src/stores/lucid.ts), [warning formatter](../../src/skipped_mode_reporter.ts), [operator guide](../../docs/guide/operations.md#see-and-end-active-modes).
