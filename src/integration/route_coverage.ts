@@ -1,6 +1,6 @@
 import MasqueradeController from '../http/masquerade_controller.ts'
 import { isSafeMethod } from '../http/context_protocol.ts'
-import { routeMarkers } from './route_metadata.ts'
+import { routeMarkers } from './route_markers.ts'
 import { checkAccountKitBlockerRegistration } from './account_kit_blocker_registration.ts'
 import { classifyAccountKitRoute } from './account_kit_route_classification.ts'
 import { classifyRouteGuard } from './route_guard_selection.ts'

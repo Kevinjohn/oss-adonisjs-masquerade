@@ -1,6 +1,9 @@
-import { E_MASQUERADE_STORE_UNAVAILABLE } from './errors.ts'
+import { E_MASQUERADE_STORE_UNAVAILABLE, E_MASQUERADE_UNAVAILABLE } from './errors.ts'
 
-/** Format an error cause as `<code>: <message>` (or `<ClassName>: <message>`) for operator CLI output. */
+/**
+ * Formats an error cause for operator CLI output, following nested store-unavailable causes up to
+ * eight levels and returning its code or class name with its message when available.
+ */
 export function formatErrorCause(cause: unknown): string | undefined {
   if (cause === undefined || cause === null) return undefined
   let current: unknown = cause
@@ -33,4 +36,17 @@ export function formatErrorCause(cause: unknown): string | undefined {
   const message =
     typeof record.message === 'string' && record.message.length > 0 ? record.message : undefined
   return message ? `${label}: ${message}` : label
+}
+
+/** Logs an unavailable error with a cause and returns true only when the command handled it. */
+export function logUnavailableErrorCause(
+  error: unknown,
+  getLogger: () => { error(message: string): unknown }
+): boolean {
+  if (!(error instanceof E_MASQUERADE_UNAVAILABLE) || error.cause === undefined) return false
+  const logger = getLogger()
+  logger.error(error.message)
+  const cause = formatErrorCause(error.cause)
+  if (cause) logger.error(`Cause: ${cause}`)
+  return true
 }
