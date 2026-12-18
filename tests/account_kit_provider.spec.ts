@@ -59,6 +59,7 @@ function register(
 
 async function fixture(
   options: {
+    managedRoutes?: boolean
     blocker?: boolean
     inlineBlocker?: boolean
     name?: string
@@ -93,7 +94,8 @@ async function fixture(
         : () => import('../src/account_kit/managed_blocker_middleware.ts'),
     ])
   const managedRoutes = await app.container.make('account_kit.managed_routes')
-  register(managedRoutes, router, 'web', 'session', options.group)
+  if (options.managedRoutes !== false)
+    register(managedRoutes, router, 'web', 'session', options.group)
   const adapter = {
     authority: {
       namespace: 'users',
@@ -219,6 +221,19 @@ test.group('Account Kit provider', () => {
       } finally {
         await host.app.terminate()
       }
+    }
+  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+
+  test('a host without managed routes neither requires nor verifies a blocker', async ({
+    assert,
+  }) => {
+    const host = await fixture({ managedRoutes: false, blocker: false })
+    try {
+      host.router.get('/health', () => 'ok').as('health')
+      await readyAfterServerBoot(host)
+      assert.isFalse(accountKitBlockerStatus.hasVerifiedAccountKitBlocker(host.providerApp))
+    } finally {
+      await host.app.terminate()
     }
   }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
 

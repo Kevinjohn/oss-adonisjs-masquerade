@@ -1,25 +1,25 @@
 # Account Kit integration
 
-Masquerade 0.13.4 ships adapters for the Account Kit `0.17.4` GitHub release. Install the Account
+Masquerade 0.13.5 ships adapters for the Account Kit `0.17.5` GitHub release. Install the Account
 Kit archive with pnpm:
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.4/kevinjohn-adonisjs-account-kit-0.17.4.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.5/kevinjohn-adonisjs-account-kit-0.17.5.tgz
 ```
 
 Verify the downloaded archive against the SHA-256 published in the
-[Account Kit 0.17.4 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.17.4)
+[Account Kit 0.17.5 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.17.5)
 before installing it.
 
-If the host uses admission, install Account Admission `0.10.4`, then run its configure command and
+If the host uses admission, install Account Admission `0.10.5`, then run its configure command and
 review `config/admission.ts` before applying migrations. If migrating an existing admission
 installation, keep the existing `account_admissions` migration and data. Replace the old provider
 and command loader in `adonisrc.ts`, then update the admission config and middleware. The
-[Account Admission upgrade instructions](https://github.com/Kevinjohn/oss-adonisjs-account-admission/blob/v0.10.4/docs/guide/migrate-from-account-kit.md)
+[Account Admission upgrade instructions](https://github.com/Kevinjohn/oss-adonisjs-account-admission/blob/v0.10.5/docs/guide/migrate-from-account-kit.md)
 cover the config keys and error codes.
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.10.4/kevinjohn-adonisjs-account-admission-0.10.4.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.10.5/kevinjohn-adonisjs-account-admission-0.10.5.tgz
 node ace configure @kevinjohn/adonisjs-account-admission
 ```
 
@@ -309,16 +309,17 @@ in its `ready` hook when the router has committed. Ace commands check only the g
 `masquerade:routes` runs the route check itself, so a coverage problem does not stop
 `masquerade:stop` or any other command. Outside Ace, the provider's `boot` hook registers
 `@kevinjohn/adonisjs-masquerade/account-kit/verify_routes_middleware` as server middleware, so the
-same verification also runs before any request reaches a route. A web process commits its router
-before `ready`, so a failed check there reports the startup error and every request answers
-`503 E_MASQUERADE_UNAVAILABLE` rather than reaching an unblocked managed route. Each refused request logs an
+same cached verification runs before any request reaches a route. If the router has committed
+by `ready`, a failed check throws during startup. When verification is deferred, a failed
+check returns `503 E_MASQUERADE_UNAVAILABLE` on every request. With valid registration and no
+mounted `accountKit.*` routes, verification succeeds without requiring or recording a blocker. Each refused request logs an
 error whose `reason` is `registration` (mounted routes differ from Account Kit's registration),
 `blocker_missing` (a mounted `accountKit.*` route lacks the blocker) or `unexpected`. Import `managedRoutes` from
 `@kevinjohn/adonisjs-account-kit/services/managed_routes` and call `managedRoutes.register(router, options)` outside any route group that has its own name: a group name prefix would
 commit the routes as `<group>.accountKit.*`, which the blocker does not match, so startup fails with
 `is not mounted`.
 
-This prerelease targets Account Kit `0.17.4` (optional peer `0.17.4`). Historical matrix results cover the unscoped release for both strategies, with session
+This prerelease targets Account Kit `0.17.5` (optional peer `0.17.5`). Historical matrix results cover the unscoped release for both strategies, with session
 management on and off, on SQLite and PostgreSQL at the declared floor and latest compatible peers.
 The scoped release is validated separately in the pull request that updates this dependency. Other Account Kit versions and MySQL are not tested; a second composed Masquerade transport is unsupported. The declared release resolves `configProvider` through
 `@adonisjs/core`, so Ace starts under Core `7.0.0`.

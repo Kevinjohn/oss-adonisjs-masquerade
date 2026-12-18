@@ -1,7 +1,8 @@
 import { test } from '@japa/runner'
 import { IgnitorFactory } from '@adonisjs/core/factories'
 import { Container } from '@adonisjs/core/container'
-import { sensitive, allowMutation, routeMarkers } from '../src/integration/route_metadata.ts'
+import { sensitive, allowMutation } from '../src/integration/route_marker_factories.ts'
+import { routeMarkers } from '../src/integration/route_markers.ts'
 import { selectRouteGuard } from '../src/integration/route_guard_selection.ts'
 import MasqueradeRouteMarkerMiddleware from '../src/http/route_marker_middleware.ts'
 

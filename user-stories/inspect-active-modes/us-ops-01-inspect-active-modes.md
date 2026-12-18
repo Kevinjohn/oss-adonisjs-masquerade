@@ -55,9 +55,9 @@ flowchart TD
     G --> H{"Returned count equals limit?"}
     H -->|Yes| I["Log first-page limit notice"]
     H -->|No| J["Finish without limit notice"]
-    X --> K{"StatusCommand.completed sees E_MASQUERADE_UNAVAILABLE with cause?"}
+    X --> K{"StatusCommand.completed calls logUnavailableErrorCause: unavailable with cause?"}
     K -->|Yes| L["Log message and formatted Cause, return true"]
     K -->|No| M["Return false so Ace renders the error"]
 ```
 
-**Code references:** [StatusCommand](../../commands/status.ts), [active mode query](../../src/active_modes.ts), [Lucid activeBatch](../../src/stores/lucid.ts), [warning formatter](../../src/skipped_mode_reporter.ts), [operations guide](../../docs/guide/operations.md#see-and-end-active-modes).
+**Code references:** [CLI cause handling](../../src/format_error_cause.ts), [StatusCommand](../../commands/status.ts), [active mode query](../../src/active_modes.ts), [Lucid activeBatch](../../src/stores/lucid.ts), [warning formatter](../../src/skipped_mode_reporter.ts), [operations guide](../../docs/guide/operations.md#see-and-end-active-modes).

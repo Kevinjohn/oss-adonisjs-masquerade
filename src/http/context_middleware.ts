@@ -12,7 +12,8 @@ import {
   needsContextToken,
   readContextToken,
 } from './context_protocol.ts'
-import { hasAuthMiddleware, routeGuards, routeMarkers } from '../integration/route_metadata.ts'
+import { hasAuthMiddleware, routeGuards } from '../integration/route_guards.ts'
+import { routeMarkers } from '../integration/route_markers.ts'
 
 /**
  * Register after initialize_auth and before silent_auth on the host router.

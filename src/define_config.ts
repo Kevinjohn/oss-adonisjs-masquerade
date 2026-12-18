@@ -14,7 +14,7 @@ import { isPersistedNamespaceV1, MAX_MODE_SECONDS } from './mode_limits.ts'
 import type { MasqueradeSetupErrorField } from './error_types.ts'
 
 /** One hundred years; a longer window has no prunable cutoff on every supported store. */
-export const MAX_RETENTION_DAYS = 36_500
+const MAX_RETENTION_DAYS = 36_500
 
 /** A configuration whose `authority` and `permissions` are present. */
 export type CompleteMasqueradeConfig<

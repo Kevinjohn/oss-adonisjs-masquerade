@@ -1,6 +1,6 @@
 import { debugLogger, reportObserverError } from '../src/debug.ts'
-import { E_MASQUERADE_PRUNE_PROGRESS, E_MASQUERADE_UNAVAILABLE } from '../src/errors.ts'
-import { formatErrorCause } from '../src/format_error_cause.ts'
+import { E_MASQUERADE_PRUNE_PROGRESS } from '../src/errors.ts'
+import { formatErrorCause, logUnavailableErrorCause } from '../src/format_error_cause.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { pruneMasquerade, DEFAULT_PRUNE_BATCH_SIZE, MAX_PRUNE_BATCH_SIZE } from '../src/prune.ts'
@@ -53,12 +53,6 @@ export default class PruneCommand extends BaseCommand {
       if (cause) this.logger.error(`Cause: ${cause}`)
       return true
     }
-    if (this.error instanceof E_MASQUERADE_UNAVAILABLE && this.error.cause !== undefined) {
-      this.logger.error(this.error.message)
-      const cause = formatErrorCause(this.error.cause)
-      if (cause) this.logger.error(`Cause: ${cause}`)
-      return true
-    }
-    return false
+    return logUnavailableErrorCause(this.error, () => this.logger)
   }
 }
