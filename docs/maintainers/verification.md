@@ -44,9 +44,11 @@ client-state tests under Japa.
 
 For documentation changes, `pnpm docs:build` checks the VitePress site and generated API pages.
 The documentation specs verify exact tracked Markdown paths, heading anchors, navigation, and
-links in packed Markdown. The release workflow verifies that the `checks.yml` push or manual run
-for the exact commit on `main` succeeded before starting the
-[tag, changelog, build, and tarball gate](releasing.md). The docs build remains a separate gate.
+links in packed Markdown. Before dispatching the release workflow, run Code Conventions
+`release-readiness.yml` on `main`, wait for success, and supply its numeric run ID as
+`readiness_run`. The package workflow also requires the exact main-commit `checks.yml` run before
+starting the [tag, changelog and archive gate](releasing.md); it reuses the prepared archive and
+verifies the release asset. The docs build remains a separate gate.
 
 ## Consumer process cleanup
 

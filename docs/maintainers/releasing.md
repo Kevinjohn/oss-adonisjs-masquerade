@@ -9,9 +9,20 @@
    lists the lines left for you, such as the requirement ledger pin history. A Masquerade version
    bump does not select a new Account Kit release automatically.
 3. Merge the PR.
-4. Wait for the `checks.yml` push or manual run on the release commit on `main` to succeed, then run
-   Actions → release → Run workflow on `main`.
+4. Before dispatching `release`, run Code Conventions `release-readiness.yml` on `main`. Set
+   `candidates` to `oss-adonisjs-masquerade`, or to the comma-separated repository slugs for the
+   complete release set. Use optional `proposals` for unpublished consumers. Wait for success. This
+   repository needs a `RELEASE_EVIDENCE_READ` secret containing a token with Actions:read access to
+   Code Conventions only.
+5. Run Actions → release → Run workflow on `main` and set the required numeric `readiness_run`
+   input to the successful readiness run ID.
 
-The release is a GitHub prerelease with the tarball attached; its notes
-carry the install command and the SHA-256. `bash bin/release_check.sh` runs the package gate locally.
-The workflow does not rewrite version-bearing documentation for you.
+The release is a GitHub prerelease with the tarball attached; its notes carry the install command
+and the SHA-256. `bash bin/release_check.sh` runs the package gate locally. The workflow reuses the
+exact candidate archive from readiness, verifies the tag and release asset, and does not repack a
+different candidate. It does not rewrite version-bearing documentation for you.
+
+After every candidate in the release set is published, update the version index in
+`oss-adonisjs-repos`, then run `pnpm verify:published <evidence-directory>` from Code Conventions.
+See the [release candidate verification
+procedure](https://github.com/Kevinjohn/oss-adonisjs-code-conventions#verify-a-release-candidate).

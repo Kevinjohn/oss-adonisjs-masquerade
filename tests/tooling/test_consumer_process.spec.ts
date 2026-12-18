@@ -101,6 +101,10 @@ async function fixture(options: FixtureOptions = {}): Promise<Fixture> {
     await readFile(artifactHelperPath)
   )
   await writeFile(
+    path.join(root, 'bin/helpers/consumer_suite_archives.ts'),
+    await readFile(path.join(repoRoot, 'bin/helpers/consumer_suite_archives.ts'))
+  )
+  await writeFile(
     path.join(root, 'bin/helpers/registry_version.ts'),
     await readFile(registryVersionPath)
   )
