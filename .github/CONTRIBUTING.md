@@ -21,7 +21,7 @@ Every change follows these principles.
   translations, loader or locale setting.
 - **The actor stays authenticated.** Masquerade never logs in as the target, mints a target
   credential or combines actor and target permissions. See the
-  [technical contract](docs/maintainers/design/spec-masquerade.md) for the invariants.
+  [technical contract](../docs/maintainers/design/spec-masquerade.md) for the invariants.
 
 ## Local setup
 
@@ -75,20 +75,19 @@ The _Supported AdonisJS versions_ table in `README.md` mirrors `.github/workflow
 - `tests/` mirrors the source. Shared fixtures live in `tests/helpers/`, specs for `bin/` in
   `tests/tooling/` and type assertions use Japa expect-type in `*_types.spec.ts`.
 
-See the [maintainer source map](docs/maintainers/source-map.md) for module ownership and focused tests.
-[AGENTS.md](AGENTS.md) describes the file responsibility and folder rules.
+See the [maintainer source map](../docs/maintainers/source-map.md) for module ownership and focused tests.
 
 ## Planning files
 
 The accepted product and technical contracts live in
-[`docs/maintainers/design/`](docs/maintainers/design/). Private working plans belong in the local,
+[`docs/maintainers/design/`](../docs/maintainers/design/). Private working plans belong in the local,
 gitignored `plans/` directory; do not commit them.
 
 ## Pull requests
 
 - Keep each pull request focused on one change.
 - Add or update tests. A bug fix should include a test that fails without the fix.
-- Document user-facing changes and add a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md).
+- Document user-facing changes and add a line under `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md).
 - Keep public error codes stable; changing one requires a breaking changelog entry.
 - Write imperative commit messages that describe the change.
 
@@ -100,7 +99,3 @@ A control store for another database is a useful first contribution. The conform
 `@kevinjohn/adonisjs-masquerade/testing` checks a store against the behaviour of the Lucid store, including
 compare-and-swap behaviour with concurrent calls on one store instance; races across independent
 connections need their own tests.
-
-## Code of conduct
-
-Everyone taking part in this project follows the [code of conduct](CODE_OF_CONDUCT.md).
