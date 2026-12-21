@@ -102,7 +102,7 @@ test('the docs workflow inputs build the docs and require a clean tree', ({ asse
       path
     )
   }
-  assert.notProperty(ran(planChangedChecks(changed('SECURITY.md'))), 'docs build')
+  assert.notProperty(ran(planChangedChecks(changed('.github/SECURITY.md'))), 'docs build')
 })
 
 test('deleted files select checks but are never passed to tools', ({ assert }) => {

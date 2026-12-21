@@ -1,14 +1,7 @@
 import { test } from '@japa/runner'
 import { packedFiles } from './helpers/packed_files.ts'
 
-const rootFiles = [
-  'package.json',
-  'README.md',
-  'README-AGENTS.md',
-  'LICENSE.md',
-  'CHANGELOG.md',
-  'SECURITY.md',
-]
+const rootFiles = ['package.json', 'README.md', 'README-AGENTS.md', 'LICENSE.md', 'CHANGELOG.md']
 
 if (process.env.TEST_BUILT_EXPORTS === '1') {
   test('packs only build output and the root release documents', ({ assert }) => {

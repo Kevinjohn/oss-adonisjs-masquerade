@@ -18,7 +18,6 @@
     "!build/bin",
     "!build/tests",
     "README-AGENTS.md",
-    "SECURITY.md",
     "CHANGELOG.md"
   ],
   "main": "build/index.js",

@@ -94,7 +94,7 @@ before `@kevinjohn/adonisjs-masquerade/masquerade_provider` in `adonisrc.ts`). S
 - **Coding agents**: [README-AGENTS.md](README-AGENTS.md) — package invariants, contracts and source
   map.
 - **Project files**: [DECISIONS.md](DECISIONS.md), [CHANGELOG.md](CHANGELOG.md),
-  [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md).
+  [CONTRIBUTING.md](.github/CONTRIBUTING.md), [SECURITY.md](.github/SECURITY.md).
 
 ## Tested against
 
