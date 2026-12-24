@@ -32,7 +32,7 @@ const nativeSource = path.join(repoRoot, 'examples/native-session')
 const overlaySource = path.join(repoRoot, 'examples/account_kit_demo')
 const wiringSource = path.join(helperSource, 'account_kit_host_wiring.ts')
 const kitUrl =
-  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.5/kevinjohn-adonisjs-account-kit-0.17.5.tgz'
+  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.6/kevinjohn-adonisjs-account-kit-0.17.6.tgz'
 const kitSha = 'b0389973e5d6bd286525ef338bf461302791d2e0692854aed981f7b140c46e2e'
 const syntheticKit = Buffer.from('synthetic Account Kit release for isolated launcher tests\n')
 const syntheticSha = createHash('sha256').update(syntheticKit).digest('hex')
@@ -888,7 +888,7 @@ test.group('Account Kit demo launcher', (group) => {
       ),
       1
     )
-    await writeFile(path.join(demo.stateRoot, 'account-kit-0.17.5.tgz'), 'tampered on relaunch')
+    await writeFile(path.join(demo.stateRoot, 'account-kit-0.17.6.tgz'), 'tampered on relaunch')
     const calls = await commandLog(demo)
     const callsBeforeTamper = calls.length
     const tamperedRelaunch = launch(demo, [], cleanup)
@@ -1020,7 +1020,7 @@ test.group('Account Kit demo launcher', (group) => {
     cleanup(() => cleanupFixture(tampered))
     await mkdir(tampered.stateRoot, { recursive: true })
     await writeFile(path.join(tampered.stateRoot, 'recipe.json'), JSON.stringify({ schema: 1 }))
-    await writeFile(path.join(tampered.stateRoot, 'account-kit-0.17.5.tgz'), 'tampered cache')
+    await writeFile(path.join(tampered.stateRoot, 'account-kit-0.17.6.tgz'), 'tampered cache')
     const first = launch(tampered, [], cleanup)
     const firstResult = await exitOf(first)
     assert.equal(firstResult.code, 1, firstResult.text)
@@ -1037,7 +1037,7 @@ test.group('Account Kit demo launcher', (group) => {
     await writeFile(path.join(unmodified.stateRoot, 'recipe.json'), JSON.stringify({ schema: 1 }))
     await copyFile(
       unmodified.releaseBytes,
-      path.join(unmodified.stateRoot, 'account-kit-0.17.5.tgz')
+      path.join(unmodified.stateRoot, 'account-kit-0.17.6.tgz')
     )
     const second = launch(unmodified, [], cleanup)
     const secondResult = await exitOf(second)

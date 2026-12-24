@@ -2,7 +2,12 @@
 
 ## Unreleased
 
+## 0.13.6 - 2026-12-24
+
 - Require Node.js 24.11.1 or later.
+- Use Account Kit `0.17.6` exactly for the optional integration and Account Admission `0.10.6` in the demo.
+- State the exact Node.js floor in the setup, example and contributor guides.
+- Stop shipping `SECURITY.md` in the archive. The security policy is now at `.github/SECURITY.md` in the repository.
 
 ## 0.13.5 - 2026-12-17
 

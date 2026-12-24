@@ -2,11 +2,11 @@ import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export const kitReleaseUrl =
-  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.5/kevinjohn-adonisjs-account-kit-0.17.5.tgz'
+  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.17.6/kevinjohn-adonisjs-account-kit-0.17.6.tgz'
 export const kitReleaseSha256 = 'b0389973e5d6bd286525ef338bf461302791d2e0692854aed981f7b140c46e2e'
 export const admissionReleaseUrl =
-  'https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.10.5/kevinjohn-adonisjs-account-admission-0.10.5.tgz'
-export const kitReleaseVersion = '0.17.5'
+  'https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.10.6/kevinjohn-adonisjs-account-admission-0.10.6.tgz'
+export const kitReleaseVersion = '0.17.6'
 export const kitSourceRevision = '03630ff2e552f5d6ba5e0866630590173062bf7d'
 
 export async function overlay(sourceDir: string, destinationDir: string): Promise<void> {
