@@ -262,9 +262,9 @@ async function fixture(options: FixtureOptions = {}): Promise<Demo> {
   assert.equal((pinnedSource.match(new RegExp(kitSha, 'g')) ?? []).length, 1)
   assert.match(
     pinnedSource,
-    /kitReleaseUrl\s*=\s*'https:\/\/github\.com\/Kevinjohn\/oss-adonisjs-account-kit\/releases\/download\/v0\.17\.5\/kevinjohn-adonisjs-account-kit-0\.17\.5\.tgz'/
+    /kitReleaseUrl\s*=\s*'https:\/\/github\.com\/Kevinjohn\/oss-adonisjs-account-kit\/releases\/download\/v0\.17\.6\/kevinjohn-adonisjs-account-kit-0\.17\.6\.tgz'/
   )
-  assert.match(pinnedSource, new RegExp(`kitReleaseVersion\\s*=\\s*'0\\.17\\.5'`))
+  assert.match(pinnedSource, new RegExp(`kitReleaseVersion\\s*=\\s*'0\\.17\\.6'`))
   assert.match(pinnedSource, new RegExp(`kitReleaseSha256\\s*=\\s*'${kitSha}'`))
   if (options.patchPin !== false) {
     const copiedText = await readFile(copiedWiring, 'utf8')
@@ -1292,9 +1292,9 @@ test.group('Account Kit demo launcher', (group) => {
     assert.equal((source.match(new RegExp(kitSha, 'g')) ?? []).length, 1)
     assert.match(
       source,
-      /kitReleaseUrl\s*=\s*\n\s*'https:\/\/github\.com\/Kevinjohn\/oss-adonisjs-account-kit\/releases\/download\/v0\.17\.5\/kevinjohn-adonisjs-account-kit-0\.17\.5\.tgz'/
+      /kitReleaseUrl\s*=\s*\n\s*'https:\/\/github\.com\/Kevinjohn\/oss-adonisjs-account-kit\/releases\/download\/v0\.17\.6\/kevinjohn-adonisjs-account-kit-0\.17\.6\.tgz'/
     )
-    assert.match(source, /kitReleaseVersion\s*=\s*'0\.17\.5'/)
+    assert.match(source, /kitReleaseVersion\s*=\s*'0\.17\.6'/)
     const demo = await fixture()
     cleanup(() => cleanupFixture(demo))
     demo.env.KIT_DEMO_TEST_RELEASE_URL = 'https://not-the-pinned-release.example.test/file.tgz'
