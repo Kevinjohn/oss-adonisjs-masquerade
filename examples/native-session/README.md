@@ -10,7 +10,7 @@ fictional.
 
 ## One-command demo
 
-Prerequisites: Node.js 24 and pnpm. From the repository root, run:
+Prerequisites: Node.js 24 (24.11.1 or later) and pnpm. From the repository root, run:
 
 ```sh
 nvm use

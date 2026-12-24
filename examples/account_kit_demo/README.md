@@ -6,7 +6,7 @@ authentication, SQLite, and database-backed sessions.
 
 ## Start the demo
 
-From the repository root, use Node.js 24 and pnpm, then install the repository dependencies:
+From the repository root, use Node.js 24 (24.11.1 or later) and pnpm, then install the repository dependencies:
 
 ```sh
 nvm use

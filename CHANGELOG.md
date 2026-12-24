@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require Node.js 24.11.1 or later.
+
 ## 0.13.5 - 2026-12-17
 
 - Use Account Kit `0.17.5` exactly for the optional integration and Account Admission `0.10.5` in the demo.

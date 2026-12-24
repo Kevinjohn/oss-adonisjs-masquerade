@@ -16,11 +16,15 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const launcherPath = path.join(repoRoot, 'bin/demo.ts')
 const currentNode = process.execPath
 
-test('requires Node 24 before demo setup', () => {
-  assert.doesNotThrow(() => assertNodeVersion('24.0.0'))
-  assert.throws(() => assertNodeVersion('25.2.1'), /requires Node\.js 24;/)
-  assert.throws(() => assertNodeVersion('23.11.0'), /requires Node\.js 24;/)
-  assert.throws(() => assertNodeVersion('unknown'), /requires Node\.js 24;/)
+test('requires Node 24, from 24.11.1, before demo setup', () => {
+  for (const version of ['24.11.1', '24.12.0'])
+    assert.doesNotThrow(() => assertNodeVersion(version), version)
+  for (const version of ['24.0.0', '24.10.0', '24.11.0', '25.2.1', '23.11.0', 'unknown'])
+    assert.throws(
+      () => assertNodeVersion(version),
+      /requires Node\.js 24, from 24\.11\.1;/,
+      version
+    )
 }).timeout(30_000)
 
 type FixtureOptions = {
