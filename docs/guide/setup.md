@@ -13,7 +13,7 @@ This guide follows the current checkout. For the published archive, follow the
 
 ## Generate the starter files
 
-Use Node 24 and pnpm. Masquerade is not published to a package registry. The
+Use Node.js 24 (24.11.1 or later) and pnpm. Masquerade is not published to a package registry. The
 `0.13.5` [GitHub release](https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/tag/v0.13.5)
 carries the packed tarball. Install it directly in the AdonisJS application:
 

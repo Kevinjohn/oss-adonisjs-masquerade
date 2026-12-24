@@ -154,7 +154,7 @@ remember-me credentials, mode rows, and audit events while preserving unrelated 
 
 ## Local setup
 
-Prerequisites: Node.js 24 and pnpm. From a clean repository checkout, prepare the package tarball
+Prerequisites: Node.js 24 (24.11.1 or later) and pnpm. From a clean repository checkout, prepare the package tarball
 from this checkout before installing the example, then set up and start the SQLite app:
 
 ```sh

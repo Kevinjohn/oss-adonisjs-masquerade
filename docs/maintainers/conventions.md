@@ -71,7 +71,7 @@ changelog, reuses the exact candidate archive and verifies the release asset. Se
 
 ## Toolchain and checks
 
-Use Node 24 and pnpm. Run repository scripts rather than bare tools. The standard checks are
+Use Node.js 24 (24.11.1 or later) and pnpm. Run repository scripts rather than bare tools. The standard checks are
 `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm quick:test`, `pnpm test:built-exports`, and
 `pnpm test:pg`. `pnpm test` runs the c8-wrapped root suite after its `pretest` lint hook; the
 `checks` workflow runs it in both SQLite and PostgreSQL matrix cells. The packed native-session
