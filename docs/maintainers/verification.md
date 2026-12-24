@@ -1,6 +1,6 @@
 # Verification
 
-Use Node 24 and the pnpm version pinned in `package.json`. Run the repository scripts so the
+Use Node.js 24 (24.11.1 or later) and the pnpm version pinned in `package.json`. Run the repository scripts so the
 same flags apply locally and in CI:
 
 ```sh

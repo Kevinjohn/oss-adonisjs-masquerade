@@ -38,7 +38,7 @@ changelog, reuses the exact candidate archive and verifies the release asset. Se
 - Core depends on explicit ports: `ControlStore`, `NativeAuthority` and `MasqueradePermissions`.
 - Framework and database integrations use narrow subpaths. Root import does not resolve Lucid or
   Account Kit. Lucid supports SQLite and PostgreSQL. Account Kit support is a v1.2 prerelease
-  preview pinned to GitHub release artifact `0.17.5`; public registry publication is separate. The
+  preview pinned to GitHub release artifact `0.17.6`; public registry publication is separate. The
   upstream Core `7.0.0` startup compatibility and the Masquerade floor/latest database and strategy
   matrix are verified. See the [integration guide](../guide/account-kit.md),
   [acceptance evidence](requirement-ledger.md#v12-account-kit-acceptance-t-kit-and-t-kit-http), and
@@ -71,7 +71,7 @@ changelog, reuses the exact candidate archive and verifies the release asset. Se
 
 ## Toolchain and checks
 
-Use Node 24 and pnpm. Run repository scripts rather than bare tools. The standard checks are
+Use Node.js 24 (24.11.1 or later) and pnpm. Run repository scripts rather than bare tools. The standard checks are
 `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm quick:test`, `pnpm test:built-exports`, and
 `pnpm test:pg`. `pnpm test` runs the c8-wrapped root suite after its `pretest` lint hook; the
 `checks` workflow runs it in both SQLite and PostgreSQL matrix cells. The packed native-session

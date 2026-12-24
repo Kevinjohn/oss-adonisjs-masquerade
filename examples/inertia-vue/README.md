@@ -2,7 +2,7 @@
 
 This private AdonisJS 7 application was scaffolded from the official [`adonisjs/starter-kits/inertia-vue`](https://github.com/adonisjs/starter-kits/tree/46d235932e3eb6472a16b740fa0b47b5f69fc6fc/inertia-vue) starter at commit `46d235932e3eb6472a16b740fa0b47b5f69fc6fc`. It uses native session authentication, Lucid SQLite, Inertia with Vue 3, and client rendering with SSR disabled. `pnpm-lock.yaml` records the resolved app dependencies. The package dependency points to a locally packed build of this checkout.
 
-From a clean checkout, use Node 24 and pnpm:
+From a clean checkout, use Node.js 24 (24.11.1 or later) and pnpm:
 
 ```sh
 nvm use
