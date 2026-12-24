@@ -761,11 +761,13 @@ test.group('Account Kit demo launcher', (group) => {
   group.setup(async () => setupSharedRuntime())
   group.teardown(async () => rm(sharedFixtureRoot, { recursive: true, force: true }))
 
-  test('asserts Node 24 and rejects other or unparseable versions', async ({ cleanup }) => {
+  test('asserts Node 24, from 24.11.1, and rejects other or unparseable versions', async ({
+    cleanup,
+  }) => {
     const demo = await fixture()
     cleanup(() => cleanupFixture(demo))
     const source = path.join(demo.root, 'bin/demo_account_kit.ts')
-    const evalSource = `import { assertNodeVersion } from ${JSON.stringify(source)}; assertNodeVersion('24.0.0'); assert.throws(() => assertNodeVersion('23.11.0'), /requires Node.js 24/); assert.throws(() => assertNodeVersion('unknown'), /requires Node.js 24/)`
+    const evalSource = `import { assertNodeVersion } from ${JSON.stringify(source)}; for (const version of ['24.11.1', '24.12.0']) assertNodeVersion(version); for (const version of ['24.0.0', '24.10.0', '24.11.0', '23.11.0', 'unknown']) assert.throws(() => assertNodeVersion(version), /requires Node.js 24, from 24.11.1/)`
     const child = spawn(
       fixtureNode,
       [

@@ -3,12 +3,12 @@
   "description": "Server-side account masquerade for AdonisJS: an operator acts as another account without a target login",
   "version": "0.13.5",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=24.11.1"
   },
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "^24.0.0",
+      "version": "^24.11.1",
       "onFail": "download"
     }
   },

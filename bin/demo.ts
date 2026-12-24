@@ -27,10 +27,10 @@ let interruptedBy: NodeJS.Signals | null = null
 let cleanupPromise: Promise<void> | null = null
 
 export function assertNodeVersion(version: string = process.versions.node): void {
-  const major = Number(version.split('.')[0])
-  if (!Number.isInteger(major) || major !== 24) {
+  const [major, minor, patch] = version.split('.').map(Number)
+  if (major !== 24 || !(minor > 11 || (minor === 11 && patch >= 1))) {
     throw new Error(
-      `The demo requires Node.js 24; found ${version}. Use the version in .nvmrc, then rerun pnpm demo.`
+      `The demo requires Node.js 24, from 24.11.1; found ${version}. Use the version in .nvmrc, then rerun pnpm demo.`
     )
   }
 }

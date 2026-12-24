@@ -17,8 +17,9 @@ const workspace = join(root, 'tmp/account-kit-demo')
 const template = join(root, 'examples/account_kit_demo/.env.example')
 
 export function assertNodeVersion(version = process.versions.node): void {
-  if (Number(version.split('.')[0]) !== 24)
-    throw new Error(`The Account Kit demo requires Node.js 24; found ${version}`)
+  const [major, minor, patch] = version.split('.').map(Number)
+  if (major !== 24 || !(minor > 11 || (minor === 11 && patch >= 1)))
+    throw new Error(`The Account Kit demo requires Node.js 24, from 24.11.1; found ${version}`)
 }
 
 async function portIsFreeOn(host: string, port: number): Promise<boolean> {
