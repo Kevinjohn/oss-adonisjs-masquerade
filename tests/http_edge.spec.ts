@@ -157,7 +157,7 @@ test.group('masquerade HTTP boundary', () => {
       throw new Error('store unavailable')
     }
 
-    await assert.rejects(() => masqueradeEdge.share(ctx))
+    await assert.rejects(() => masqueradeEdge.share(ctx), 'Masquerade is unavailable')
     assert.isEmpty(responseState.headers)
   })
 })

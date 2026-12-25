@@ -40,7 +40,11 @@ test.group('control store lifetime', () => {
     const { state, factory } = stores()
     const lifetime = await ControlStoreLifetime.open(factory, 'test', ['read'], () => 0)
     state.failing = true
-    await assert.rejects(() => lifetime.run((store) => store.read(owner)))
+    await assert.rejects(
+      () => lifetime.run((store) => store.read(owner)),
+      Error,
+      /Peter Parker connection lost/
+    )
     assert.equal(state.opens, 1, 'the failed operation is not retried')
     state.failing = false
     assert.isNull(await lifetime.run((store) => store.read(owner)))
@@ -57,11 +61,19 @@ test.group('control store lifetime', () => {
     let now = 0
     const lifetime = await ControlStoreLifetime.open(factory, 'test', ['read'], () => now)
     state.failing = true
-    await assert.rejects(() => lifetime.run((store) => store.read(owner)))
+    await assert.rejects(
+      () => lifetime.run((store) => store.read(owner)),
+      Error,
+      /Peter Parker connection lost/
+    )
     const [first, second] = await Promise.all([lifetime.current(), lifetime.current()])
     assert.strictEqual(first, second)
     assert.equal(state.opens, 2)
-    await assert.rejects(() => lifetime.run((store) => store.read(owner)))
+    await assert.rejects(
+      () => lifetime.run((store) => store.read(owner)),
+      Error,
+      /Peter Parker connection lost/
+    )
     now += STORE_REOPEN_INTERVAL_MS - 1
     assert.strictEqual(await lifetime.current(), state.created[1], 'too soon to reopen')
     assert.equal(state.opens, 2)
@@ -79,7 +91,11 @@ test.group('control store lifetime', () => {
     const lifetime = await ControlStoreLifetime.open(factory, 'test', ['read'], () => now)
     state.failing = true
     state.failOpen = true
-    await assert.rejects(() => lifetime.run((store) => store.read(owner)))
+    await assert.rejects(
+      () => lifetime.run((store) => store.read(owner)),
+      Error,
+      /Peter Parker connection lost/
+    )
     await assert.rejects(
       () => lifetime.current(),
       // The factory's own error is not exposed.
@@ -95,21 +111,27 @@ test.group('control store lifetime', () => {
   test('a refused input and a failure on a replaced store do not reopen', async ({ assert }) => {
     const { state, factory } = stores()
     const lifetime = await ControlStoreLifetime.open(factory, 'test', ['read'], () => 0)
-    await assert.rejects(() =>
-      lifetime.run(() => Promise.reject(new errors.E_MASQUERADE_INVALID_TRANSITION()))
+    await assert.rejects(
+      () => lifetime.run(() => Promise.reject(new errors.E_MASQUERADE_INVALID_TRANSITION())),
+      errors.E_MASQUERADE_INVALID_TRANSITION
     )
-    await assert.rejects(() =>
-      lifetime.run(() => Promise.reject(new InvalidArgumentsException('Diana Prince')))
+    await assert.rejects(
+      () => lifetime.run(() => Promise.reject(new InvalidArgumentsException('Diana Prince'))),
+      InvalidArgumentsException
     )
     assert.strictEqual(await lifetime.current(), state.created[0])
     const pending = Promise.withResolvers<never>()
     const stale = lifetime.run(() => pending.promise)
     state.failing = true
-    await assert.rejects(() => lifetime.run((store) => store.read(owner)))
+    await assert.rejects(
+      () => lifetime.run((store) => store.read(owner)),
+      Error,
+      /Peter Parker connection lost/
+    )
     state.failing = false
     await lifetime.current()
     pending.reject(new Error('stale failure'))
-    await assert.rejects(() => stale, 'stale failure')
+    await assert.rejects(() => stale, Error, /stale failure/)
     assert.strictEqual(await lifetime.current(), state.created[1])
     assert.equal(state.opens, 2)
   })

@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { assertManagedRouteRegistration } from '../src/account_kit/route_validation.ts'
 import { inspectRouteCoverage } from './helpers/route_coverage.ts'
 import { checkActiveMode } from '../src/active_mode.ts'
@@ -30,18 +31,25 @@ test.group('Account Kit managed route coverage', () => {
       { ...registration.routes[0], method: 'GET' },
       { ...registration.routes[0], path: '/other' },
     ])
-      assert.throws(() => assertManagedRouteRegistration(managed, { routes: [route] }))
-    assert.throws(() =>
-      assertManagedRouteRegistration(
-        { root: [{ ...managed.root[0], methods: ['PATCH', 'DELETE'] }] },
-        registration
+      assert.throws(
+        () => assertManagedRouteRegistration(managed, { routes: [route] }),
+        InvalidArgumentsException
       )
+    assert.throws(
+      () =>
+        assertManagedRouteRegistration(
+          { root: [{ ...managed.root[0], methods: ['PATCH', 'DELETE'] }] },
+          registration
+        ),
+      InvalidArgumentsException
     )
-    assert.throws(() =>
-      assertManagedRouteRegistration(
-        { api: [{ ...managed.root[0], name: 'accountKit.unregistered' }] },
-        registration
-      )
+    assert.throws(
+      () =>
+        assertManagedRouteRegistration(
+          { api: [{ ...managed.root[0], name: 'accountKit.unregistered' }] },
+          registration
+        ),
+      InvalidArgumentsException
     )
     assert.throws(() => assertManagedRouteRegistration({ root: [] }, registration), 'not mounted')
     assert.throws(

@@ -8,91 +8,94 @@ import { requestContext } from './helpers/http_context.ts'
 import { handleWithDefaultExceptionHandler } from './helpers/exception_handler.ts'
 import MasqueradeContextMiddleware from '../src/http/context_middleware.ts'
 
-test('a fixed-seed lifecycle sequence preserves the active-row and context invariant', async ({
-  assert,
-}) => {
-  const f = fixture()
-  const service = await f.create()
-  let seed = 0x5eed
-  let activeToken: string | undefined
-  const operations = ['start', 'resolve', 'stop', 'enforce'] as const
-  const covered = new Set<string>()
+test(
+  'a fixed-seed lifecycle sequence preserves the active-row and context invariant (seed {$self})'
+)
+  .with([0x5eed, 0xdec3, 0xdec0])
+  .run(async ({ assert }, initialSeed) => {
+    const covered = new Set<string>()
+    const operations = ['start', 'resolve', 'stop', 'enforce'] as const
 
-  for (let step = 0; step < 32; step++) {
-    seed = (seed * 1664525 + 1013904223) >>> 0
-    const operation = operations[(seed >>> 16) % operations.length]
-    covered.add(`${activeToken ? 'active' : 'idle'}:${operation}`)
+    const f = fixture()
+    const service = await f.create()
+    let seed = initialSeed
+    let activeToken: string | undefined
+    for (let step = 0; step < 32; step++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      const message = `seed ${initialSeed}, step ${step}`
+      const operation = operations[(seed >>> 16) % operations.length]
+      covered.add(`${activeToken ? 'active' : 'idle'}:${operation}`)
 
-    if (operation === 'start') {
-      const current = await service.status({})
-      const result = await errorCode(() =>
-        service.start(
-          {},
-          { targetId: 'b', reason: 'sequence', expectedContext: current.contextToken }
+      if (operation === 'start') {
+        const current = await service.status({})
+        const result = await errorCode(() =>
+          service.start(
+            {},
+            { targetId: 'b', reason: 'sequence', expectedContext: current.contextToken }
+          )
         )
-      )
-      if (activeToken) {
-        assert.equal(result, 'E_MASQUERADE_ALREADY_ACTIVE')
+        if (activeToken) {
+          assert.equal(result, 'E_MASQUERADE_ALREADY_ACTIVE')
+        } else {
+          assert.equal(result, 'NO_ERROR')
+          const started = await service.status({})
+          activeToken = started.contextToken
+        }
+      } else if (operation === 'enforce') {
+        const current = await service.status({})
+        const before = await f.store.read(f.owner)
+        const eventCount = f.store.events.length
+        const { ctx, responseState } = requestContext(f, {
+          body: { _masqueradeContext: current.contextToken },
+        })
+        let continued = false
+        await handleWithDefaultExceptionHandler(ctx, () =>
+          new MasqueradeContextMiddleware().handle(ctx, async () => {
+            continued = true
+          })
+        )
+        assert.equal(continued, !activeToken, `${message}: write access`)
+        if (activeToken) {
+          assert.equal(responseState.status, 403, `${message}: refusal status`)
+          assert.deepEqual(responseState.json, {
+            errors: [
+              {
+                code: 'E_MASQUERADE_ACTION_BLOCKED',
+                message: 'Action is blocked while masquerading',
+                blockedBy: 'view_only',
+              },
+            ],
+          })
+          assert.deepEqual(await f.store.read(f.owner), before, `${message}: refused write state`)
+          assert.equal(f.store.events.length, eventCount, `${message}: refused write audit`)
+        }
+      } else if (operation === 'stop') {
+        const current = await service.status({})
+        await service.stop({}, { expectedContext: current.contextToken })
+        activeToken = undefined
       } else {
-        assert.equal(result, 'NO_ERROR')
-        const started = await service.status({})
-        activeToken = started.contextToken
+        const resolved = await service.resolve({})
+        assert.equal(resolved.effectiveId, activeToken ? 'b' : 'a')
       }
-    } else if (operation === 'enforce') {
-      const current = await service.status({})
-      const before = await f.store.read(f.owner)
-      const eventCount = f.store.events.length
-      const { ctx, responseState } = requestContext(f, {
-        body: { _masqueradeContext: current.contextToken },
-      })
-      let continued = false
-      await handleWithDefaultExceptionHandler(ctx, () =>
-        new MasqueradeContextMiddleware().handle(ctx, async () => {
-          continued = true
-        })
-      )
-      assert.equal(continued, !activeToken, `step ${step}: write access`)
-      if (activeToken) {
-        assert.equal(responseState.status, 403, `step ${step}: refusal status`)
-        assert.deepEqual(responseState.json, {
-          errors: [
-            {
-              code: 'E_MASQUERADE_ACTION_BLOCKED',
-              message: 'Action is blocked while masquerading',
-              blockedBy: 'view_only',
-            },
-          ],
-        })
-        assert.deepEqual(await f.store.read(f.owner), before, `step ${step}: refused write state`)
-        assert.equal(f.store.events.length, eventCount, `step ${step}: refused write audit`)
-      }
-    } else if (operation === 'stop') {
-      const current = await service.status({})
-      await service.stop({}, { expectedContext: current.contextToken })
-      activeToken = undefined
-    } else {
-      const resolved = await service.resolve({})
-      assert.equal(resolved.effectiveId, activeToken ? 'b' : 'a')
-    }
 
-    const status = await service.status({})
-    const row = await f.store.read(f.owner)
-    assert.equal(status.isMasquerading, activeToken !== undefined, `step ${step}: status`)
-    assert.equal(row?.state === 'active', activeToken !== undefined, `step ${step}: stored state`)
-    if (activeToken) assert.equal(status.contextToken, activeToken, `step ${step}: context`)
-  }
-  assert.includeMembers(
-    [...covered],
-    [
-      'idle:start',
-      'idle:enforce',
-      'active:start',
-      'active:enforce',
-      'active:stop',
-      'active:resolve',
-    ]
-  )
-})
+      const status = await service.status({})
+      const row = await f.store.read(f.owner)
+      assert.equal(status.isMasquerading, activeToken !== undefined, `${message}: status`)
+      assert.equal(row?.state === 'active', activeToken !== undefined, `${message}: stored state`)
+      if (activeToken) assert.equal(status.contextToken, activeToken, `${message}: context`)
+    }
+    assert.includeMembers(
+      [...covered],
+      [
+        'idle:start',
+        'idle:enforce',
+        'active:start',
+        'active:enforce',
+        'active:stop',
+        'active:resolve',
+      ]
+    )
+  })
 
 test('starts, rejects nesting, stops and preserves idle revisions', async ({ assert }) => {
   const store = new MemoryControlStore()

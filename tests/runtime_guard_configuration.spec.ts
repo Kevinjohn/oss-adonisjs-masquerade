@@ -355,7 +355,7 @@ test('an invalid route guard selection logs its reason once per request', async 
     message: 'Masquerade cannot select one actor guard for the route',
   }
   assert.deepEqual(logged, [entry])
-  assert.throws(() => runtime.selectGuard(request() as never))
+  assert.throws(() => runtime.selectGuard(request() as never), 'Masquerade is unavailable')
   assert.deepEqual(logged, [entry, entry])
 })
 
