@@ -308,7 +308,10 @@ test.group('Lucid control store', () => {
         { ...end.event, reason: 'start-only' },
       ]) {
         const command = { ...end, event }
-        await assert.rejects(() => f.other.compareAndSet(command), 'Masquerade is unavailable')
+        await assert.rejects(
+          () => f.other.compareAndSet(command),
+          errors.E_MASQUERADE_INVALID_TRANSITION
+        )
         assert.deepEqual(await f.store.read(start.owner), start.next)
         assert.lengthOf(await f.client.from('masquerade_events'), 1)
       }

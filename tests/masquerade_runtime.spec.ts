@@ -112,7 +112,7 @@ test('provider binds a singleton real runtime and native emitter error handling 
     sql.store.read = async () => {
       throw new Error('private database failure')
     }
-    await assert.rejects(() => runtime.service.status(ctx), 'Masquerade is unavailable')
+    await assert.rejects(() => runtime.service.status(ctx), errors.E_MASQUERADE_STORE_UNAVAILABLE)
     await new Promise((resolve) => setImmediate(resolve))
     assert.lengthOf(logs, 3)
     assert.equal((logs[2] as { code: string }).code, 'E_MASQUERADE_UNAVAILABLE')

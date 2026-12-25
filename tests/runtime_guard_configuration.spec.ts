@@ -1,3 +1,4 @@
+import { errors } from '../index.ts'
 import { defineConfig } from '../src/define_config.ts'
 import { NativeAdapter } from '../src/integration/native_adapter.ts'
 import { test } from '@japa/runner'
@@ -355,7 +356,7 @@ test('an invalid route guard selection logs its reason once per request', async 
     message: 'Masquerade cannot select one actor guard for the route',
   }
   assert.deepEqual(logged, [entry])
-  assert.throws(() => runtime.selectGuard(request() as never), 'Masquerade is unavailable')
+  assert.throws(() => runtime.selectGuard(request() as never), errors.E_MASQUERADE_GUARD_WIRING)
   assert.deepEqual(logged, [entry, entry])
 })
 

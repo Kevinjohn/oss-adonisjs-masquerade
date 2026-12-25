@@ -1,3 +1,4 @@
+import { errors } from '../index.ts'
 import { test } from '@japa/runner'
 import { errors as authErrors } from '@adonisjs/auth'
 import { fixture } from './helpers/core.ts'
@@ -157,7 +158,7 @@ test.group('masquerade HTTP boundary', () => {
       throw new Error('store unavailable')
     }
 
-    await assert.rejects(() => masqueradeEdge.share(ctx), 'Masquerade is unavailable')
+    await assert.rejects(() => masqueradeEdge.share(ctx), errors.E_MASQUERADE_STORE_UNAVAILABLE)
     assert.isEmpty(responseState.headers)
   })
 })
