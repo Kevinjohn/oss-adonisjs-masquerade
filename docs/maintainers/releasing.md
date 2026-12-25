@@ -6,8 +6,10 @@
    exact version. Review version-bearing contributor and integration instructions in the same
    branch. To move to another Account Kit release, run `pnpm bump:account-kit <version>`: it
    rewrites the URL, exact peer, lockfile entries, demo checksum and source commit together, and
-   lists the lines left for you, such as the requirement ledger pin history. A Masquerade version
-   bump does not select a new Account Kit release automatically.
+   lists the lines left for you, such as the requirement ledger pin history. If that Account Kit
+   release is not published yet, the first run sets only the version and URL; run the same command
+   again after publication to set the checksum, integrity and commit. A Masquerade version bump does
+   not select a new Account Kit release automatically.
 3. Merge the PR.
 4. Before dispatching `release`, run Code Conventions `release-readiness.yml` on `main`. Set
    `candidates` to `oss-adonisjs-masquerade`, or to the comma-separated repository slugs for the

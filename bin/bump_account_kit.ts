@@ -7,20 +7,26 @@
  * requirement ledger's pin history stay as written; the script lists the lines that still name the
  * old version so they can be updated by hand. It also lists guide and README lines that name any
  * other Account Kit release, which a plain version rewrite cannot reach.
+ *
+ * Run it twice when the target is not published yet, as in a coordinated release. The first run
+ * writes the version and URL. The second, after publication, writes the checksum, integrity and
+ * source commit.
  */
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
+import { isDeepStrictEqual, promisify } from 'node:util'
 import {
   type KitRelease,
   kitPackage,
   kitReleaseUrl,
   kitRepository,
   isKitVersionedDoc,
+  recordedRelease,
   rewriteFor,
   staleKitVersions,
+  unpublishedRelease,
 } from './helpers/account_kit_bump.ts'
 
 const run = promisify(execFile)
@@ -30,9 +36,11 @@ async function git(args: string[], cwd?: string): Promise<string> {
   return stdout
 }
 
-async function fetchRelease(version: string): Promise<KitRelease> {
+/** Reads a published release, or returns `undefined` when it does not exist yet. */
+async function fetchRelease(version: string): Promise<KitRelease | undefined> {
   const url = kitReleaseUrl(version)
   const response = await fetch(url)
+  if (response.status === 404) return undefined
   if (!response.ok) throw new Error(`Cannot download ${url}: HTTP ${response.status}`)
   const bytes = Buffer.from(await response.arrayBuffer())
 
@@ -84,11 +92,7 @@ if (typeof peer !== 'string' || !/^\d+\.\d+\.\d+$/.test(peer)) {
   process.exit(1)
 }
 const current = peer
-if (current === target) {
-  console.log(`Already on Account Kit ${target}.`)
-  process.exit(0)
-}
-if (manifest.version === current || manifest.version === target) {
+if (current !== target && (manifest.version === current || manifest.version === target)) {
   console.error(
     `This package's own version ${manifest.version} matches an Account Kit version; rewrite by hand.`
   )
@@ -101,7 +105,25 @@ if (manifest.version === current || manifest.version === target) {
   process.exit(1)
 }
 
-const [from, to] = await Promise.all([fetchRelease(current), fetchRelease(target)])
+const published = await fetchRelease(target)
+const from =
+  current === target
+    ? recordedRelease(
+        target,
+        await readFile(join(root, 'pnpm-lock.yaml'), 'utf8'),
+        await readFile(join(root, 'bin/helpers/account_kit_host_wiring.ts'), 'utf8')
+      )
+    : await fetchRelease(current)
+if (!from) throw new Error(`Account Kit ${current} is not published.`)
+if (current === target && !published) {
+  console.error(`Account Kit ${target} is not published yet. Run this again once it is.`)
+  process.exit(1)
+}
+const to = published ?? unpublishedRelease(from, target)
+if (isDeepStrictEqual(from, to)) {
+  console.log(`Already on Account Kit ${target}.`)
+  process.exit(0)
+}
 
 const changed: string[] = []
 const tracked = await git(['ls-files', '-z'], root)
@@ -120,24 +142,34 @@ for (const path of tracked.split('\0').filter(Boolean)) {
 }
 
 console.log(`Account Kit ${from.version} -> ${to.version}`)
-console.log(`  SHA-256  ${to.sha256}`)
-console.log(`  commit   ${to.revision}`)
+if (published) {
+  console.log(`  SHA-256  ${to.sha256}`)
+  console.log(`  commit   ${to.revision}`)
+} else {
+  console.log(
+    `  ${to.version} is not published yet, so its checksum, integrity and commit are not set.`
+  )
+  console.log(`  Run pnpm bump:account-kit ${to.version} again once it is published.`)
+}
 console.log(`Rewrote ${changed.length} files.`)
 
 const oldVersion = `(^|[^0-9.])${from.version.replaceAll('.', '\\.')}([^0-9]|$)`
-const leftovers = await git(
-  [
-    'grep',
-    '-n',
-    '-E',
-    oldVersion,
-    '--',
-    '.',
-    ':(exclude,glob)**/CHANGELOG.md',
-    ':(exclude,glob)**/pnpm-lock.yaml',
-  ],
-  root
-).catch(() => '')
+const leftovers =
+  from.version === to.version
+    ? ''
+    : await git(
+        [
+          'grep',
+          '-n',
+          '-E',
+          oldVersion,
+          '--',
+          '.',
+          ':(exclude,glob)**/CHANGELOG.md',
+          ':(exclude,glob)**/pnpm-lock.yaml',
+        ],
+        root
+      ).catch(() => '')
 if (leftovers) {
   console.log(`\nStill naming ${from.version} (update by hand where it is not history):`)
   console.log(leftovers.trimEnd())
