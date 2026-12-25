@@ -94,6 +94,29 @@ export function rewriteText(text: string, from: KitRelease, to: KitRelease): str
   return replaceVersion(result, from.version, to.version)
 }
 
+/**
+ * The facts to write for a release that is not published yet. Only its version and URL are known;
+ * the checksum, integrity and commit stay as they are until the bump runs again after publication.
+ */
+export function unpublishedRelease(from: KitRelease, version: string): KitRelease {
+  return { ...from, version, url: kitReleaseUrl(version) }
+}
+
+/** Reads the facts a checkout records for `version`, which may still describe an older archive. */
+export function recordedRelease(version: string, lockfile: string, wiring: string): KitRelease {
+  const url = kitReleaseUrl(version)
+  const integrity = lockfile.match(
+    new RegExp(`integrity: ([^,}\\s]+), tarball: ${escapeRegExp(url)}}`)
+  )?.[1]
+  const sha256 = wiring.match(/kitReleaseSha256\s*=\s*'([a-f0-9]{64})'/)?.[1]
+  const revision = wiring.match(/kitSourceRevision\s*=\s*'([a-f0-9]{40})'/)?.[1]
+  if (!integrity || !sha256 || !revision)
+    throw new Error(
+      `Cannot read the recorded Account Kit ${version} checksum, integrity or commit.`
+    )
+  return { version, url, integrity, sha256, revision }
+}
+
 /** User-facing pages whose every Account Kit version must equal the declared peer. */
 export function isKitVersionedDoc(path: string): boolean {
   return /^docs\/guide\/[^/]+\.md$/.test(path) || /^README[^/]*\.md$/.test(path)
