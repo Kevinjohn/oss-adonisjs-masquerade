@@ -4,6 +4,9 @@ import { createMasqueradeService, errors } from '../index.ts'
 import { MemoryControlStore } from '../src/testing/main.ts'
 import type { AuditOutcomeCode, EventKind } from '../src/types.ts'
 import { fixture, errorCode } from './helpers/core.ts'
+import { requestContext } from './helpers/http_context.ts'
+import { handleWithDefaultExceptionHandler } from './helpers/exception_handler.ts'
+import MasqueradeContextMiddleware from '../src/http/context_middleware.ts'
 
 test('a fixed-seed lifecycle sequence preserves the active-row and context invariant', async ({
   assert,
@@ -12,7 +15,7 @@ test('a fixed-seed lifecycle sequence preserves the active-row and context invar
   const service = await f.create()
   let seed = 0x5eed
   let activeToken: string | undefined
-  const operations = ['start', 'resolve', 'stop'] as const
+  const operations = ['start', 'resolve', 'stop', 'enforce'] as const
 
   for (let step = 0; step < 24; step++) {
     seed = (seed * 1664525 + 1013904223) >>> 0
@@ -33,6 +36,33 @@ test('a fixed-seed lifecycle sequence preserves the active-row and context invar
         const started = await service.status({})
         activeToken = started.contextToken
       }
+    } else if (operation === 'enforce') {
+      assert.isDefined(activeToken, `step ${step}: enforcement requires active view mode`)
+      const current = await service.status({})
+      const before = await f.store.read(f.owner)
+      const eventCount = f.store.events.length
+      const { ctx, responseState } = requestContext(f, {
+        body: { _masqueradeContext: current.contextToken },
+      })
+      let continued = false
+      await handleWithDefaultExceptionHandler(ctx, () =>
+        new MasqueradeContextMiddleware().handle(ctx, async () => {
+          continued = true
+        })
+      )
+      assert.isFalse(continued, `step ${step}: view mode refuses a write request`)
+      assert.equal(responseState.status, 403, `step ${step}: refusal status`)
+      assert.deepEqual(responseState.json, {
+        errors: [
+          {
+            code: 'E_MASQUERADE_ACTION_BLOCKED',
+            message: 'Action is blocked while masquerading',
+            blockedBy: 'view_only',
+          },
+        ],
+      })
+      assert.deepEqual(await f.store.read(f.owner), before, `step ${step}: refused write state`)
+      assert.equal(f.store.events.length, eventCount, `step ${step}: refused write audit`)
     } else if (operation === 'stop') {
       const current = await service.status({})
       await service.stop({}, { expectedContext: current.contextToken })
