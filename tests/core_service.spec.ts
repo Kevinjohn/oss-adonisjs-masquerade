@@ -16,10 +16,12 @@ test('a fixed-seed lifecycle sequence preserves the active-row and context invar
   let seed = 0x5eed
   let activeToken: string | undefined
   const operations = ['start', 'resolve', 'stop', 'enforce'] as const
+  const covered = new Set<string>()
 
-  for (let step = 0; step < 24; step++) {
+  for (let step = 0; step < 32; step++) {
     seed = (seed * 1664525 + 1013904223) >>> 0
-    const operation = operations[seed % operations.length]
+    const operation = operations[(seed >>> 16) % operations.length]
+    covered.add(`${activeToken ? 'active' : 'idle'}:${operation}`)
 
     if (operation === 'start') {
       const current = await service.status({})
@@ -37,7 +39,6 @@ test('a fixed-seed lifecycle sequence preserves the active-row and context invar
         activeToken = started.contextToken
       }
     } else if (operation === 'enforce') {
-      assert.isDefined(activeToken, `step ${step}: enforcement requires active view mode`)
       const current = await service.status({})
       const before = await f.store.read(f.owner)
       const eventCount = f.store.events.length
@@ -50,19 +51,21 @@ test('a fixed-seed lifecycle sequence preserves the active-row and context invar
           continued = true
         })
       )
-      assert.isFalse(continued, `step ${step}: view mode refuses a write request`)
-      assert.equal(responseState.status, 403, `step ${step}: refusal status`)
-      assert.deepEqual(responseState.json, {
-        errors: [
-          {
-            code: 'E_MASQUERADE_ACTION_BLOCKED',
-            message: 'Action is blocked while masquerading',
-            blockedBy: 'view_only',
-          },
-        ],
-      })
-      assert.deepEqual(await f.store.read(f.owner), before, `step ${step}: refused write state`)
-      assert.equal(f.store.events.length, eventCount, `step ${step}: refused write audit`)
+      assert.equal(continued, !activeToken, `step ${step}: write access`)
+      if (activeToken) {
+        assert.equal(responseState.status, 403, `step ${step}: refusal status`)
+        assert.deepEqual(responseState.json, {
+          errors: [
+            {
+              code: 'E_MASQUERADE_ACTION_BLOCKED',
+              message: 'Action is blocked while masquerading',
+              blockedBy: 'view_only',
+            },
+          ],
+        })
+        assert.deepEqual(await f.store.read(f.owner), before, `step ${step}: refused write state`)
+        assert.equal(f.store.events.length, eventCount, `step ${step}: refused write audit`)
+      }
     } else if (operation === 'stop') {
       const current = await service.status({})
       await service.stop({}, { expectedContext: current.contextToken })
@@ -78,6 +81,17 @@ test('a fixed-seed lifecycle sequence preserves the active-row and context invar
     assert.equal(row?.state === 'active', activeToken !== undefined, `step ${step}: stored state`)
     if (activeToken) assert.equal(status.contextToken, activeToken, `step ${step}: context`)
   }
+  assert.includeMembers(
+    [...covered],
+    [
+      'idle:start',
+      'idle:enforce',
+      'active:start',
+      'active:enforce',
+      'active:stop',
+      'active:resolve',
+    ]
+  )
 })
 
 test('starts, rejects nesting, stops and preserves idle revisions', async ({ assert }) => {
