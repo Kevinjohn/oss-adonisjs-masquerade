@@ -3,6 +3,52 @@ import { test } from '@japa/runner'
 import { createMasqueradeService, errors } from '../index.ts'
 import { MemoryControlStore } from '../src/testing/main.ts'
 import type { AuditOutcomeCode, EventKind } from '../src/types.ts'
+import { fixture, errorCode } from './helpers/core.ts'
+
+test('a fixed-seed lifecycle sequence preserves the active-row and context invariant', async ({
+  assert,
+}) => {
+  const f = fixture()
+  const service = await f.create()
+  let seed = 0x5eed
+  let activeToken: string | undefined
+  const operations = ['start', 'resolve', 'stop'] as const
+
+  for (let step = 0; step < 24; step++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    const operation = operations[seed % operations.length]
+
+    if (operation === 'start') {
+      const current = await service.status({})
+      const result = await errorCode(() =>
+        service.start(
+          {},
+          { targetId: 'b', reason: 'sequence', expectedContext: current.contextToken }
+        )
+      )
+      if (activeToken) {
+        assert.equal(result, 'E_MASQUERADE_ALREADY_ACTIVE')
+      } else {
+        assert.equal(result, 'NO_ERROR')
+        const started = await service.status({})
+        activeToken = started.contextToken
+      }
+    } else if (operation === 'stop') {
+      const current = await service.status({})
+      await service.stop({}, { expectedContext: current.contextToken })
+      activeToken = undefined
+    } else {
+      const resolved = await service.resolve({})
+      assert.equal(resolved.effectiveId, activeToken ? 'b' : 'a')
+    }
+
+    const status = await service.status({})
+    const row = await f.store.read(f.owner)
+    assert.equal(status.isMasquerading, activeToken !== undefined, `step ${step}: status`)
+    assert.equal(row?.state === 'active', activeToken !== undefined, `step ${step}: stored state`)
+    if (activeToken) assert.equal(status.contextToken, activeToken, `step ${step}: context`)
+  }
+})
 
 test('starts, rejects nesting, stops and preserves idle revisions', async ({ assert }) => {
   const store = new MemoryControlStore()
@@ -52,8 +98,6 @@ test('starts, rejects nesting, stops and preserves idle revisions', async ({ ass
     ['started', 'start_denied', 'stopped', 'control_noop']
   )
 })
-
-import { fixture, errorCode } from './helpers/core.ts'
 
 test('start persists bounded reason and hashes; projections and observers expose only safe fields', async ({
   assert,
