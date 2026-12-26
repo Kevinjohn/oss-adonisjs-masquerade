@@ -10,13 +10,13 @@ Use these notes to assess Masquerade and protect its guarantees. Human overview:
 ## Requirements
 
 Core 7, Auth 10; Lucid 22.4.2+ for the Lucid store; Session 8.1+ for session auth. Optional: Bouncer 4,
-Japa API client 3.2.1+ and Account Kit 0.17.6. Require `canMasquerade`; `canEdit` and `canUseRequest` are
+Japa API client 3.2.1+ and Account Kit 0.18.0. Require `canMasquerade`; `canEdit` and `canUseRequest` are
 optional.
 
 ## Install
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/download/v0.13.6/kevinjohn-adonisjs-masquerade-0.13.6.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-masquerade/releases/download/v0.13.7/kevinjohn-adonisjs-masquerade-0.13.7.tgz
 node ace configure @kevinjohn/adonisjs-masquerade --namespace=my_app --guard=web
 ```
 
