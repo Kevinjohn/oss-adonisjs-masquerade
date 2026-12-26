@@ -38,15 +38,17 @@ test('every relative Markdown link points at a tracked path', async ({ assert })
   assert.deepEqual(broken, [])
 })
 
-test('Markdown links map source paths to published Astro routes', async ({ assert }) => {
+test('siteHref maps Markdown links to Astro routes before the static build moves section pages', async ({
+  assert,
+}) => {
   const { siteHref } = await import(pathToFileURL(join(repoRoot, 'docs/src/site.mjs')).href)
   assert.equal(
-    siteHref('guide/getting-started.md', '../reference/README.md#overview'),
-    '/oss-adonisjs-masquerade/reference.html#overview'
+    siteHref('guide/getting-started.md', '../reference/README.md#supported-package-imports'),
+    '/oss-adonisjs-masquerade/reference.html#supported-package-imports'
   )
   assert.equal(
-    siteHref('guide/getting-started.md', './route-report.md#overview'),
-    '/oss-adonisjs-masquerade/guide/route-report.html#overview'
+    siteHref('guide/getting-started.md', './route-report.md#coverage-labels'),
+    '/oss-adonisjs-masquerade/guide/route-report.html#coverage-labels'
   )
 })
 
