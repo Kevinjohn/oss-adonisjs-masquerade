@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, posix } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { test } from '@japa/runner'
 import { packedFiles } from './helpers/packed_files.ts'
 import { repoRoot, trackedMarkdown } from './helpers/tracked_markdown.ts'
@@ -35,6 +36,18 @@ test('every relative Markdown link points at a tracked path', async ({ assert })
   }
   assert.isAbove(checked, 0)
   assert.deepEqual(broken, [])
+})
+
+test('Markdown links map source paths to published Astro routes', async ({ assert }) => {
+  const { siteHref } = await import(pathToFileURL(join(repoRoot, 'docs/src/site.mjs')).href)
+  assert.equal(
+    siteHref('guide/getting-started.md', '../reference/README.md#overview'),
+    '/oss-adonisjs-masquerade/reference.html#overview'
+  )
+  assert.equal(
+    siteHref('guide/getting-started.md', './route-report.md#overview'),
+    '/oss-adonisjs-masquerade/guide/route-report.html#overview'
+  )
 })
 
 test('every link to this repository on main points at a tracked path', async ({ assert }) => {
@@ -94,30 +107,26 @@ test('every anchor in a relative Markdown link names a heading', async ({ assert
   assert.deepEqual(broken, [])
 })
 
-test('guide navigation points to existing guide pages and sections', async ({ assert }) => {
-  const navigation = await readFile(join(repoRoot, 'docs/.vitepress/navigation.ts'), 'utf8')
-  const links = [...navigation.matchAll(/link:\s*'([^']+)'/g)].map(([, link]) => link)
-  const guideLinks = links.filter((link) => link.startsWith('/guide/'))
+test('sidebar entries point to existing guide pages', async ({ assert }) => {
+  const navigation = await readFile(join(repoRoot, 'docs/src/sidebar.mjs'), 'utf8')
+  const guideLinks = [...navigation.matchAll(/"?slug"?\s*:\s*["']([^"']+)["']/g)].map(
+    ([, slug]) => slug
+  )
   const missing: string[] = []
 
-  for (const link of guideLinks) {
-    const [route, anchor] = link.split('#')
-    const document = `docs${route}.md`
-    if (!existsSync(join(repoRoot, document))) {
-      missing.push(link)
-      continue
-    }
-    const anchors = await headingAnchors(document)
-    if (anchor && !anchors.has(anchor)) missing.push(link)
+  for (const slug of guideLinks) {
+    if (slug === 'reference/api') continue
+    const candidates = [`docs/${slug}.md`, `docs/${slug}/index.md`, `docs/${slug}/README.md`]
+    if (!candidates.some((document) => existsSync(join(repoRoot, document)))) missing.push(slug)
   }
 
-  assert.include(guideLinks, '/guide/getting-started')
-  assert.include(guideLinks, '/guide/troubleshooting')
-  assert.include(guideLinks, '/guide/route-report')
-  assert.include(guideLinks, '/guide/custom-authorities')
-  assert.include(guideLinks, '/guide/custom-stores')
-  assert.include(guideLinks, '/guide/operations')
-  assert.include(guideLinks, '/guide/clients/edge')
+  assert.include(guideLinks, 'guide/getting-started')
+  assert.include(guideLinks, 'guide/troubleshooting')
+  assert.include(guideLinks, 'guide/route-report')
+  assert.include(guideLinks, 'guide/custom-authorities')
+  assert.include(guideLinks, 'guide/custom-stores')
+  assert.include(guideLinks, 'guide/operations')
+  assert.include(guideLinks, 'guide/clients/edge')
   assert.deepEqual(missing, [])
 })
 

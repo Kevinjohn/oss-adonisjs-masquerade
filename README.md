@@ -88,7 +88,7 @@ before `@kevinjohn/adonisjs-masquerade/masquerade_provider` in `adonisrc.ts`). S
 
 ## Where to go next
 
-- **Docs site**: [kevinjohn.github.io/oss-adonisjs-masquerade](https://kevinjohn.github.io/oss-adonisjs-masquerade/) ([getting started](docs/guide/getting-started.md), [setup](docs/guide/setup.md), [usage](docs/guide/usage.md), [Account Kit integration](docs/guide/account-kit.md), [security model](docs/guide/security.md), [recipes](docs/recipes/index.md), [API reference](docs/reference/README.md)).
+- **Searchable docs**: [kevinjohn.github.io/oss-adonisjs-masquerade](https://kevinjohn.github.io/oss-adonisjs-masquerade/) ([getting started](docs/guide/getting-started.md), [setup](docs/guide/setup.md), [usage](docs/guide/usage.md), [Account Kit integration](docs/guide/account-kit.md), [security model](docs/guide/security.md), [recipes](docs/recipes/index.md), [API reference](docs/reference/README.md)).
 - **User stories**: [user-stories/README.md](user-stories/README.md) — source-reviewed start/stop,
   guard resolution, mutation gating and Mermaid diagrams.
 - **Coding agents**: [README-AGENTS.md](README-AGENTS.md) — package invariants, contracts and source

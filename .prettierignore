@@ -11,3 +11,5 @@ docs/reference/api/
 # are formatted by hand
 *.edge
 docs/guide/clients/edge.md
+docs/dist/
+docs/.astro/
