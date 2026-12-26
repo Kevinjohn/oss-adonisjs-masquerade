@@ -1,3 +1,4 @@
+import { errors } from '../index.ts'
 import { test } from '@japa/runner'
 import { createHash, randomUUID } from 'node:crypto'
 import { RuntimeException } from '@adonisjs/core/exceptions'
@@ -221,7 +222,10 @@ test('the upgrade keeps v0.11 rows and lets the store read, start, stop and expi
     const reused = transition(3, 'idle-operator')
     reused.next.modeId = endedModeId
     reused.event.modeId = endedModeId
-    await assert.rejects(() => f.store.compareAndSet(reused))
+    await assert.rejects(
+      () => f.store.compareAndSet(reused),
+      errors.E_MASQUERADE_INVALID_TRANSITION
+    )
 
     const started = transition(3, 'idle-operator')
     const stop = endingTransition(activeRow, 'stopped', '2026-01-01T00:05:00.000Z')
@@ -254,7 +258,10 @@ test('the store cannot start from a v0.11 idle row before the upgrade', async ({
   const f = await sqlFixture({ createTables: false })
   try {
     await createV011Tables(f)
-    await assert.rejects(() => f.store.compareAndSet(transition(3, 'idle-operator')))
+    await assert.rejects(
+      () => f.store.compareAndSet(transition(3, 'idle-operator')),
+      errors.E_MASQUERADE_INVALID_MODE_ROW
+    )
   } finally {
     await f.cleanup()
   }

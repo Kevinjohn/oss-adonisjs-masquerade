@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { rejects } from 'node:assert/strict'
 import { createMasqueradeService } from '../index.ts'
 import { fixture } from './helpers/core.ts'
 import { LucidControlStore } from '../src/stores/lucid.ts'
@@ -87,7 +88,10 @@ if (process.env.DB_CLIENT === 'pg') {
         'ALTER TABLE masquerade_events ADD CONSTRAINT permitted_event FOREIGN KEY (id) REFERENCES permitted_events(id) DEFERRABLE INITIALLY DEFERRED'
       )
       const a = transition()
-      await assert.rejects(() => f.store.compareAndSet(a))
+      await rejects(() => f.store.compareAndSet(a), {
+        code: '23503',
+        constraint: 'permitted_event',
+      })
       assert.isNull(await f.other.read(a.owner))
       assert.lengthOf(await f.second.from('masquerade_events'), 0)
       await f.client.rawQuery('ALTER TABLE masquerade_events DROP CONSTRAINT permitted_event')
@@ -125,7 +129,7 @@ if (process.env.DB_CLIENT === 'pg') {
       }
       assert.isNotEmpty(pids)
       for (const pid of pids) await blocker.rawQuery('select pg_terminate_backend(?)', [pid])
-      await assert.rejects(() => pending)
+      await assert.rejects(() => pending, /terminating connection due to administrator command/i)
       await blocker.rollback()
       assert.isNull(await f.other.read(a.owner))
       assert.deepEqual(await f.other.compareAndSet(a), {
@@ -183,7 +187,7 @@ if (process.env.DB_CLIENT === 'pg') {
       await reader.from('masquerade_modes')
       const a = transition()
       const store = new LucidControlStore(f.second, { sqliteBusyRetries: 0 })
-      await assert.rejects(() => store.compareAndSet(a))
+      await assert.rejects(() => store.compareAndSet(a), /SQLITE_BUSY|database is locked/i)
       assert.lengthOf(await reader.from('masquerade_modes'), 0)
       assert.lengthOf(await reader.from('masquerade_events'), 0)
       await reader.rollback()
@@ -211,6 +215,8 @@ if (process.env.DB_CLIENT === 'pg') {
     try {
       await reader.from('masquerade_modes')
       const knex = f.second.getWriteClient()
+      const pool = knex.client.pool
+      if (!pool) throw new Error('Expected the SQLite Knex pool')
       const pinned = new Proxy(knex, {
         get(target, property, receiver) {
           if (property === 'raw')
@@ -241,7 +247,7 @@ if (process.env.DB_CLIENT === 'pg') {
       await reader.rollback()
       if (shutdown) await shutdown
       await assert.rejects(() => store.read(a.owner), 'Masquerade is unavailable')
-      await assert.rejects(() => f.second.from('masquerade_modes'))
+      assert.isTrue(pool.destroyed, 'cleanup retires the shared Knex pool')
       assert.isNull(await f.store.read(a.owner))
       assert.lengthOf(await f.client.from('masquerade_events'), 0)
     } finally {

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { controlStoreConformance } from '../src/testing/main.ts'
 import { LucidControlStore } from '../src/stores/lucid.ts'
+import { errors } from '../index.ts'
 import { buildModeRecord, requireRevision } from '../src/stores/lucid_row.ts'
 import { endingTransition, sqlFixture, transition } from './helpers/sql_store.ts'
 import { errorCode } from './helpers/core.ts'
@@ -235,19 +236,39 @@ test.group('Lucid control store', () => {
       const other = transition()
       other.event.id = a.event.id
       other.next.lastTransitionId = a.event.id
-      await assert.rejects(() => f.other.compareAndSet(other))
+      await assert.rejects(
+        () => f.other.compareAndSet(other),
+        Error,
+        /UNIQUE constraint failed|duplicate key value violates unique constraint/i
+      )
       assert.isNull(await f.store.read(other.owner))
       const end = endingTransition(a.next)
-      await assert.rejects(() =>
-        f.other.compareAndSet({
-          ...end,
-          next: { ...end.next, lastTransitionId: a.event.id },
-          event: { ...end.event, id: a.event.id },
-        })
+      await assert.rejects(
+        () =>
+          f.other.compareAndSet({
+            ...end,
+            next: { ...end.next, lastTransitionId: a.event.id },
+            event: { ...end.event, id: a.event.id },
+          }),
+        Error,
+        /UNIQUE constraint failed|duplicate key value violates unique constraint/i
       )
       assert.deepEqual(await f.store.read(a.owner), a.next)
       assert.lengthOf(await f.client.from('masquerade_events'), 1)
-      await assert.rejects(() => f.store.recordControlOutcome({ ...a.event, kind: 'control_noop' }))
+      const outcome = {
+        namespace: a.event.namespace,
+        actorId: a.event.actorId,
+        actorIncarnation: a.event.actorIncarnation,
+        id: a.event.id,
+        at: a.event.at,
+        revision: a.event.revision,
+      }
+      await assert.rejects(
+        () =>
+          f.store.recordControlOutcome({ ...outcome, kind: 'control_noop', outcomeCode: 'idle' }),
+        Error,
+        /UNIQUE constraint failed|duplicate key value violates unique constraint/i
+      )
       assert.deepEqual(await f.store.read(a.owner), a.next)
     } finally {
       await f.cleanup()
@@ -287,7 +308,10 @@ test.group('Lucid control store', () => {
         { ...end.event, reason: 'start-only' },
       ]) {
         const command = { ...end, event }
-        await assert.rejects(() => f.other.compareAndSet(command))
+        await assert.rejects(
+          () => f.other.compareAndSet(command),
+          errors.E_MASQUERADE_INVALID_TRANSITION
+        )
         assert.deepEqual(await f.store.read(start.owner), start.next)
         assert.lengthOf(await f.client.from('masquerade_events'), 1)
       }
@@ -366,7 +390,7 @@ test.group('Lucid control store', () => {
       null,
       1.5,
     ])
-      assert.throws(() => requireRevision(value))
+      assert.throws(() => requireRevision(value), errors.E_MASQUERADE_INVALID_MODE_ROW)
   })
   if (process.env.DB_CLIENT !== 'pg')
     test('SQLite returns its only checkout before busy retry delay', async ({ assert }) => {
@@ -636,7 +660,7 @@ test.group('Lucid control store', () => {
           }),
       }
       const store = new LucidControlStore(client as typeof f.client)
-      await assert.rejects(() => store.compareAndSet(a))
+      await assert.rejects(() => store.compareAndSet(a), Error, /definite rejection/)
       assert.equal(transactions, 1)
       assert.isNull(await f.store.read(a.owner))
       assert.lengthOf(await f.client.from('masquerade_events'), 0)

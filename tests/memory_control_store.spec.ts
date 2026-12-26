@@ -1,4 +1,5 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import { errors } from '../index.ts'
 import { test } from '@japa/runner'
 import { controlStoreConformance, MemoryControlStore } from '../src/testing/main.ts'
 import type { TransitionEvent } from '../src/types.ts'
@@ -41,11 +42,14 @@ test('memory CAS clones inputs/outputs, commits one event and preserves row on e
   if (row.state !== 'active') throw new Error('Expected an active row')
   const event = f.store.events[0] as TransitionEvent
   const end = endingTransition(row)
-  await assert.rejects(() =>
-    f.store.compareAndSet({
-      ...end,
-      event: { ...end.event, invalid: () => {} } as never,
-    })
+  await assert.rejects(
+    () =>
+      f.store.compareAndSet({
+        ...end,
+        event: { ...end.event, invalid: () => {} } as never,
+      }),
+    Error,
+    /could not be cloned|DataCloneError/i
   )
   assert.deepEqual(await f.store.read(f.owner), row)
   assert.lengthOf(f.store.events, 1)
@@ -100,13 +104,15 @@ test('memory CAS rejects a malformed row as the Lucid store does', async ({ asse
   const row = (await f.store.read(f.owner))!
   const event = f.store.events[0] as TransitionEvent
   for (const change of [{ state: 'bogus' }, { revisionNonce: 'x' }])
-    await assert.rejects(() =>
-      f.store.compareAndSet({
-        owner: f.owner,
-        expected: 1,
-        next: { ...row, revision: 2, ...change } as never,
-        event: { ...event, id: row.lastTransitionId, revision: 2 },
-      })
+    await assert.rejects(
+      () =>
+        f.store.compareAndSet({
+          owner: f.owner,
+          expected: 1,
+          next: { ...row, revision: 2, ...change } as never,
+          event: { ...event, id: row.lastTransitionId, revision: 2 },
+        }),
+      errors.E_MASQUERADE_INVALID_MODE_ROW
     )
   assert.deepEqual(await f.store.read(f.owner), row)
 })
@@ -119,7 +125,19 @@ test('memory store rejects duplicate retained event IDs without changing row or 
   const row = (await f.store.read(f.owner))!
   if (row.state !== 'active') throw new Error('Expected an active row')
   const event = f.store.events[0] as TransitionEvent
-  await assert.rejects(() => f.store.recordControlOutcome({ ...event, kind: 'control_noop' }))
+  const outcome = {
+    namespace: event.namespace,
+    actorId: event.actorId,
+    actorIncarnation: event.actorIncarnation,
+    id: event.id,
+    at: event.at,
+    revision: event.revision,
+  }
+  await assert.rejects(
+    () => f.store.recordControlOutcome({ ...outcome, kind: 'control_noop', outcomeCode: 'idle' }),
+    Error,
+    /Duplicate audit event ID/
+  )
   assert.lengthOf(f.store.events, 1)
   const end = endingTransition(row)
   const duplicate = {
@@ -127,7 +145,7 @@ test('memory store rejects duplicate retained event IDs without changing row or 
     next: { ...end.next, lastTransitionId: event.id },
     event: { ...end.event, id: event.id },
   }
-  await assert.rejects(() => f.store.compareAndSet(duplicate))
+  await assert.rejects(() => f.store.compareAndSet(duplicate), Error, /Duplicate audit event ID/)
   assert.deepEqual(await f.store.read(f.owner), row)
   assert.lengthOf(f.store.events, 1)
   assert.equal(await f.store.pruneEvents({ before: '2027-01-01T00:00:00.000Z', limit: 1 }), 1)

@@ -2,6 +2,7 @@ import { transition } from './helpers/sql_store.ts'
 // The exported conformance suite must reject stores that break the documented contract.
 // Each broken store wraps the memory store and changes one behaviour.
 import { test } from '@japa/runner'
+import { rejects } from 'node:assert/strict'
 import { controlStoreConformance, MemoryControlStore } from '../src/testing/main.ts'
 import type {
   CompareAndSetInput,
@@ -118,17 +119,20 @@ test('conformance accepts a locking read that refuses a non-transaction synchron
   await controlStoreConformance.assert(async () => new ThrowsSynchronouslyOnNonTransaction())
 })
 
-for (const [name, Store] of [
-  ['batches in insertion order', InsertionOrderBatches],
-  ['a control outcome that creates a row', OutcomeCreatesRow],
-  ["a row kept by the caller's reference", KeepsCallerRow],
-  ['a transition kind recorded as a control outcome', AcceptsTransitionOutcome],
-  ['an active batch that ignores activeAt', IgnoresActiveAt],
-  ['a locking read that accepts any transaction', AcceptsAnyTransaction],
+for (const [name, Store, operator] of [
+  ['batches in insertion order', InsertionOrderBatches, 'deepStrictEqual'],
+  ['a control outcome that creates a row', OutcomeCreatesRow, 'strictEqual'],
+  ["a row kept by the caller's reference", KeepsCallerRow, 'strictEqual'],
+  ['a transition kind recorded as a control outcome', AcceptsTransitionOutcome, 'rejects'],
+  ['an active batch that ignores activeAt', IgnoresActiveAt, 'deepStrictEqual'],
+  ['a locking read that accepts any transaction', AcceptsAnyTransaction, 'rejects'],
 ] as const)
-  test(`conformance rejects a store with ${name}`, async ({ assert }) => {
+  test(`conformance rejects a store with ${name}`, async () => {
     await controlStoreConformance.assert(async () => new DelegatingStore())
-    await assert.rejects(() => controlStoreConformance.assert(async () => new Store()))
+    await rejects(() => controlStoreConformance.assert(async () => new Store()), {
+      code: 'ERR_ASSERTION',
+      operator,
+    })
   })
 
 class WrongAppliedAcknowledgement extends DelegatingStore {
@@ -211,16 +215,16 @@ test('conformance uses only reachable idle transitions', async () => {
   await controlStoreConformance.assert(async () => new ReachableTransitionsOnly())
 })
 
-test('conformance detects a store that ignores stopped target projection', async ({ assert }) => {
-  await assert.rejects(() =>
-    controlStoreConformance.assert(async () => new IgnoresStoppedTargetProjection())
+test('conformance detects a store that ignores stopped target projection', async () => {
+  await rejects(
+    () => controlStoreConformance.assert(async () => new IgnoresStoppedTargetProjection()),
+    { code: 'ERR_ASSERTION', operator: 'rejects' }
   )
 })
 
-test('conformance rejects an applied acknowledgement for another transition', async ({
-  assert,
-}) => {
-  await assert.rejects(() =>
-    controlStoreConformance.assert(async () => new WrongAppliedAcknowledgement())
+test('conformance rejects an applied acknowledgement for another transition', async () => {
+  await rejects(
+    () => controlStoreConformance.assert(async () => new WrongAppliedAcknowledgement()),
+    { code: 'ERR_ASSERTION', operator: 'strictEqual' }
   )
 })

@@ -69,7 +69,13 @@ async function fixture(options: FixtureOptions = {}): Promise<Fixture> {
 
   await writeFile(
     path.join(root, 'worker.js'),
-    `import { writeFile } from 'node:fs/promises'\nprocess.on('SIGTERM', () => {})\nawait writeFile(${JSON.stringify(ready)}, String(process.pid))\nsetInterval(() => {}, 1000)\n`
+    `import { rename, writeFile } from 'node:fs/promises'
+process.on('SIGTERM', () => {})
+const ready = ${JSON.stringify(ready)}
+await writeFile(ready + '.tmp', String(process.pid))
+await rename(ready + '.tmp', ready)
+setInterval(() => {}, 1000)
+`
   )
   if (options.command !== 'missing') {
     const commandPath = path.join(bin, 'pnpm')
@@ -141,8 +147,8 @@ test('TERM-resistant descendants receive KILL, are reaped, and block later selec
   cleanup(() => rm(f.directory, { recursive: true, force: true }))
   const child = launch(f)
   const output = await outputOf(child)
-  await waitForFile(f.ready)
-  const descendantPid = Number(await readFile(f.ready, 'utf8'))
+  const descendantPid = Number(await waitForFile(f.ready))
+  assert.ok(Number.isSafeInteger(descendantPid) && descendantPid > 1)
   child.kill('SIGTERM')
   const result = await collectExit(child, output)
   assert.equal(result.code, 143, result.text)
@@ -159,8 +165,8 @@ test('a second signal escalates immediately while the first signal determines th
   cleanup(() => rm(f.directory, { recursive: true, force: true }))
   const child = launch(f)
   const output = await outputOf(child)
-  await waitForFile(f.ready)
-  const descendantPid = Number(await readFile(f.ready, 'utf8'))
+  const descendantPid = Number(await waitForFile(f.ready))
+  assert.ok(Number.isSafeInteger(descendantPid) && descendantPid > 1)
   child.kill('SIGTERM')
   await waitForFile(f.termSent)
   child.kill('SIGINT')
