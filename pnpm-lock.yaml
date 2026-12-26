@@ -893,7 +893,7 @@ packages:
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
   '@kevinjohn/adonisjs-account-kit@https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.18.0/kevinjohn-adonisjs-account-kit-0.18.0.tgz':
-    resolution: {integrity: sha512-7ONWyfyE3De5fqnygANNOV35iG6LHDFsDgYGehRpUC6jzUQTZhVaY6CNwVrMlKg8dUJYXFPYuY7Qo8mSOC7ZUA==, tarball: https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.18.0/kevinjohn-adonisjs-account-kit-0.18.0.tgz}
+    resolution: {integrity: sha512-Au9VUNkf9Emujyc50c5KuPU6xBme0MLMhsUR/CnICCgmqJFRRWDF5IJXDummhbbfECXMJ23D6LW3IixTSGCO8Q==, tarball: https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.18.0/kevinjohn-adonisjs-account-kit-0.18.0.tgz}
     version: 0.18.0
     engines: {node: '>=24.11.1'}
     peerDependencies:
