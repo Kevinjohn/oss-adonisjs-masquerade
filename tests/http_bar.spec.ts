@@ -426,15 +426,16 @@ test.group('masquerade bar HTML injection middleware', () => {
     assert.include(output, 'bottom: 0 !important;')
     assert.include(output, 'z-index: 2147483647 !important;')
     assert.include(output, '#cc0000')
-    assert.include(output, 'MASQUERADE ACTIVE')
-    assert.include(output, 'Alice Customer')
+    assert.notInclude(output, 'MASQUERADE ACTIVE')
+    assert.include(output, 'flex-wrap: nowrap;')
+    assert.include(output, 'Masquerading as <strong class="mb-target">Alice Customer</strong>')
     assert.include(output, 'Can edit')
     assert.include(output, 'role="region"')
     assert.include(output, 'role="alert"')
     assert.include(output, 'action="/masquerade/stop"')
     assert.include(output, 'value="csrf-token-value"')
     assert.include(output, 'nonce="csp-nonce-value"')
-    assert.include(output, 'Exit masquerade')
+    assert.include(output, '>Exit</button>')
     assert.isTrue(output.endsWith('</body></html>'))
     assert.equal(responseState.headers.get('cache-control'), 'private, no-store')
     assert.isUndefined(responseState.headers.get('content-length'))
@@ -691,7 +692,8 @@ test.group('masquerade bar HTML injection middleware', () => {
       warnings: failRenderWarnings,
     } = htmlRequestContext(f)
     await new MasqueradeContextMiddleware().handle(failRenderCtx, async () => {})
-    assert.include(String(getFailRenderHtml()), 'MASQUERADE ACTIVE')
+    assert.include(String(getFailRenderHtml()), 'Masquerading as')
+    assert.include(String(getFailRenderHtml()), '>Exit</button>')
     assert.isAbove(failRenderWarnings.length, 0)
 
     // 3. Raw route status failure logs warning and returns original HTML.
@@ -777,7 +779,7 @@ test.group('masquerade bar client script behaviour', () => {
   }) {
     const countdown = { textContent: '' }
     const feedback = { textContent: '' }
-    const button = { disabled: false, textContent: 'Exit masquerade' }
+    const button = { disabled: false, textContent: 'Exit' }
     const listeners = new Map<string, (event: { preventDefault: () => void }) => Promise<void>>()
     const form = {
       tagName: 'FORM',

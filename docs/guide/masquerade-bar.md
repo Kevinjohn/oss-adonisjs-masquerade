@@ -2,8 +2,8 @@
 
 When a masquerade mode is active, `MasqueradeContextMiddleware` automatically injects a bright red
 bar pinned to the bottom of authenticated HTML pages, sitting over the page content. It highlights
-who you are masquerading as, shows the access level and expiry countdown, and renders an **Exit
-masquerade** button.
+who you are masquerading as, shows the access level and expiry countdown, and renders an **Exit**
+button.
 
 The bar is intentionally loud and unsubtle so an operator can never forget a masquerade is active.
 Non-HTML responses (JSON APIs, redirects, streams, downloads, `205`/`206` range responses, `HEAD`
