@@ -1,6 +1,6 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { DEFAULT_BAR_CSS, DEFAULT_BAR_HTML, DEFAULT_BAR_JS } from '../src/http/bar/default_bar.ts'
 
@@ -79,18 +79,30 @@ export default class EjectBarCommand extends BaseCommand {
     }
 
     await mkdir(targetDir, { recursive: true })
-    const written: string[] = []
+    const rollbackEntries: { path: string; previous?: Buffer }[] = []
     const writeFlag = this.force ? 'w' : 'wx'
     try {
       for (const file of BAR_FILES) {
         const destination = join(targetDir, file.name)
+        let previous: Buffer | undefined
+        if (this.force) {
+          try {
+            previous = await readFile(destination)
+          } catch (error) {
+            if (errorCode(error) !== 'ENOENT') throw error
+          }
+        }
         await writeFile(destination, file.content, { encoding: 'utf8', flag: writeFlag })
-        written.push(destination)
+        rollbackEntries.push({ path: destination, previous })
         this.logger.action(`create ${this.app.relativePath(destination)}`).succeeded()
       }
     } catch (error) {
-      for (const path of written) {
-        await rm(path, { force: true }).catch(() => {})
+      for (const entry of rollbackEntries.reverse()) {
+        if (entry.previous !== undefined) {
+          await writeFile(entry.path, entry.previous).catch(() => {})
+        } else {
+          await rm(entry.path, { force: true }).catch(() => {})
+        }
       }
       if (!this.force && errorCode(error) === 'EEXIST') {
         this.logger.error(

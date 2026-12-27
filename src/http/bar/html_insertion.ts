@@ -1,4 +1,14 @@
-const RAW_TEXT_TAGS = new Set(['script', 'style', 'textarea', 'title', 'xmp'])
+const RAW_TEXT_TAGS = new Set([
+  'script',
+  'style',
+  'textarea',
+  'title',
+  'xmp',
+  'iframe',
+  'noembed',
+  'noframes',
+  'noscript',
+])
 
 function isAsciiLetter(code: number): boolean {
   return (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
@@ -6,6 +16,18 @@ function isAsciiLetter(code: number): boolean {
 
 function isTagNameChar(code: number): boolean {
   return isAsciiLetter(code) || (code >= 48 && code <= 57) || code === 45
+}
+
+function asciiLowerCode(code: number): number {
+  return code >= 65 && code <= 90 ? code + 32 : code
+}
+
+function asciiLowerSlice(text: string, start: number, end: number): string {
+  let out = ''
+  for (let i = start; i < end; i++) {
+    out += String.fromCharCode(asciiLowerCode(text.charCodeAt(i)))
+  }
+  return out
 }
 
 function skipTagEnd(html: string, start: number): number {
@@ -22,35 +44,41 @@ function skipTagEnd(html: string, start: number): number {
   return html.length
 }
 
+function matchesAsciiCloseTag(html: string, pos: number, tagName: string): boolean {
+  if (pos + 2 + tagName.length >= html.length) return false
+  if (html.charCodeAt(pos) !== 60 || html.charCodeAt(pos + 1) !== 47) return false
+  for (let i = 0; i < tagName.length; i++) {
+    if (asciiLowerCode(html.charCodeAt(pos + 2 + i)) !== tagName.charCodeAt(i)) return false
+  }
+  const nextCode = html.charCodeAt(pos + 2 + tagName.length)
+  return (
+    nextCode === 62 ||
+    nextCode === 9 ||
+    nextCode === 10 ||
+    nextCode === 12 ||
+    nextCode === 13 ||
+    nextCode === 32 ||
+    nextCode === 47
+  )
+}
+
 function skipRawTextElement(html: string, start: number, tagName: string): number {
-  const lower = html.toLowerCase()
-  const closeNeedle = `</${tagName}`
   let pos = start
   while (pos < html.length) {
-    const idx = lower.indexOf(closeNeedle, pos)
-    if (idx === -1) return html.length
-    const after = idx + closeNeedle.length
-    const nextCode = html.charCodeAt(after)
-    if (
-      after < html.length &&
-      (nextCode === 62 ||
-        nextCode === 9 ||
-        nextCode === 10 ||
-        nextCode === 12 ||
-        nextCode === 13 ||
-        nextCode === 32 ||
-        nextCode === 47)
-    ) {
-      return skipTagEnd(html, after)
+    const lt = html.indexOf('<', pos)
+    if (lt === -1) return html.length
+    if (matchesAsciiCloseTag(html, lt, tagName)) {
+      return skipTagEnd(html, lt + 2 + tagName.length)
     }
-    pos = after
+    pos = lt + 1
   }
   return html.length
 }
 
 /**
  * Find the safe insertion offset in an HTML document by scanning past HTML comments and raw-text
- * elements (`<script>`, `<style>`, `<textarea>`, `<title>`, `<xmp>`).
+ * elements (`<script>`, `<style>`, `<textarea>`, `<title>`, `<xmp>`, `<iframe>`, `<noembed>`,
+ * `<noframes>`, `<noscript>`) using offset-preserving ASCII matching.
  *
  * Returns the offset immediately before the real closing `</body>` tag when present, or before the
  * real closing `</html>` tag (or end of document) when `<body>` was opened with an omitted end tag.
@@ -84,7 +112,7 @@ export function findBodyInsertionIndex(html: string): number {
     if (nextCode === 47) {
       let nameEnd = lt + 2
       while (nameEnd < html.length && isTagNameChar(html.charCodeAt(nameEnd))) nameEnd++
-      const tagName = html.slice(lt + 2, nameEnd).toLowerCase()
+      const tagName = asciiLowerSlice(html, lt + 2, nameEnd)
       const afterTag = skipTagEnd(html, nameEnd)
       if (tagName === 'body') lastBodyClose = lt
       else if (tagName === 'html') lastHtmlClose = lt
@@ -96,7 +124,7 @@ export function findBodyInsertionIndex(html: string): number {
     if (isAsciiLetter(nextCode)) {
       let nameEnd = lt + 1
       while (nameEnd < html.length && isTagNameChar(html.charCodeAt(nameEnd))) nameEnd++
-      const tagName = html.slice(lt + 1, nameEnd).toLowerCase()
+      const tagName = asciiLowerSlice(html, lt + 1, nameEnd)
       const afterTag = skipTagEnd(html, nameEnd)
       if (tagName === 'body') sawBodyOpen = true
       if (RAW_TEXT_TAGS.has(tagName)) {

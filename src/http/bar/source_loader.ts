@@ -131,6 +131,7 @@ export class BarSourceLoader {
   async #readFresh(): Promise<BarAssets> {
     if (this.#source.kind === 'file') {
       const html = await readFile(this.#source.htmlPath, 'utf8')
+      if (html.trim().length === 0) invalidSource()
       return Object.freeze({ html })
     }
     const htmlPath =
@@ -142,6 +143,7 @@ export class BarSourceLoader {
       cssPath ? readFile(cssPath, 'utf8') : Promise.resolve(undefined),
       jsPath ? readFile(jsPath, 'utf8') : Promise.resolve(undefined),
     ])
+    if (html.trim().length === 0) invalidSource()
     return Object.freeze({
       html,
       ...(css !== undefined ? { css } : {}),

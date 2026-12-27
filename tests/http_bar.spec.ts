@@ -362,6 +362,21 @@ test.group('masquerade bar rendering, HTML insertion and escaping', () => {
     assert.equal(findBodyInsertionIndex('<div>fragment</div>'), -1)
     assert.equal(injectBeforeBodyClose('<div>fragment</div>', bar), '<div>fragment</div>')
 
+    // Unicode case-folding inside raw text (<title>İstanbul</title>) preserves byte offsets.
+    const withTurkishTitle =
+      '<!doctype html><html><head><title>İstanbul</title></head><body><main>hi</main></body></html>'
+    assert.equal(
+      injectBeforeBodyClose(withTurkishTitle, bar),
+      `<!doctype html><html><head><title>İstanbul</title></head><body><main>hi</main>${bar}</body></html>`
+    )
+
+    // Raw-text <iframe> containing literal </body> with omitted document body close.
+    const withIframe = '<!doctype html><html><body><iframe></body></iframe><main>hi</main></html>'
+    assert.equal(
+      injectBeforeBodyClose(withIframe, bar),
+      `<!doctype html><html><body><iframe></body></iframe><main>hi</main>${bar}</html>`
+    )
+
     // Quoted attribute containing '>' inside tag and unterminated comment.
     const quotedAttr = '<html data-x=">"><body><p title="a>b">ok</p></body></html>'
     assert.equal(
@@ -438,6 +453,7 @@ test.group('masquerade bar HTML injection middleware', () => {
     const realCtx = new HttpContextFactory().create()
     realCtx.response.header('Cache-Control', 'public, max-age=60')
     realCtx.response.header('ETag', '"old-etag"')
+    realCtx.response.header('Last-Modified', 'Wed, 21 Oct 2025 07:28:00 GMT')
     realCtx.response.send(SAMPLE_HTML)
 
     await maybeInjectMasqueradeBar(realCtx, runtime, { kind: 'effective', admitted })
@@ -446,6 +462,7 @@ test.group('masquerade bar HTML injection middleware', () => {
     assert.include(body, '<adonisjs-masquerade-bar id="adonisjs-masquerade-bar"')
     assert.equal(realCtx.response.getHeader('cache-control'), 'private, no-store')
     assert.isUndefined(realCtx.response.getHeader('etag'))
+    assert.isUndefined(realCtx.response.getHeader('last-modified'))
   })
 
   test('injects when Content-Type is omitted for implicit HTML documents', async ({ assert }) => {
@@ -599,6 +616,14 @@ test.group('masquerade bar HTML injection middleware', () => {
     await new MasqueradeContextMiddleware().handle(paramCtx, async () => {})
     assert.include(String(getParamHtml()), 'data-stop-url=""')
 
+    // Flat AdonisJS route tokens with a dynamic segment are rejected too.
+    const { ctx: flatParamCtx, getHtml: getFlatParamHtml } = htmlRequestContext(f, {
+      stopRoutePattern: '/masquerade/stop',
+      stopRouteTokens: [{ type: 1, val: 'tenant' }],
+    })
+    await new MasqueradeContextMiddleware().handle(flatParamCtx, async () => {})
+    assert.include(String(getFlatParamHtml()), 'data-stop-url=""')
+
     // Missing router binding does not throw.
     const { ctx: noRouterCtx, getHtml: getNoRouterHtml } = htmlRequestContext(f, {
       missingRouter: true,
@@ -739,6 +764,7 @@ test.group('masquerade bar HTML injection middleware', () => {
 
 test.group('masquerade bar client script behaviour', () => {
   function runDefaultBarScript(options: {
+    now?: number
     expiresAt: string
     stopUrl?: string
     redirectAfterStop?: string
@@ -759,10 +785,14 @@ test.group('masquerade bar client script behaviour', () => {
     const assignedUrls: string[] = []
     let intervalCleared = false
     let intervalFn: (() => void) | undefined
+    let currentNow = options.now ?? Date.now()
     const windowObj = {
       fetch: options.fetchImpl ?? (async () => ({ ok: true, status: 200, type: 'basic' })),
       location: {
-        href: 'https://app.test/orders',
+        href: 'https://app.test/orders?tab=1#details',
+        pathname: '/orders',
+        search: '?tab=1',
+        hash: '#details',
         assign: (url: string) => assignedUrls.push(url),
       },
       setInterval: (fn: () => void) => {
@@ -791,11 +821,15 @@ test.group('masquerade bar client script behaviour', () => {
       contextToken: '1.abc',
       csrfToken: options.csrfToken ?? 'csrf-1',
     }
+    const fakeDate = {
+      now: () => currentNow,
+      parse: (value: string) => Date.parse(value),
+    }
     const fn = runInNewContext(`(function(root, state, host){ ${DEFAULT_BAR_JS} })`, {
       window: windowObj,
       URLSearchParams,
       AbortController,
-      Date,
+      Date: fakeDate,
       Math,
       Number,
       String,
@@ -807,6 +841,9 @@ test.group('masquerade bar client script behaviour', () => {
       button,
       assignedUrls,
       submit: () => listeners.get('submit')?.({ preventDefault: () => {} }),
+      advanceNow: (ms: number) => {
+        currentNow += ms
+      },
       tick: () => intervalFn?.(),
       wasIntervalCleared: () => intervalCleared,
       hasInterval: () => intervalFn !== undefined,
@@ -816,19 +853,31 @@ test.group('masquerade bar client script behaviour', () => {
   test('countdown rounds up, clears interval on expiry and skips interval when already expired', ({
     assert,
   }) => {
-    const expired = runDefaultBarScript({ expiresAt: new Date(Date.now() - 1000).toISOString() })
+    const baseNow = Date.parse('2026-01-01T00:00:00.000Z')
+    const expired = runDefaultBarScript({
+      now: baseNow,
+      expiresAt: new Date(baseNow - 1000).toISOString(),
+    })
     assert.equal(expired.countdown.textContent, 'EXPIRED')
     assert.isFalse(expired.hasInterval())
 
-    const active = runDefaultBarScript({ expiresAt: new Date(Date.now() + 65_100).toISOString() })
-    assert.match(active.countdown.textContent, /^in 1m 0[56]s$/)
+    const active = runDefaultBarScript({
+      now: baseNow,
+      expiresAt: new Date(baseNow + 1500).toISOString(),
+    })
+    assert.equal(active.countdown.textContent, 'in 0m 02s')
     assert.isTrue(active.hasInterval())
+    assert.isFalse(active.wasIntervalCleared())
+    active.advanceNow(2000)
+    active.tick()
+    assert.equal(active.countdown.textContent, 'EXPIRED')
+    assert.isTrue(active.wasIntervalCleared())
   })
 
-  test('exit sends urlencoded body with manual redirects and distinguishes 200, opaqueredirect, 409, 429, 503 and timeout', async ({
+  test('exit sends urlencoded body with manual redirects, strips fragments for fresh GET and distinguishes 200, opaqueredirect, 409, 429, 503 and timeout', async ({
     assert,
   }) => {
-    // 1. Confirmed 200 idle JSON redirects via GET to redirectAfterStop.
+    // 1. Confirmed 200 idle JSON redirects via GET to redirectAfterStop (or pathname+search without hash).
     let capturedUrl = ''
     let capturedInit: Record<string, unknown> = {}
     const okRun = runDefaultBarScript({
@@ -857,13 +906,43 @@ test.group('masquerade bar client script behaviour', () => {
     assert.include(String(capturedInit.body), '_csrf=csrf-1')
     assert.deepEqual(okRun.assignedUrls, ['/support'])
 
-    // 2. Opaque 302 redirect from form controller navigates cleanly without consuming flash.
+    // 1b. Without redirectAfterStop on a fragment URL (/orders?tab=1#details), strips #details to force a real GET.
+    const okNoRedirect = runDefaultBarScript({
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        type: 'basic',
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ isMasquerading: false }),
+      }),
+    })
+    await okNoRedirect.submit()
+    assert.deepEqual(okNoRedirect.assignedUrls, ['/orders?tab=1'])
+
+    // 2. Opaque 302 redirect from form controller forces fresh GET on current pathname+search (without hash).
     const opaqueRun = runDefaultBarScript({
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      redirectAfterStop: '/support',
       fetchImpl: async () => ({ ok: false, status: 0, type: 'opaqueredirect' }),
     })
     await opaqueRun.submit()
-    assert.deepEqual(opaqueRun.assignedUrls, ['https://app.test/orders'])
+    assert.deepEqual(opaqueRun.assignedUrls, ['/orders?tab=1'])
+
+    // 2b. Unexpected non-JSON 200 (e.g. HTML login page) is NOT treated as a confirmed exit.
+    const unconfirmedRun = runDefaultBarScript({
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      redirectAfterStop: '/support',
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        type: 'basic',
+        headers: new Headers({ 'content-type': 'text/html' }),
+      }),
+    })
+    await unconfirmedRun.submit()
+    assert.deepEqual(unconfirmedRun.assignedUrls, [])
+    assert.include(unconfirmedRun.feedback.textContent, 'Could not confirm exit')
 
     // 3. 409 conflict MUST NOT redirect to redirectAfterStop and surfaces an alert.
     const conflictRun = runDefaultBarScript({
@@ -982,6 +1061,9 @@ test.group('masquerade bar custom file and folder source', () => {
       assert.include(rendered, '<style>.f { background: lime; }</style>')
       assert.include(rendered, '<div class="f">Account #b</div>')
       assert.include(rendered, 'host.dataset.loaded = "1";')
+      // Emptying bar.html after boot rejects load() so middleware falls back to built-in bar.
+      await writeFile(join(folder, 'bar.html'), '   ', 'utf8')
+      await assert.rejects(() => devLoader.load(), 'Invalid masquerade configuration: bar.source')
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

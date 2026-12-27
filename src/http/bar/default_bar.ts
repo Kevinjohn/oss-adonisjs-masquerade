@@ -136,9 +136,12 @@ export const DEFAULT_BAR_CSS = `:host {
 }
 
 .mb-feedback {
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: #111111;
+  color: #ffffff;
   font-size: 12px;
   font-weight: 800;
-  color: #fde047;
 }
 
 .mb-feedback:empty {
@@ -147,9 +150,12 @@ export const DEFAULT_BAR_CSS = `:host {
 
 .mb-no-stop {
   display: none;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: #111111;
+  color: #ffffff;
   font-size: 12px;
   font-weight: 700;
-  color: #fde047;
 }
 
 .mb-bar[data-stop-url=""] .mb-no-stop {
@@ -262,23 +268,44 @@ if (stopEl && state.stopUrl) {
         body: body.toString(),
         ...(controller ? { signal: controller.signal } : {}),
       });
+      const navigateFreshGet = (destination) => {
+        const currentNoHash =
+          (window.location.pathname || '/') + (window.location.search || '');
+        if (!destination) {
+          window.location.assign(currentNoHash);
+          return;
+        }
+        const hashIdx = destination.indexOf('#');
+        const destNoHash = hashIdx === -1 ? destination : destination.slice(0, hashIdx);
+        if (hashIdx !== -1 && (destNoHash === '' || destNoHash === currentNoHash)) {
+          window.location.assign(currentNoHash);
+          return;
+        }
+        window.location.assign(destination);
+      };
       if (response.type === 'opaqueredirect') {
-        window.location.assign(state.redirectAfterStop || window.location.href);
+        navigateFreshGet(null);
         return;
       }
       if (response.ok) {
-        let confirmedIdle = true;
-        const type = response.headers && response.headers.get ? response.headers.get('content-type') || '' : '';
-        if (type.toLowerCase().includes('application/json') && typeof response.json === 'function') {
+        let confirmedIdle = false;
+        const type =
+          response.headers && response.headers.get
+            ? response.headers.get('content-type') || ''
+            : '';
+        if (
+          type.toLowerCase().includes('application/json') &&
+          typeof response.json === 'function'
+        ) {
           try {
             const payload = await response.json();
-            if (payload && payload.isMasquerading === true) confirmedIdle = false;
+            if (payload && payload.isMasquerading === false) confirmedIdle = true;
           } catch {
             confirmedIdle = false;
           }
         }
         if (confirmedIdle) {
-          window.location.assign(state.redirectAfterStop || window.location.href);
+          navigateFreshGet(state.redirectAfterStop || null);
           return;
         }
         setFeedback('Could not confirm exit - reload to check status.');

@@ -277,6 +277,7 @@ export async function maybeInjectMasqueradeBar(
   response.vary(['Accept', CONTEXT_HEADER])
   response.removeHeader?.('content-length')
   response.removeHeader?.('etag')
+  response.removeHeader?.('last-modified')
   response.removeHeader?.('content-md5')
   response.removeHeader?.('digest')
   response.send?.(injectBeforeBodyClose(html, fragment), generateEtag)
@@ -339,17 +340,18 @@ async function resolveStopUrl(
 
 function hasDynamicRouteTokens(tokens: unknown): boolean {
   if (!Array.isArray(tokens)) return false
-  for (const group of tokens) {
-    if (!Array.isArray(group)) continue
-    for (const token of group) {
-      if (
-        token &&
-        typeof token === 'object' &&
-        'type' in token &&
-        (token as { type: unknown }).type !== 0
-      )
-        return true
+  for (const entry of tokens) {
+    if (Array.isArray(entry)) {
+      if (hasDynamicRouteTokens(entry)) return true
+      continue
     }
+    if (
+      entry &&
+      typeof entry === 'object' &&
+      'type' in entry &&
+      (entry as { type: unknown }).type !== 0
+    )
+      return true
   }
   return false
 }
