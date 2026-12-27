@@ -2,10 +2,20 @@
 
 ## Unreleased
 
+## 0.14.0 - 2026-12-27
+
+### Added
+
 - Inject a default single-line masquerade bar with a red glow at the bottom of authenticated HTML
   responses when masquerade is active, with `bar: false` to disable, `bar.source` for custom HTML files or
   HTML/CSS/JS folders, `bar.render` for programmatic rendering, and `node ace masquerade:eject-bar`
   to scaffold custom bar assets.
+
+### Changed
+
+- Show the default bar without configuration. Applications that already render their own banner should set
+  `bar: false`.
+- Use Account Kit `0.18.1` exactly for the optional integration and Account Admission `0.12.0` in the demo.
 - Move the guides and generated API reference to Astro Starlight. The documentation build checks
   local links, assets and heading anchors in the downloadable site.
 
