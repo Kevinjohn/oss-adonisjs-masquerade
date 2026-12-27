@@ -5,11 +5,11 @@ export const DEFAULT_BAR_HTML = `<aside class="mb-bar" data-position="{{position
     <div class="mb-left">
       <span class="mb-message" title="Masquerading as {{targetLabel}}"><span class="mb-prefix">Masquerading as </span><strong class="mb-target">{{targetLabel}}</strong></span>
       <span class="mb-badge" data-access="{{access}}">{{accessLabel}}</span>
-      <span class="mb-route-badge">Operator page</span>
+      <span class="mb-route-badge">Operator<span class="mb-route-suffix"> page</span></span>
       <span class="mb-expiry">Expires <time data-masquerade-countdown datetime="{{expiresAt}}">{{expiresAt}}</time></span>
     </div>
     <div class="mb-right">
-      <span class="mb-no-stop">No stop route</span>
+      <span class="mb-no-stop">No stop<span class="mb-no-stop-suffix"> route</span></span>
       <form class="mb-form" method="post" action="{{stopUrl}}" data-masquerade-stop>
         <input type="hidden" name="_csrf" value="{{csrfToken}}">
         <input type="hidden" name="_masqueradeContext" value="{{contextToken}}">
@@ -228,48 +228,47 @@ export const DEFAULT_BAR_CSS = `:host {
 
 @media (max-width: 640px) {
   .mb-row {
-    gap: 8px;
-    padding: 6px 10px max(6px, env(safe-area-inset-bottom));
+    gap: 6px;
+    padding: 6px 8px max(6px, env(safe-area-inset-bottom));
   }
 
   .mb-bar[data-position="top"] .mb-row {
-    padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+    padding: max(6px, env(safe-area-inset-top)) 8px 6px;
   }
 
   .mb-feedback {
-    padding: 5px 10px;
+    padding: 5px 8px;
   }
 
   .mb-left {
-    gap: 6px;
+    gap: 5px;
   }
 
   .mb-prefix,
-  .mb-expiry {
+  .mb-expiry,
+  .mb-route-suffix,
+  .mb-no-stop-suffix {
     display: none;
   }
 
   .mb-message {
-    min-width: 72px;
+    min-width: 0;
   }
 
   .mb-badge,
   .mb-route-badge {
-    padding: 2px 5px;
-    font-size: 10px;
+    padding: 2px 4px;
+    font-size: 9.5px;
     letter-spacing: 0.02em;
   }
 
   .mb-route-badge {
-    flex: 0 2 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex: 0 0 auto;
   }
 
   .mb-no-stop {
-    padding: 2px 6px;
-    font-size: 11px;
+    padding: 2px 5px;
+    font-size: 10px;
   }
 
   .mb-exit {
