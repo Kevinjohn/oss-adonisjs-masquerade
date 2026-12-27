@@ -26,9 +26,10 @@ defaults to read-only access and hard-blocks sensitive endpoints.
   blocked automatically via `AccountKitBlocker`.
 - **Policy-driven and time-bounded.** Your `canMasquerade` callback decides who may masquerade as
   whom; sessions expire automatically and can be stopped at any time.
-- **Automatic masquerade bar.** Injects an unmistakable single-line bottom bar (with an **Exit**
-  button when a stop route is discovered or configured) on authenticated HTML pages while a mode is
-  active; turn it off with `bar: false` or point `bar.source` at your own HTML/CSS/JS folder.
+- **Automatic masquerade bar.** Injects a floating single-line bottom dock with a red glow (and an
+  **Exit** button when a stop route is discovered or configured) on authenticated HTML pages while a
+  mode is active; turn it off with `bar: false` or point `bar.source` at your own HTML/CSS/JS
+  folder.
 - **Sessions and bearer tokens.** Supports native AdonisJS sessions and opaque access tokens.
 
 ## Install

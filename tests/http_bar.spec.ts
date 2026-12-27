@@ -423,9 +423,9 @@ test.group('masquerade bar HTML injection middleware', () => {
     assert.include(output, '<adonisjs-masquerade-bar id="adonisjs-masquerade-bar"')
     assert.include(output, 'data-position="bottom"')
     assert.include(output, 'data-route-kind="effective"')
-    assert.include(output, 'bottom: 0 !important;')
+    assert.include(output, 'inset: auto 0 16px 0 !important;')
     assert.include(output, 'z-index: 2147483647 !important;')
-    assert.include(output, '#cc0000')
+    assert.include(output, 'rgba(220, 38, 38')
     assert.notInclude(output, 'MASQUERADE ACTIVE')
     assert.include(output, 'flex-wrap: nowrap;')
     assert.include(
@@ -438,7 +438,7 @@ test.group('masquerade bar HTML injection middleware', () => {
     assert.include(output, 'action="/masquerade/stop"')
     assert.include(output, 'value="csrf-token-value"')
     assert.include(output, 'nonce="csp-nonce-value"')
-    assert.include(output, '>Exit</button>')
+    assert.include(output, '<span data-masquerade-exit-label>Exit</span>')
     assert.isTrue(output.endsWith('</body></html>'))
     assert.equal(responseState.headers.get('cache-control'), 'private, no-store')
     assert.isUndefined(responseState.headers.get('content-length'))
@@ -696,7 +696,7 @@ test.group('masquerade bar HTML injection middleware', () => {
     } = htmlRequestContext(f)
     await new MasqueradeContextMiddleware().handle(failRenderCtx, async () => {})
     assert.include(String(getFailRenderHtml()), 'Masquerading as')
-    assert.include(String(getFailRenderHtml()), '>Exit</button>')
+    assert.include(String(getFailRenderHtml()), '<span data-masquerade-exit-label>Exit</span>')
     assert.isAbove(failRenderWarnings.length, 0)
 
     // 3. Raw route status failure logs warning and returns original HTML.
@@ -870,19 +870,19 @@ test.group('masquerade bar client script behaviour', () => {
       now: baseNow,
       expiresAt: new Date(baseNow - 1000).toISOString(),
     })
-    assert.equal(expired.countdown.textContent, 'EXPIRED')
+    assert.equal(expired.countdown.textContent, 'Expired')
     assert.isFalse(expired.hasInterval())
 
     const active = runDefaultBarScript({
       now: baseNow,
       expiresAt: new Date(baseNow + 1500).toISOString(),
     })
-    assert.equal(active.countdown.textContent, 'in 0m 02s')
+    assert.equal(active.countdown.textContent, '0:02')
     assert.isTrue(active.hasInterval())
     assert.isFalse(active.wasIntervalCleared())
     active.advanceNow(2000)
     active.tick()
-    assert.equal(active.countdown.textContent, 'EXPIRED')
+    assert.equal(active.countdown.textContent, 'Expired')
     assert.isTrue(active.wasIntervalCleared())
   })
 

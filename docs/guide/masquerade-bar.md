@@ -1,25 +1,30 @@
 # Masquerade bar
 
-When a masquerade mode is active, `MasqueradeContextMiddleware` automatically injects a single-line
-bright red bar pinned to the bottom of authenticated HTML pages, sitting over the page content. It
-highlights who you are masquerading as, shows the access level and (on viewports wider than
-`640px`) the expiry countdown, and renders an **Exit** button whenever a non-parameterised `POST`
-route named `masquerade.stop` is discovered or `bar.stopUrl` is configured. On viewports `780px` and
-narrower, the `"Masquerading as "` prefix hides; at `640px` and narrower, the countdown hides and
-secondary labels compact (`Operator`, `No stop`) so the target identity, access badge and **Exit**
-button stay visible on one line.
+When a masquerade mode is active, `MasqueradeContextMiddleware` automatically injects a floating
+single-line dock with a red glow pinned to the bottom of authenticated HTML pages, sitting over the
+page content. It highlights who you are masquerading as, shows the access level and (on viewports
+wider than `640px`) the expiry countdown, and renders an **Exit** button with a log-out icon
+whenever a non-parameterised `POST` route named `masquerade.stop` is discovered or `bar.stopUrl` is
+configured. On viewports `780px` and narrower, the `"Masquerading as "` prefix and divider hide; at
+`640px` and narrower, the countdown hides and secondary labels compact (`Operator`, `No stop`) so
+the target identity, access badge and **Exit** button stay visible on one line.
 
-![Single-line bright red default masquerade bar pinned to the bottom of an authenticated customer dashboard showing the target user, access level, expiry countdown and Exit button.](../assets/masquerade-bar/default_bar.png)
+![Floating default masquerade dock with a red glow pinned to the bottom of an authenticated customer dashboard showing the target user, access level, expiry countdown and Exit button.](../assets/masquerade-bar/default_bar.png)
 
 _Default automatic bar on an effective customer page. Long target labels truncate with an ellipsis
-so the bar stays on one line and the **Exit** button never wraps._
+so the dock stays on one line and the **Exit** button never wraps._
 
-![Default masquerade bar on a raw operator page showing the Operator page badge alongside the target identifier, access level, countdown and Exit button.](../assets/masquerade-bar/default_bar_operator.png)
+![Default masquerade dock with a red glow on a raw operator page showing the Operator page badge alongside the target identifier, access level, countdown and Exit button.](../assets/masquerade-bar/default_bar_operator.png)
 
 _On authenticated raw operator pages (`scope: 'authenticated'`), the bar adds an **Operator page**
 badge so raw routes remain distinct from effective customer pages._
 
-The bar is intentionally loud and unsubtle so an operator can never forget a masquerade is active.
+The default dock is designed to be genuinely useful out of the box—inheriting CSS custom properties
+(`--card`, `--paper`, `--ink`, `--ink-2`, `--muted`, `--line-2`, `--btn`, `--btn-fg`, `--sans`,
+`--mono`, `--masquerade-border`, `--masquerade-glow`, `--masquerade-accent`,
+`--masquerade-edit-bg`, `--masquerade-edit-fg`, `--masquerade-edit-border`) across the Shadow DOM
+boundary so it adapts to your light and dark theme automatically—while keeping a red glow so an
+operator can never forget a masquerade is active.
 Non-HTML responses (JSON APIs, redirects, streams, downloads, `205`/`206` range responses, `HEAD`
 requests, `X-Inertia` XHR visits, and `HX-Request` partials), public/unauthenticated routes,
 unrelated auth guards without a Masquerade adapter, and routes with ambiguous multi-guard selection
@@ -35,9 +40,9 @@ Out of the box, no extra middleware or layout changes are required:
   **Operator page** badge so raw routes remain distinct from effective customer pages).
 - **Pinned to the bottom** (`position: 'bottom'`) at maximum `z-index` (`2147483647`) inside a
   custom `<adonisjs-masquerade-bar>` element using Declarative Shadow DOM (`shadowDom: true`), so
-  host CSS resets and generic `div` selectors cannot break it and its bright red styles cannot leak
-  into the application. Note that native browser top-layer elements such as `<dialog>` via
-  `showModal()` or fullscreen elements still render above fixed `z-index` layers.
+  host CSS resets and generic `div` selectors cannot break it and its styles cannot leak into the
+  application. Note that native browser top-layer elements such as `<dialog>` via `showModal()` or
+  fullscreen elements still render above fixed `z-index` layers.
 - **Exit button** auto-discovers a non-parameterised `POST` route named `masquerade.stop`, embeds
   the active `_masqueradeContext` and Shield `_csrf` token, and submits via `fetch` using
   `application/x-www-form-urlencoded` and `redirect: 'manual'` so it works against both

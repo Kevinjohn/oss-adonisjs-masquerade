@@ -3,85 +3,118 @@ export const DEFAULT_BAR_HTML = `<aside class="mb-bar" data-position="{{position
   <div class="mb-feedback" data-masquerade-feedback role="alert" aria-live="assertive"></div>
   <div class="mb-row">
     <div class="mb-left">
+      <span class="mb-indicator" aria-hidden="true">
+        <span class="mb-ping"></span>
+        <span class="mb-dot"></span>
+      </span>
       <span class="mb-message" title="Masquerading as {{targetLabel}}"><span class="mb-prefix">Masquerading as </span><strong class="mb-target">{{targetLabel}}</strong></span>
+      <span class="mb-sep" aria-hidden="true"></span>
       <span class="mb-badge" data-access="{{access}}">{{accessLabel}}</span>
-      <span class="mb-route-badge">Operator<span class="mb-route-suffix"> page</span></span>
-      <span class="mb-expiry">Expires <time data-masquerade-countdown datetime="{{expiresAt}}">{{expiresAt}}</time></span>
+      <span class="mb-route-badge"><span>Operator<span class="mb-route-suffix"> page</span></span></span>
     </div>
     <div class="mb-right">
+      <span class="mb-expiry" title="Session expires at {{expiresAt}}">
+        <svg class="mb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+        <time data-masquerade-countdown datetime="{{expiresAt}}">{{expiresAt}}</time>
+      </span>
       <span class="mb-no-stop">No stop<span class="mb-no-stop-suffix"> route</span></span>
       <form class="mb-form" method="post" action="{{stopUrl}}" data-masquerade-stop>
         <input type="hidden" name="_csrf" value="{{csrfToken}}">
         <input type="hidden" name="_masqueradeContext" value="{{contextToken}}">
-        <button class="mb-exit" type="submit">Exit</button>
+        <button class="mb-exit" type="submit">
+          <svg class="mb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          <span data-masquerade-exit-label>Exit</span>
+        </button>
       </form>
     </div>
   </div>
 </aside>
 `
 
-/** Default styles for the automatic masquerade bar (deliberately bright red, pinned over everything). */
+/** Default styles for the automatic masquerade bar (floating ShadCN-style dock with a red glow). */
 export const DEFAULT_BAR_CSS = `:host {
   all: initial;
   position: fixed !important;
-  left: 0 !important;
-  right: 0 !important;
-  bottom: 0 !important;
+  inset: auto 0 16px 0 !important;
   z-index: 2147483647 !important;
-  display: block !important;
-  pointer-events: auto !important;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  display: flex !important;
+  justify-content: center !important;
+  padding: 0 12px env(safe-area-inset-bottom) !important;
+  pointer-events: none !important;
+  font-family: var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  -webkit-font-smoothing: antialiased;
 }
 
 :host([data-position="top"]) {
-  top: 0 !important;
-  bottom: auto !important;
+  inset: 16px 0 auto 0 !important;
+  padding: env(safe-area-inset-top) 12px 0 !important;
 }
 
 .mb-bar {
+  --mb-bg: color-mix(in srgb, var(--card, #ffffff) 94%, transparent);
+  --mb-border: var(--masquerade-border, rgba(220, 38, 38, 0.58));
+  --mb-fg: var(--ink, #09090b);
+  --mb-fg-soft: var(--ink-2, #27272a);
+  --mb-muted: var(--muted, #71717a);
+  --mb-secondary-bg: var(--paper, #f4f4f5);
+  --mb-secondary-border: var(--line-2, #e4e4e7);
+  --mb-btn-bg: var(--btn, #18181b);
+  --mb-btn-fg: var(--btn-fg, #fafafa);
+  --mb-accent: var(--masquerade-accent, #dc2626);
+  --mb-edit-bg: var(--masquerade-edit-bg, rgba(220, 38, 38, 0.1));
+  --mb-edit-fg: var(--masquerade-edit-fg, #b91c1c);
+  --mb-edit-border: var(--masquerade-edit-border, rgba(220, 38, 38, 0.3));
+  --mb-shadow: var(
+    --masquerade-glow,
+    0 0 0 1px rgba(220, 38, 38, 0.25),
+    0 0 24px rgba(220, 38, 38, 0.42),
+    0 10px 28px -8px rgba(9, 9, 11, 0.2)
+  );
+
   box-sizing: border-box;
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2147483647;
+  pointer-events: auto;
+  width: fit-content;
+  max-width: min(820px, 100%);
   display: flex;
   flex-direction: column;
-  background: #cc0000;
-  color: #ffffff;
-  border-top: 3px solid #fde047;
-  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.45);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  background: var(--mb-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--mb-fg);
+  border: 1px solid var(--mb-border);
+  border-radius: 12px;
+  box-shadow: var(--mb-shadow);
+  font-family: var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   font-size: 13px;
-  line-height: 1.2;
+  line-height: 1.4;
 }
 
 .mb-bar[data-position="top"] {
-  top: 0;
-  bottom: auto;
   flex-direction: column-reverse;
-  border-top: 0;
-  border-bottom: 3px solid #fde047;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
 }
 
 .mb-feedback {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 5px 14px;
-  background: #111111;
-  color: #ffffff;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  display: block;
+  min-height: 22px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: var(--mb-edit-bg);
+  color: var(--mb-edit-fg);
+  border: 1px solid var(--mb-edit-border);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.35;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-.mb-bar[data-position="top"] .mb-feedback {
-  border-bottom: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.25);
 }
 
 .mb-feedback:empty {
@@ -89,19 +122,13 @@ export const DEFAULT_BAR_CSS = `:host {
 }
 
 .mb-row {
-  box-sizing: border-box;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 14px max(6px, env(safe-area-inset-bottom));
-  overflow: hidden;
+  min-width: 0;
   white-space: nowrap;
-}
-
-.mb-bar[data-position="top"] .mb-row {
-  padding: max(6px, env(safe-area-inset-top)) 14px 6px;
 }
 
 .mb-left {
@@ -109,7 +136,7 @@ export const DEFAULT_BAR_CSS = `:host {
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
 }
@@ -118,45 +145,100 @@ export const DEFAULT_BAR_CSS = `:host {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex: 0 0 auto;
+}
+
+.mb-indicator {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+
+.mb-ping {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--mb-accent);
+  opacity: 0.35;
+  animation: mb-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.mb-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--mb-accent);
+}
+
+@keyframes mb-ping {
+  75%,
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-ping {
+    animation: none;
+  }
 }
 
 .mb-message {
   flex: 0 1 auto;
-  font-weight: 600;
   min-width: 0;
+  max-width: 300px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.mb-prefix {
+  color: var(--mb-muted);
+  font-weight: 400;
+}
+
 .mb-target {
-  font-weight: 900;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  color: var(--mb-fg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.mb-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--mb-secondary-border);
+  flex: none;
 }
 
 .mb-badge,
 .mb-route-badge {
   flex: 0 0 auto;
-  white-space: nowrap;
-  display: inline-block;
-  padding: 2px 7px;
-  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 9999px;
   font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  background: rgba(0, 0, 0, 0.4);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  background: var(--mb-secondary-bg);
+  color: var(--mb-fg-soft);
+  border: 1px solid var(--mb-secondary-border);
+  white-space: nowrap;
 }
 
 .mb-badge[data-access="edit"] {
-  background: #111111;
-  color: #fde047;
-  border-color: #fde047;
+  background: var(--mb-edit-bg);
+  color: var(--mb-edit-fg);
+  border-color: var(--mb-edit-border);
+  font-weight: 600;
 }
 
 .mb-route-badge {
@@ -164,26 +246,33 @@ export const DEFAULT_BAR_CSS = `:host {
 }
 
 .mb-bar[data-route-kind="raw"] .mb-route-badge {
-  display: inline-block;
+  display: inline-flex;
 }
 
 .mb-expiry {
   flex: 0 0 auto;
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
-  color: #ffffff;
+  color: var(--mb-muted);
+  white-space: nowrap;
+}
+
+.mb-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 
 .mb-no-stop {
   display: none;
   flex: 0 0 auto;
-  white-space: nowrap;
-  padding: 2px 8px;
-  border-radius: 3px;
-  background: #111111;
-  color: #ffffff;
   font-size: 12px;
-  font-weight: 700;
+  color: var(--mb-muted);
+  white-space: nowrap;
 }
 
 .mb-bar[data-stop-url=""] .mb-no-stop {
@@ -203,54 +292,78 @@ export const DEFAULT_BAR_CSS = `:host {
   appearance: none;
   cursor: pointer;
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: var(--mb-btn-bg);
+  color: var(--mb-btn-fg);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
   white-space: nowrap;
-  padding: 4px 12px;
-  background: #ffffff;
-  color: #991b1b;
-  border: 2px solid #111111;
-  border-radius: 4px;
-  font-weight: 900;
-  font-size: 12px;
-  line-height: 1.2;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  transition: opacity 0.15s ease, transform 0.1s ease;
 }
 
 .mb-exit:hover {
-  background: #fde047;
-  color: #111111;
+  opacity: 0.88;
+}
+
+.mb-exit:active {
+  transform: scale(0.98);
+}
+
+.mb-exit:focus-visible {
+  outline: 2px solid var(--focus, #2563eb);
+  outline-offset: 2px;
 }
 
 .mb-exit:disabled {
-  opacity: 0.75;
+  opacity: 0.6;
   cursor: wait;
 }
 
 @media (max-width: 780px) {
-  .mb-prefix {
+  .mb-prefix,
+  .mb-sep {
     display: none;
   }
 }
 
 @media (max-width: 640px) {
+  :host {
+    inset: auto 0 10px 0 !important;
+    padding: 0 6px env(safe-area-inset-bottom) !important;
+  }
+
+  :host([data-position="top"]) {
+    inset: 10px 0 auto 0 !important;
+    padding: env(safe-area-inset-top) 6px 0 !important;
+  }
+
+  .mb-bar {
+    width: 100%;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
   .mb-row {
     gap: 6px;
-    padding: 6px 8px max(6px, env(safe-area-inset-bottom));
-  }
-
-  .mb-bar[data-position="top"] .mb-row {
-    padding: max(6px, env(safe-area-inset-top)) 8px 6px;
-  }
-
-  .mb-feedback {
-    padding: 5px 8px;
   }
 
   .mb-left {
     gap: 5px;
   }
 
-  .mb-prefix,
+  .mb-right {
+    gap: 6px;
+  }
+
   .mb-expiry,
   .mb-route-suffix,
   .mb-no-stop-suffix {
@@ -258,27 +371,31 @@ export const DEFAULT_BAR_CSS = `:host {
   }
 
   .mb-message {
+    max-width: none;
     min-width: 0;
   }
 
   .mb-badge,
   .mb-route-badge {
-    padding: 2px 4px;
-    font-size: 9.5px;
-    letter-spacing: 0.02em;
-  }
-
-  .mb-route-badge {
-    flex: 0 0 auto;
+    height: 20px;
+    padding: 0 5px;
+    font-size: 10px;
   }
 
   .mb-no-stop {
-    padding: 2px 5px;
     font-size: 10px;
   }
 
   .mb-exit {
-    padding: 4px 10px;
+    height: 28px;
+    gap: 4px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .mb-exit .mb-icon {
+    width: 12px;
+    height: 12px;
   }
 }
 `
@@ -297,12 +414,12 @@ if (countdown && state.expiresAt) {
     const updateCountdown = () => {
       const remaining = Math.max(0, Math.ceil((expiresMs - Date.now()) / 1000));
       if (remaining === 0) {
-        countdown.textContent = 'EXPIRED';
+        countdown.textContent = 'Expired';
         return false;
       }
       const minutes = Math.floor(remaining / 60);
       const seconds = String(remaining % 60).padStart(2, '0');
-      countdown.textContent = 'in ' + minutes + 'm ' + seconds + 's';
+      countdown.textContent = minutes + ':' + seconds;
       return true;
     };
     if (updateCountdown()) {
@@ -334,11 +451,13 @@ if (stopEl && state.stopUrl) {
     const button = stopEl.matches('button')
       ? stopEl
       : stopEl.querySelector('button[type="submit"], button');
-    const originalText = button ? button.textContent : '';
-    if (button) {
-      button.disabled = true;
-      button.textContent = 'Exiting...';
-    }
+    const label =
+      button && typeof button.querySelector === 'function'
+        ? button.querySelector('[data-masquerade-exit-label]') || button
+        : button;
+    const originalText = label ? label.textContent : '';
+    if (button) button.disabled = true;
+    if (label) label.textContent = 'Exiting...';
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const timeoutId = controller ? window.setTimeout(() => controller.abort(), 15000) : null;
     try {
@@ -427,10 +546,8 @@ if (stopEl && state.stopUrl) {
     } finally {
       if (timeoutId !== null) window.clearTimeout(timeoutId);
       pending = false;
-      if (button) {
-        button.disabled = false;
-        button.textContent = originalText || 'Exit';
-      }
+      if (button) button.disabled = false;
+      if (label) label.textContent = originalText || 'Exit';
     }
   };
 
