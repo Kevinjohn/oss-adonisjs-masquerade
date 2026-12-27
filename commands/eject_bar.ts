@@ -1,6 +1,6 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { DEFAULT_BAR_CSS, DEFAULT_BAR_HTML, DEFAULT_BAR_JS } from '../src/http/bar/default_bar.ts'
 
@@ -91,9 +91,17 @@ export default class EjectBarCommand extends BaseCommand {
           } catch (error) {
             if (errorCode(error) !== 'ENOENT') throw error
           }
+          // Register before truncating with 'w' so pre-existing content is always restored on failure.
+          rollbackEntries.push({ path: destination, previous })
         }
-        rollbackEntries.push({ path: destination, previous })
-        await writeFile(destination, file.content, { encoding: 'utf8', flag: writeFlag })
+        const handle = await open(destination, writeFlag)
+        // For 'wx', register only after exclusive creation succeeds so an EEXIST failure never deletes another writer's file.
+        if (!this.force) rollbackEntries.push({ path: destination })
+        try {
+          await handle.writeFile(file.content, 'utf8')
+        } finally {
+          await handle.close()
+        }
         this.logger.action(`create ${this.app.relativePath(destination)}`).succeeded()
       }
     } catch (error) {
