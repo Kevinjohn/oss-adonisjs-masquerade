@@ -26,6 +26,9 @@ defaults to read-only access and hard-blocks sensitive endpoints.
   blocked automatically via `AccountKitBlocker`.
 - **Policy-driven and time-bounded.** Your `canMasquerade` callback decides who may masquerade as
   whom; sessions expire automatically and can be stopped at any time.
+- **Automatic masquerade bar.** Injects an unmistakable single-line bottom bar with an **Exit**
+  button on authenticated HTML pages while a mode is active; turn it off with `bar: false` or point
+  `bar.source` at your own HTML/CSS/JS folder.
 - **Sessions and bearer tokens.** Supports native AdonisJS sessions and opaque access tokens.
 
 ## Install
@@ -88,7 +91,7 @@ before `@kevinjohn/adonisjs-masquerade/masquerade_provider` in `adonisrc.ts`). S
 
 ## Where to go next
 
-- **Searchable docs**: [kevinjohn.github.io/oss-adonisjs-masquerade](https://kevinjohn.github.io/oss-adonisjs-masquerade/) ([getting started](docs/guide/getting-started.md), [setup](docs/guide/setup.md), [usage](docs/guide/usage.md), [Account Kit integration](docs/guide/account-kit.md), [security model](docs/guide/security.md), [recipes](docs/recipes/index.md), [API reference](docs/reference/README.md)).
+- **Searchable docs**: [kevinjohn.github.io/oss-adonisjs-masquerade](https://kevinjohn.github.io/oss-adonisjs-masquerade/) ([getting started](docs/guide/getting-started.md), [setup](docs/guide/setup.md), [usage](docs/guide/usage.md), [masquerade bar](docs/guide/masquerade-bar.md), [Account Kit integration](docs/guide/account-kit.md), [security model](docs/guide/security.md), [recipes](docs/recipes/index.md), [API reference](docs/reference/README.md)).
 - **User stories**: [user-stories/README.md](user-stories/README.md) — source-reviewed start/stop,
   guard resolution, mutation gating and Mermaid diagrams.
 - **Coding agents**: [README-AGENTS.md](README-AGENTS.md) — package invariants, contracts and source

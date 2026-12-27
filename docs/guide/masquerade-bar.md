@@ -1,9 +1,19 @@
 # Masquerade bar
 
-When a masquerade mode is active, `MasqueradeContextMiddleware` automatically injects a bright red
-bar pinned to the bottom of authenticated HTML pages, sitting over the page content. It highlights
-who you are masquerading as, shows the access level and expiry countdown, and renders an **Exit**
-button.
+When a masquerade mode is active, `MasqueradeContextMiddleware` automatically injects a single-line
+bright red bar pinned to the bottom of authenticated HTML pages, sitting over the page content. It
+highlights who you are masquerading as, shows the access level and expiry countdown, and renders an
+**Exit** button.
+
+![Single-line bright red default masquerade bar pinned to the bottom of an authenticated customer dashboard showing the target user, access level, expiry countdown and Exit button.](../assets/masquerade-bar/default_bar.png)
+
+_Default automatic bar on an effective customer page. Long target labels truncate with an ellipsis
+so the bar stays on one line and the **Exit** button never wraps._
+
+![Default masquerade bar on a raw operator page showing the Operator page badge alongside the target identifier, access level, countdown and Exit button.](../assets/masquerade-bar/default_bar_operator.png)
+
+_On authenticated raw operator pages (`scope: 'authenticated'`), the bar adds an **Operator page**
+badge so raw routes remain distinct from effective customer pages._
 
 The bar is intentionally loud and unsubtle so an operator can never forget a masquerade is active.
 Non-HTML responses (JSON APIs, redirects, streams, downloads, `205`/`206` range responses, `HEAD`
