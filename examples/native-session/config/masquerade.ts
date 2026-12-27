@@ -77,6 +77,8 @@ const config = defineConfig({
   contextEnforcement:
     process.env.MASQUERADE_CONTEXT_ENFORCEMENT === 'report' ? 'report' : 'enforce',
   retention: 'host-managed',
+  // This example renders its own host-owned Edge banner in the application layout.
+  bar: false,
 })
 
 export const nativeAdapter = runtimeAdapter

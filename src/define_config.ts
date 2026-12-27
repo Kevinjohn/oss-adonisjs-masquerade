@@ -43,6 +43,16 @@ type ConfigFieldName =
   | 'contextEnforcement'
   | 'retention'
   | 'retention.days'
+  | 'bar'
+  | 'bar.enabled'
+  | 'bar.position'
+  | 'bar.scope'
+  | 'bar.shadowDom'
+  | 'bar.stopUrl'
+  | 'bar.redirectAfterStop'
+  | 'bar.describeTarget'
+  | 'bar.source'
+  | 'bar.render'
 
 const fail = (field: ConfigFieldName): never => {
   throw new InvalidArgumentsException(`Invalid masquerade configuration: ${field}`)
@@ -142,6 +152,7 @@ function validateConfigFields<User, Request, Store extends RequestControlStore>(
           'retention',
           'reason',
           'logger',
+          'bar',
         ].includes(key)
     )
   )
@@ -214,6 +225,7 @@ function validateConfigFields<User, Request, Store extends RequestControlStore>(
     fail('retention.days')
   const reason = config.reason === undefined ? 'optional' : config.reason
   if (reason !== 'optional' && reason !== 'required') fail('reason')
+  const bar = validateBarConfig(config.bar)
   return Object.freeze({
     ...(authority && {
       authority: Object.freeze({
@@ -249,5 +261,71 @@ function validateConfigFields<User, Request, Store extends RequestControlStore>(
     durationSeconds: duration,
     maxDurationSeconds: max,
     reason,
+    ...(bar !== undefined ? { bar } : {}),
+  })
+}
+
+const BAR_CONFIG_KEYS = new Set([
+  'enabled',
+  'position',
+  'scope',
+  'shadowDom',
+  'stopUrl',
+  'redirectAfterStop',
+  'describeTarget',
+  'source',
+  'render',
+])
+
+/** Validate that a URL is a same-origin relative path without protocol-relative or backslash bypasses. */
+export function isSafeRelativeUrl(value: unknown): value is string {
+  if (
+    !isBoundedString(value, 2048) ||
+    !value.startsWith('/') ||
+    value.startsWith('//') ||
+    value.includes('\\')
+  )
+    return false
+  try {
+    return new URL(value, 'https://masquerade.invalid').origin === 'https://masquerade.invalid'
+  } catch {
+    return false
+  }
+}
+
+function validateBarConfig<User, Request>(
+  bar: MasqueradeConfig<User, Request>['bar']
+): MasqueradeConfig<User, Request>['bar'] {
+  if (bar === undefined || typeof bar === 'boolean') return bar
+  if (typeof bar !== 'object' || bar === null || Array.isArray(bar)) fail('bar')
+  if (Object.keys(bar).some((key) => !BAR_CONFIG_KEYS.has(key))) fail('bar')
+  if (bar.enabled !== undefined && typeof bar.enabled !== 'boolean') fail('bar.enabled')
+  if (bar.position !== undefined && bar.position !== 'bottom' && bar.position !== 'top')
+    fail('bar.position')
+  if (bar.scope !== undefined && bar.scope !== 'authenticated' && bar.scope !== 'effective')
+    fail('bar.scope')
+  if (bar.shadowDom !== undefined && typeof bar.shadowDom !== 'boolean') fail('bar.shadowDom')
+  if (bar.stopUrl !== undefined && !isSafeRelativeUrl(bar.stopUrl)) fail('bar.stopUrl')
+  if (bar.redirectAfterStop !== undefined && !isSafeRelativeUrl(bar.redirectAfterStop))
+    fail('bar.redirectAfterStop')
+  if (bar.describeTarget !== undefined && typeof bar.describeTarget !== 'function')
+    fail('bar.describeTarget')
+  if (
+    bar.source !== undefined &&
+    (!isBoundedString(bar.source, 1024) || bar.source.trim().length === 0)
+  )
+    fail('bar.source')
+  if (bar.render !== undefined && typeof bar.render !== 'function') fail('bar.render')
+  if (bar.source !== undefined && bar.render !== undefined) fail('bar')
+  return Object.freeze({
+    ...(bar.enabled !== undefined ? { enabled: bar.enabled } : {}),
+    ...(bar.position !== undefined ? { position: bar.position } : {}),
+    ...(bar.scope !== undefined ? { scope: bar.scope } : {}),
+    ...(bar.shadowDom !== undefined ? { shadowDom: bar.shadowDom } : {}),
+    ...(bar.stopUrl !== undefined ? { stopUrl: bar.stopUrl } : {}),
+    ...(bar.redirectAfterStop !== undefined ? { redirectAfterStop: bar.redirectAfterStop } : {}),
+    ...(bar.describeTarget ? { describeTarget: bar.describeTarget.bind(bar) } : {}),
+    ...(bar.source !== undefined ? { source: bar.source } : {}),
+    ...(bar.render ? { render: bar.render.bind(bar) } : {}),
   })
 }

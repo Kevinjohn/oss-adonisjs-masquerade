@@ -1,6 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { ApplicationService } from '@adonisjs/core/types'
 import type { MasqueradeErrorCode } from './error_types.ts'
+import type { MasqueradeBarConfig } from './http/types.ts'
 import type { NativeRuntimeAdapter } from './native/types.ts'
 import type { MasqueradeRuntime } from './integration/runtime.ts'
 
@@ -394,6 +395,8 @@ export interface MasqueradeConfig<User, Request, Store extends RequestControlSto
   retention: { days: number } | 'host-managed'
   /** Defaults to optional; required rejects a start without a reason. */
   reason?: 'optional' | 'required'
+  /** Automatic masquerade bar injected into authenticated HTML responses. Set `false` to disable. */
+  bar?: boolean | MasqueradeBarConfig<User, Request>
 }
 /** Configuration input whose store and logger factories receive the application. */
 export type MasqueradeConfigOptions<

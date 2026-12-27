@@ -20,6 +20,7 @@ export async function nativeRuntimeFixture(
     /** How many store factory calls throw before the factory returns the store. */
     failedStoreOpens?: number
     logger?: MasqueradeConfigOptions<User, HttpContext>['logger']
+    bar?: ReturnType<typeof fixture>['config']['bar']
     missingRaw?: boolean
     rawDefault?: boolean
     aliases?: boolean
@@ -54,6 +55,7 @@ export async function nativeRuntimeFixture(
   const config = {
     ...f.config,
     logger: options.logger,
+    ...(options.bar !== undefined ? { bar: options.bar } : {}),
     ...(options.callbacks
       ? { authority: undefined, permissions: undefined }
       : { authority: native.authority }),

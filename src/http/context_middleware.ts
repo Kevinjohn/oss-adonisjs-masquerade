@@ -14,6 +14,7 @@ import {
 } from './context_protocol.ts'
 import { hasAuthMiddleware, routeGuards } from '../integration/route_guards.ts'
 import { routeMarkers } from '../integration/route_markers.ts'
+import { maybeInjectMasqueradeBar } from './bar/inject.ts'
 
 /**
  * Register after initialize_auth and before silent_auth on the host router.
@@ -57,6 +58,9 @@ export default class MasqueradeContextMiddleware {
     const selected = runtime.selectGuard(ctx)
     if (selected.kind !== 'effective') {
       await next()
+      if (selected.kind === 'raw') {
+        await maybeInjectMasqueradeBar(ctx, runtime, { kind: 'raw', rawGuard: selected.raw })
+      }
       return
     }
     const admitted = await runtime.admit(ctx).catch((error: unknown) => {
@@ -100,6 +104,7 @@ export default class MasqueradeContextMiddleware {
     }
     contextEnforcement.markContextEnforced(ctx)
     await next()
+    await maybeInjectMasqueradeBar(ctx, runtime, { kind: 'effective', admitted })
   }
 }
 

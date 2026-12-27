@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Inject a default bright-red masquerade bar pinned to the bottom of authenticated HTML responses
+  when masquerade is active, with `bar: false` to disable, `bar.source` for custom HTML files or
+  HTML/CSS/JS folders, `bar.render` for programmatic rendering, and `node ace masquerade:eject-bar`
+  to scaffold custom bar assets.
 - Move the guides and generated API reference to Astro Starlight. The documentation build checks
   local links, assets and heading anchors in the downloadable site.
 

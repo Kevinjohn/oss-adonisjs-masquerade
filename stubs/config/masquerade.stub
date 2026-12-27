@@ -55,4 +55,7 @@ export default defineConfig<User, HttpContext>({
   // A start reason is optional. Use 'required' when every start must be justified in the audit.
   reason: 'optional',
   retention: 'host-managed',
+  // The automatic bottom masquerade bar is enabled by default on authenticated HTML responses.
+  // Set bar: false to disable, or point source at your own HTML file or HTML/CSS/JS folder.
+  {{{ barDisabled ? 'bar: false,' : "// bar: {\n  //   position: 'bottom',\n  //   describeTarget: ({ target, targetId }) => target?.user.email ?? 'Account #' + targetId,\n  //   source: 'resources/masquerade-bar',\n  // }," }}}
 })

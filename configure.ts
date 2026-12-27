@@ -146,7 +146,11 @@ export async function configure(command: Configure): Promise<void> {
     {
       destination: fileDestinations[1],
       stub: 'config/masquerade.stub',
-      state: { namespaceLiteral: JSON.stringify(namespace), guardLiteral: JSON.stringify(guard) },
+      state: {
+        namespaceLiteral: JSON.stringify(namespace),
+        guardLiteral: JSON.stringify(guard),
+        barDisabled: banner,
+      },
     },
     { destination: fileDestinations[2], stub: 'providers/masquerade_native_provider.stub' },
     ...(banner
