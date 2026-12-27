@@ -42,7 +42,7 @@ React and Vue examples. Run shared application and database fixtures serially; s
 do not isolate their fixed ports. `pnpm --dir examples/native-session test:ui` runs the isolated
 client-state tests under Japa.
 
-For documentation changes, `pnpm docs:build` checks the VitePress site and generated API pages.
+For documentation changes, `pnpm docs:build` checks the Astro Starlight site and generated API pages.
 The documentation specs verify exact tracked Markdown paths, heading anchors, navigation, and
 links in packed Markdown. Before dispatching the release workflow, run Code Conventions
 `release-readiness.yml` on `main`, wait for success, and supply its numeric run ID as
@@ -230,8 +230,7 @@ subscriptions, or scheduled checks.
   `minimatch` and `glob`. `minimatch` is reached through `ts-morph > @ts-morph/common`; `glob` is
   reached through `c8 > test-exclude`. Record parent constraints and validate lint, type, docs, and
   coverage consumers for any future resolution. Do not force a major override.
-- **Stable VitePress toolchain:** Recheck for a supported compatible Vite/esbuild security path.
-  A VitePress major migration or docs-install reorganization needs a separate decision and real
-  docs-build verification.
+- Astro Starlight has replaced the VitePress dependency recorded in this snapshot.
+  Review the current lockfile before applying these findings to a new release.
 - **Next review:** Revalidate registry advisories and parent metadata against the then-current
   manifests and lockfiles. This dated snapshot is not a continuing guarantee.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Move the guides and generated API reference to Astro Starlight. The documentation build checks
+  local links, assets and heading anchors in the downloadable site.
+
 ## 0.13.7 - 2026-12-26
 
 - Use Account Kit `0.18.0` exactly for the optional integration and Account Admission `0.11.0` in the demo.

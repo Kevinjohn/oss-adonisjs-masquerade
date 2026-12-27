@@ -56,6 +56,7 @@ Run the repository scripts, not bare tools. They carry the flags used by the rel
 | `pnpm test:built-exports` | Checks package exports from the compiled output            |
 | `pnpm test:consumer`      | Installs the packed package in a consumer application      |
 | `pnpm docs:build`         | Builds the documentation site and checks links             |
+| `pnpm docs:preview`       | Serves the built site locally with search enabled.         |
 
 `pnpm test:pg` needs PostgreSQL 16. To use your own server, set `DB_CLIENT=pg`, `DB_HOST`,
 `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE`, then run `pnpm quick:test`.

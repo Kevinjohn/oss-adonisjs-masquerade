@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, posix } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { test } from '@japa/runner'
 import { packedFiles } from './helpers/packed_files.ts'
 import { repoRoot, trackedMarkdown } from './helpers/tracked_markdown.ts'
@@ -35,6 +36,62 @@ test('every relative Markdown link points at a tracked path', async ({ assert })
   }
   assert.isAbove(checked, 0)
   assert.deepEqual(broken, [])
+})
+
+test('siteHref maps Markdown links to Astro routes before the static build moves section pages', async ({
+  assert,
+}) => {
+  const { siteHref } = await import(pathToFileURL(join(repoRoot, 'docs/src/site.mjs')).href)
+  assert.equal(
+    siteHref('guide/getting-started.md', '../reference/README.md#supported-package-imports'),
+    '/oss-adonisjs-masquerade/reference.html#supported-package-imports'
+  )
+  assert.equal(
+    siteHref('guide/getting-started.md', './route-report.md#coverage-labels'),
+    '/oss-adonisjs-masquerade/guide/route-report.html#coverage-labels'
+  )
+})
+
+test('siteHref distinguishes Pages links, repository files and external destinations', async ({
+  assert,
+}) => {
+  const { siteHref } = await import(pathToFileURL(join(repoRoot, 'docs/src/site.mjs')).href)
+  const base = '/oss-adonisjs-masquerade/'
+  const repository = 'https://github.com/Kevinjohn/oss-adonisjs-masquerade/blob/main/'
+  const fromGuide = (href: string) => siteHref('guide/setup.md', href)
+  assert.equal(fromGuide('../'), base)
+  assert.equal(fromGuide('../README.md'), base)
+  assert.equal(fromGuide('#generate-the-starter-files'), '#generate-the-starter-files')
+  assert.equal(fromGuide('https://adonisjs.com/'), 'https://adonisjs.com/')
+  assert.equal(fromGuide('../../README.md'), repository + 'README.md')
+  assert.equal(
+    fromGuide('../maintainers/verification.md#changelog-link-policy'),
+    repository + 'docs/maintainers/verification.md#changelog-link-policy'
+  )
+  assert.equal(fromGuide(base + 'favicon.svg'), base + 'favicon.svg')
+  assert.equal(
+    fromGuide('https://kevinjohn.github.io' + base + 'reference/api/'),
+    base + 'reference/api.html'
+  )
+})
+
+test('canonical URLs distinguish the API index, its index module and ordinary guide pages', async ({
+  assert,
+}) => {
+  const { pageId, publicUrl } = await import(
+    pathToFileURL(join(repoRoot, 'docs/src/site.mjs')).href
+  )
+  const home = 'https://kevinjohn.github.io/oss-adonisjs-masquerade/'
+  assert.equal(publicUrl({ id: '', filePath: 'README.md' }), home)
+  for (const [filePath, expected] of [
+    ['reference/README.md', 'reference/'],
+    ['reference/api/index.md', 'reference/api/'],
+    ['reference/api/index/index.md', 'reference/api/index/'],
+    ['guide/getting-started.md', 'guide/getting-started.html'],
+  ] as const) {
+    assert.equal(publicUrl({ id: pageId(filePath), filePath }), home + expected)
+  }
+  assert.notEqual(pageId('reference/api/index.md'), pageId('reference/api/index/index.md'))
 })
 
 test('every link to this repository on main points at a tracked path', async ({ assert }) => {
@@ -94,30 +151,26 @@ test('every anchor in a relative Markdown link names a heading', async ({ assert
   assert.deepEqual(broken, [])
 })
 
-test('guide navigation points to existing guide pages and sections', async ({ assert }) => {
-  const navigation = await readFile(join(repoRoot, 'docs/.vitepress/navigation.ts'), 'utf8')
-  const links = [...navigation.matchAll(/link:\s*'([^']+)'/g)].map(([, link]) => link)
-  const guideLinks = links.filter((link) => link.startsWith('/guide/'))
+test('sidebar entries point to existing guide pages', async ({ assert }) => {
+  const navigation = await readFile(join(repoRoot, 'docs/src/sidebar.mjs'), 'utf8')
+  const guideLinks = [...navigation.matchAll(/"?slug"?\s*:\s*["']([^"']+)["']/g)].map(
+    ([, slug]) => slug
+  )
   const missing: string[] = []
 
-  for (const link of guideLinks) {
-    const [route, anchor] = link.split('#')
-    const document = `docs${route}.md`
-    if (!existsSync(join(repoRoot, document))) {
-      missing.push(link)
-      continue
-    }
-    const anchors = await headingAnchors(document)
-    if (anchor && !anchors.has(anchor)) missing.push(link)
+  for (const slug of guideLinks) {
+    if (slug === 'reference/api') continue
+    const candidates = [`docs/${slug}.md`, `docs/${slug}/index.md`, `docs/${slug}/README.md`]
+    if (!candidates.some((document) => existsSync(join(repoRoot, document)))) missing.push(slug)
   }
 
-  assert.include(guideLinks, '/guide/getting-started')
-  assert.include(guideLinks, '/guide/troubleshooting')
-  assert.include(guideLinks, '/guide/route-report')
-  assert.include(guideLinks, '/guide/custom-authorities')
-  assert.include(guideLinks, '/guide/custom-stores')
-  assert.include(guideLinks, '/guide/operations')
-  assert.include(guideLinks, '/guide/clients/edge')
+  assert.include(guideLinks, 'guide/getting-started')
+  assert.include(guideLinks, 'guide/troubleshooting')
+  assert.include(guideLinks, 'guide/route-report')
+  assert.include(guideLinks, 'guide/custom-authorities')
+  assert.include(guideLinks, 'guide/custom-stores')
+  assert.include(guideLinks, 'guide/operations')
+  assert.include(guideLinks, 'guide/clients/edge')
   assert.deepEqual(missing, [])
 })
 
