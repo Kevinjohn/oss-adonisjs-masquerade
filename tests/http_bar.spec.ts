@@ -377,13 +377,16 @@ test.group('masquerade bar rendering, HTML insertion and escaping', () => {
       `<!doctype html><html><body><iframe></body></iframe><main>hi</main>${bar}</html>`
     )
 
-    // Quoted attribute containing '>' inside tag and unterminated comment.
-    const quotedAttr = '<html data-x=">"><body><p title="a>b">ok</p></body></html>'
+    // Quoted attributes (double & single), processing instructions, non-tag '<', false close tags and unterminated inputs.
+    const quotedAttr =
+      '<?xml version="1.0"?><html data-x=">"><body><p title=\'a>b\'>1 < 2</p><script>var s="</scriptx>";</script></body></html>'
     assert.equal(
       injectBeforeBodyClose(quotedAttr, bar),
-      `<html data-x=">"><body><p title="a>b">ok</p>${bar}</body></html>`
+      `<?xml version="1.0"?><html data-x=">"><body><p title='a>b'>1 < 2</p><script>var s="</scriptx>";</script>${bar}</body></html>`
     )
     assert.equal(findBodyInsertionIndex('<!-- unterminated </body>'), -1)
+    assert.equal(findBodyInsertionIndex('<html><body><script>unterminated'), 32)
+    assert.equal(findBodyInsertionIndex('<div attr="unterminated'), -1)
   })
 })
 
@@ -765,6 +768,7 @@ test.group('masquerade bar HTML injection middleware', () => {
 test.group('masquerade bar client script behaviour', () => {
   function runDefaultBarScript(options: {
     now?: number
+    href?: string
     expiresAt: string
     stopUrl?: string
     redirectAfterStop?: string
@@ -786,13 +790,15 @@ test.group('masquerade bar client script behaviour', () => {
     let intervalCleared = false
     let intervalFn: (() => void) | undefined
     let currentNow = options.now ?? Date.now()
+    const currentHref = options.href ?? 'https://app.test/orders?tab=1#details'
+    const parsedCurrent = new URL(currentHref)
     const windowObj = {
       fetch: options.fetchImpl ?? (async () => ({ ok: true, status: 200, type: 'basic' })),
       location: {
-        href: 'https://app.test/orders?tab=1#details',
-        pathname: '/orders',
-        search: '?tab=1',
-        hash: '#details',
+        href: currentHref,
+        pathname: parsedCurrent.pathname,
+        search: parsedCurrent.search,
+        hash: parsedCurrent.hash,
         assign: (url: string) => assignedUrls.push(url),
       },
       setInterval: (fn: () => void) => {
@@ -827,6 +833,7 @@ test.group('masquerade bar client script behaviour', () => {
     }
     const fn = runInNewContext(`(function(root, state, host){ ${DEFAULT_BAR_JS} })`, {
       window: windowObj,
+      URL,
       URLSearchParams,
       AbortController,
       Date: fakeDate,
@@ -919,6 +926,22 @@ test.group('masquerade bar client script behaviour', () => {
     })
     await okNoRedirect.submit()
     assert.deepEqual(okNoRedirect.assignedUrls, ['/orders?tab=1'])
+
+    // 1c. Unnormalised redirectAfterStop (/open orders#top from /open%20orders#details) strips hash for fresh GET.
+    const percentEncodedRun = runDefaultBarScript({
+      href: 'https://app.test/open%20orders#details',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      redirectAfterStop: '/open orders#top',
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        type: 'basic',
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ isMasquerading: false }),
+      }),
+    })
+    await percentEncodedRun.submit()
+    assert.deepEqual(percentEncodedRun.assignedUrls, ['/open%20orders'])
 
     // 2. Opaque 302 redirect from form controller forces fresh GET on current pathname+search (without hash).
     const opaqueRun = runDefaultBarScript({
@@ -1094,18 +1117,29 @@ test.group('masquerade bar custom file and folder source', () => {
         'Invalid masquerade configuration: bar.source'
       )
 
-      // Unreadable file fails validation (skipped if running as root).
+      // Unreadable file, unreadable CSS/JS in folder fail validation (skipped if running as root).
       if (process.getuid?.() !== 0) {
         const unreadable = join(dir, 'unreadable.html')
         await writeFile(unreadable, '<div>secret</div>', 'utf8')
         await chmod(unreadable, 0o000)
+        const unreadableDir = join(dir, 'unreadable-dir')
+        await mkdir(unreadableDir, { recursive: true })
+        await writeFile(join(unreadableDir, 'bar.html'), '<div>ok</div>', 'utf8')
+        const unreadableCss = join(unreadableDir, 'bar.css')
+        await writeFile(unreadableCss, '.a{}', 'utf8')
+        await chmod(unreadableCss, 0o000)
         try {
           await assert.rejects(
             () => validateBarSource(unreadable),
             'Invalid masquerade configuration: bar.source'
           )
+          await assert.rejects(
+            () => validateBarSource(unreadableDir),
+            'Invalid masquerade configuration: bar.source'
+          )
         } finally {
           await chmod(unreadable, 0o600)
+          await chmod(unreadableCss, 0o600)
         }
       }
 

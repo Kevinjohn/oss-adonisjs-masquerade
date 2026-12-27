@@ -269,19 +269,27 @@ if (stopEl && state.stopUrl) {
         ...(controller ? { signal: controller.signal } : {}),
       });
       const navigateFreshGet = (destination) => {
-        const currentNoHash =
-          (window.location.pathname || '/') + (window.location.search || '');
+        const currentUrl = new URL(window.location.href);
+        const currentNoHash = currentUrl.pathname + currentUrl.search;
         if (!destination) {
           window.location.assign(currentNoHash);
           return;
         }
-        const hashIdx = destination.indexOf('#');
-        const destNoHash = hashIdx === -1 ? destination : destination.slice(0, hashIdx);
-        if (hashIdx !== -1 && (destNoHash === '' || destNoHash === currentNoHash)) {
+        try {
+          const targetUrl = new URL(destination, currentUrl.href);
+          const targetNoHash = targetUrl.pathname + targetUrl.search;
+          if (
+            targetUrl.hash !== '' &&
+            targetUrl.origin === currentUrl.origin &&
+            targetNoHash === currentNoHash
+          ) {
+            window.location.assign(currentNoHash);
+            return;
+          }
+          window.location.assign(targetNoHash + targetUrl.hash);
+        } catch {
           window.location.assign(currentNoHash);
-          return;
         }
-        window.location.assign(destination);
       };
       if (response.type === 'opaqueredirect') {
         navigateFreshGet(null);

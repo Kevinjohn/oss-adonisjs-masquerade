@@ -92,16 +92,22 @@ export default class EjectBarCommand extends BaseCommand {
             if (errorCode(error) !== 'ENOENT') throw error
           }
         }
-        await writeFile(destination, file.content, { encoding: 'utf8', flag: writeFlag })
         rollbackEntries.push({ path: destination, previous })
+        await writeFile(destination, file.content, { encoding: 'utf8', flag: writeFlag })
         this.logger.action(`create ${this.app.relativePath(destination)}`).succeeded()
       }
     } catch (error) {
       for (const entry of rollbackEntries.reverse()) {
-        if (entry.previous !== undefined) {
-          await writeFile(entry.path, entry.previous).catch(() => {})
-        } else {
-          await rm(entry.path, { force: true }).catch(() => {})
+        try {
+          if (entry.previous !== undefined) {
+            await writeFile(entry.path, entry.previous)
+          } else {
+            await rm(entry.path, { force: true })
+          }
+        } catch (rollbackError) {
+          this.logger.warning(
+            `Could not restore ${this.app.relativePath(entry.path)}: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`
+          )
         }
       }
       if (!this.force && errorCode(error) === 'EEXIST') {

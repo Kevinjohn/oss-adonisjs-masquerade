@@ -2,7 +2,7 @@ import { Kernel } from '@adonisjs/core/ace'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { IgnitorFactory } from '@adonisjs/core/factories'
 import { test } from '@japa/runner'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -86,6 +86,24 @@ test.group('masquerade:eject-bar Ace command', () => {
       const forced = await runEject(dir, ['--dir=resources/custom-bar', '--force'])
       assert.notEqual(forced.command.exitCode, 1)
       assert.equal(await readFile(htmlPath, 'utf8'), DEFAULT_BAR_HTML)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('restores pre-existing files when a forced overwrite fails partway through', async ({
+    assert,
+  }) => {
+    const dir = await mkdtemp(join(tmpdir(), 'masquerade-eject-rollback-'))
+    try {
+      const target = join(dir, 'resources/masquerade-bar')
+      await mkdir(join(target, 'bar.css'), { recursive: true })
+      const htmlPath = join(target, 'bar.html')
+      await writeFile(htmlPath, '<div>original custom html</div>', 'utf8')
+
+      const failed = await runEject(dir, ['--force'])
+      assert.equal(failed.command.exitCode, 1)
+      assert.equal(await readFile(htmlPath, 'utf8'), '<div>original custom html</div>')
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
