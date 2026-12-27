@@ -40,6 +40,11 @@ export const checkProfiles: Record<CheckProfile, CheckStep[]> = {
     { script: 'pack:fixture' },
     { script: 'install', args: ['--no-frozen-lockfile'], directory: 'examples/native-session' },
     {
+      script: 'test:ui',
+      directory: 'examples/native-session',
+      env: { ...browserEnv, PORT: '3391' },
+    },
+    {
       script: 'test:browser',
       directory: 'examples/native-session',
       env: { ...browserEnv, PORT: '3391' },
