@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm'
 import { defineConfig } from '../index.ts'
 import { escapeHtml } from '../src/http/main.ts'
 import MasqueradeContextMiddleware from '../src/http/context_middleware.ts'
-import { DEFAULT_BAR_JS } from '../src/http/bar/default_bar.ts'
+import { DEFAULT_BAR_CSS, DEFAULT_BAR_JS } from '../src/http/bar/default_bar.ts'
 import { findBodyInsertionIndex, injectBeforeBodyClose } from '../src/http/bar/html_insertion.ts'
 import {
   barSourceLoader,
@@ -423,18 +423,22 @@ test.group('masquerade bar HTML injection middleware', () => {
     assert.include(output, '<adonisjs-masquerade-bar id="adonisjs-masquerade-bar"')
     assert.include(output, 'data-position="bottom"')
     assert.include(output, 'data-route-kind="effective"')
-    assert.include(output, 'bottom: 0 !important;')
+    assert.include(output, 'inset: auto 0 16px 0 !important;')
     assert.include(output, 'z-index: 2147483647 !important;')
-    assert.include(output, '#cc0000')
-    assert.include(output, 'MASQUERADE ACTIVE')
-    assert.include(output, 'Alice Customer')
+    assert.include(output, 'rgba(220, 38, 38')
+    assert.notInclude(output, 'MASQUERADE ACTIVE')
+    assert.include(output, 'flex-wrap: nowrap;')
+    assert.include(
+      output,
+      '<span class="mb-prefix">Masquerading as </span><strong class="mb-target">Alice Customer</strong>'
+    )
     assert.include(output, 'Can edit')
     assert.include(output, 'role="region"')
     assert.include(output, 'role="alert"')
     assert.include(output, 'action="/masquerade/stop"')
     assert.include(output, 'value="csrf-token-value"')
     assert.include(output, 'nonce="csp-nonce-value"')
-    assert.include(output, 'Exit masquerade')
+    assert.include(output, '<span data-masquerade-exit-label>Exit</span>')
     assert.isTrue(output.endsWith('</body></html>'))
     assert.equal(responseState.headers.get('cache-control'), 'private, no-store')
     assert.isUndefined(responseState.headers.get('content-length'))
@@ -691,7 +695,8 @@ test.group('masquerade bar HTML injection middleware', () => {
       warnings: failRenderWarnings,
     } = htmlRequestContext(f)
     await new MasqueradeContextMiddleware().handle(failRenderCtx, async () => {})
-    assert.include(String(getFailRenderHtml()), 'MASQUERADE ACTIVE')
+    assert.include(String(getFailRenderHtml()), 'Masquerading as')
+    assert.include(String(getFailRenderHtml()), '<span data-masquerade-exit-label>Exit</span>')
     assert.isAbove(failRenderWarnings.length, 0)
 
     // 3. Raw route status failure logs warning and returns original HTML.
@@ -765,6 +770,18 @@ test.group('masquerade bar HTML injection middleware', () => {
   })
 })
 
+test('the default bar pairs host theme colors so its text stays readable', ({ assert }) => {
+  // ShadCN sets --card without --ink, and its --muted is a background color.
+  assert.include(DEFAULT_BAR_CSS, '--mb-fg: var(--ink, var(--card-foreground, #09090b));')
+  assert.include(DEFAULT_BAR_CSS, '--mb-muted: var(--muted-foreground, var(--muted, #71717a));')
+  // The literal colors apply when a theme variable does not hold a color.
+  assert.match(DEFAULT_BAR_CSS, /:host \{[^}]*\n {2}color: #09090b;/)
+  assert.match(
+    DEFAULT_BAR_CSS,
+    /background-color: #ffffff;\n {2}background-image: linear-gradient\(var\(--mb-bg\), var\(--mb-bg\)\);/
+  )
+})
+
 test.group('masquerade bar client script behaviour', () => {
   function runDefaultBarScript(options: {
     now?: number
@@ -776,8 +793,14 @@ test.group('masquerade bar client script behaviour', () => {
     fetchImpl?: (url: string, init: Record<string, unknown>) => Promise<unknown>
   }) {
     const countdown = { textContent: '' }
-    const feedback = { textContent: '' }
-    const button = { disabled: false, textContent: 'Exit masquerade' }
+    const feedback = { textContent: '', title: '' }
+    const exitLabel = { textContent: 'Exit' }
+    const button = {
+      disabled: false,
+      textContent: 'icon and label',
+      querySelector: (selector: string) =>
+        selector === '[data-masquerade-exit-label]' ? exitLabel : null,
+    }
     const listeners = new Map<string, (event: { preventDefault: () => void }) => Promise<void>>()
     const form = {
       tagName: 'FORM',
@@ -846,6 +869,7 @@ test.group('masquerade bar client script behaviour', () => {
       countdown,
       feedback,
       button,
+      exitLabel,
       assignedUrls,
       submit: () => listeners.get('submit')?.({ preventDefault: () => {} }),
       advanceNow: (ms: number) => {
@@ -865,20 +889,37 @@ test.group('masquerade bar client script behaviour', () => {
       now: baseNow,
       expiresAt: new Date(baseNow - 1000).toISOString(),
     })
-    assert.equal(expired.countdown.textContent, 'EXPIRED')
+    assert.equal(expired.countdown.textContent, 'Expired')
     assert.isFalse(expired.hasInterval())
 
     const active = runDefaultBarScript({
       now: baseNow,
       expiresAt: new Date(baseNow + 1500).toISOString(),
     })
-    assert.equal(active.countdown.textContent, 'in 0m 02s')
+    assert.equal(active.countdown.textContent, '0:02')
     assert.isTrue(active.hasInterval())
     assert.isFalse(active.wasIntervalCleared())
     active.advanceNow(2000)
     active.tick()
-    assert.equal(active.countdown.textContent, 'EXPIRED')
+    assert.equal(active.countdown.textContent, 'Expired')
     assert.isTrue(active.wasIntervalCleared())
+  })
+
+  test('exit changes only the button label while it waits and restores it afterwards', async ({
+    assert,
+  }) => {
+    const waiting: string[] = []
+    const run = runDefaultBarScript({
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      fetchImpl: async () => {
+        waiting.push(run.exitLabel.textContent, run.button.textContent)
+        return { ok: false, status: 409, type: 'basic' }
+      },
+    })
+    await run.submit()
+    assert.deepEqual(waiting, ['Exiting...', 'icon and label'])
+    assert.equal(run.exitLabel.textContent, 'Exit')
+    assert.equal(run.feedback.title, run.feedback.textContent)
   })
 
   test('exit sends urlencoded body with manual redirects, strips fragments for fresh GET and distinguishes 200, opaqueredirect, 409, 429, 503 and timeout', async ({
@@ -952,20 +993,23 @@ test.group('masquerade bar client script behaviour', () => {
     await opaqueRun.submit()
     assert.deepEqual(opaqueRun.assignedUrls, ['/orders?tab=1'])
 
-    // 2b. Unexpected non-JSON 200 (e.g. HTML login page) is NOT treated as a confirmed exit.
-    const unconfirmedRun = runDefaultBarScript({
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      redirectAfterStop: '/support',
-      fetchImpl: async () => ({
-        ok: true,
-        status: 200,
-        type: 'basic',
-        headers: new Headers({ 'content-type': 'text/html' }),
-      }),
-    })
-    await unconfirmedRun.submit()
-    assert.deepEqual(unconfirmedRun.assignedUrls, [])
-    assert.include(unconfirmedRun.feedback.textContent, 'Could not confirm exit')
+    // 2b. Unexpected non-JSON 200 (HTML or application/jsonp) is NOT treated as a confirmed exit.
+    for (const badType of ['text/html', 'application/jsonp']) {
+      const unconfirmedRun = runDefaultBarScript({
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        redirectAfterStop: '/support',
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          type: 'basic',
+          headers: new Headers({ 'content-type': badType }),
+          json: async () => ({ isMasquerading: false }),
+        }),
+      })
+      await unconfirmedRun.submit()
+      assert.deepEqual(unconfirmedRun.assignedUrls, [], badType)
+      assert.include(unconfirmedRun.feedback.textContent, 'Could not confirm exit', badType)
+    }
 
     // 3. 409 conflict MUST NOT redirect to redirectAfterStop and surfaces an alert.
     const conflictRun = runDefaultBarScript({

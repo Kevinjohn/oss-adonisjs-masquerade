@@ -28,6 +28,8 @@ with real application screenshots.
   transport, select guards explicitly, and gate integrated access with token abilities.
 - [Use a support mode](guide/usage.md): follow the complete status, start, customer-work and stop
   journey.
+- [Masquerade bar](guide/masquerade-bar.md): automatic single-line bottom warning bar, custom
+  HTML/CSS/JS folder overrides (`bar.source`), `masquerade:eject-bar`, and turning it off.
 - [Edge forms](guide/clients/edge.md): adapt the service to host-rendered forms and redirects.
 - [Recover from errors](guide/errors.md) and [audit and history](guide/audit.md): error responses,
   business audit fields, observers and the masquerade history page.
