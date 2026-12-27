@@ -4,10 +4,10 @@ When a masquerade mode is active, `MasqueradeContextMiddleware` automatically in
 bright red bar pinned to the bottom of authenticated HTML pages, sitting over the page content. It
 highlights who you are masquerading as, shows the access level and (on viewports wider than
 `640px`) the expiry countdown, and renders an **Exit** button whenever a non-parameterised `POST`
-route named `masquerade.stop` is discovered or `bar.stopUrl` is configured. On viewports `640px` and
-narrower, the `"Masquerading as "` prefix and countdown hide and secondary labels compact
-(`Operator`, `No stop`) so the target identity, access badge and **Exit** button stay visible on one
-line.
+route named `masquerade.stop` is discovered or `bar.stopUrl` is configured. On viewports `780px` and
+narrower, the `"Masquerading as "` prefix hides; at `640px` and narrower, the countdown hides and
+secondary labels compact (`Operator`, `No stop`) so the target identity, access badge and **Exit**
+button stay visible on one line.
 
 ![Single-line bright red default masquerade bar pinned to the bottom of an authenticated customer dashboard showing the target user, access level, expiry countdown and Exit button.](../assets/masquerade-bar/default_bar.png)
 

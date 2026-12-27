@@ -226,6 +226,12 @@ export const DEFAULT_BAR_CSS = `:host {
   cursor: wait;
 }
 
+@media (max-width: 780px) {
+  .mb-prefix {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
   .mb-row {
     gap: 6px;
