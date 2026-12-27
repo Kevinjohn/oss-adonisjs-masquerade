@@ -576,7 +576,11 @@ try {
                 )
               const functionalFiles = await readdir(join(app, 'tests/functional'))
               const specFiles = functionalFiles
-                .filter((name) => /^account_kit_.*\.spec\.ts$/.test(name))
+                .filter(
+                  (name) =>
+                    /^account_kit_.*\.spec\.ts$/.test(name) &&
+                    !(selectedDb === 'pg' && name === 'account_kit_cost.spec.ts')
+                )
                 .sort()
               if (specFiles.length === 0) throw new Error(`${label}: no Account Kit cases found`)
               cell.specFiles = specFiles

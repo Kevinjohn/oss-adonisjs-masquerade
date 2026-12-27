@@ -202,7 +202,7 @@ test.group('packed Account Kit managed route blocker', (group) => {
     assert.equal(response.status, 403)
     assert.equal((await json(response)).errors?.[0]?.blockedBy, 'sensitive')
     assert.deepEqual(await controlState(actor.id), before)
-  }).skip(strategy !== 'access_tokens', 'requires the access_tokens strategy')
+  }).tags(['@access_tokens'])
 
   test('preserves managed profile behavior for no row, idle row, and another actor', async ({
     assert,

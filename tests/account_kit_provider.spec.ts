@@ -16,16 +16,6 @@ import { inspectRouteCoverage } from './helpers/route_coverage.ts'
 import { errors } from '../index.ts'
 import { accountKitBlockerStatus } from '../src/integration/account_kit_status.ts'
 
-function canLoadKit(): boolean {
-  if (process.env.ACCOUNT_KIT_SOURCE) return true
-  try {
-    import.meta.resolve('@kevinjohn/adonisjs-account-kit/account_kit_provider')
-    return true
-  } catch {
-    return false
-  }
-}
-
 if (process.env.ACCOUNT_KIT_SOURCE) {
   const entry = pathToFileURL(
     resolve(process.env.ACCOUNT_KIT_SOURCE, 'build/providers/account_kit_provider.js')
@@ -222,7 +212,7 @@ test.group('Account Kit provider', () => {
         await host.app.terminate()
       }
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('a host without managed routes neither requires nor verifies a blocker', async ({
     assert,
@@ -235,7 +225,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('verifies registered routes and installed blocker at ready once the server commits', async ({
     assert,
@@ -247,7 +237,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('a masquerade.native bound from masquerade.callbacks passes the ready checks', async ({
     assert,
@@ -260,7 +250,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('leaves the router uncommitted and the blocker unverified outside the console', async ({
     assert,
@@ -276,7 +266,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('leaves route verification to masquerade:routes in the console', async ({ assert }) => {
     const host = await fixture({ environment: 'console', blocker: false })
@@ -287,7 +277,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('recognizes an inline lazy loader for the same blocker class', async ({ assert }) => {
     const host = await fixture({ inlineBlocker: true })
@@ -297,7 +287,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('does not invoke raw inline route middleware while verifying blocker installation', async ({
     assert,
@@ -320,7 +310,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   for (const [label, values] of [
     ['name', { name: 'wrong' }],
@@ -333,10 +323,7 @@ test.group('Account Kit provider', () => {
       } finally {
         await host.app.terminate()
       }
-    }).skip(
-      !canLoadKit() && !process.env.CI,
-      'requires installed Account Kit or ACCOUNT_KIT_SOURCE'
-    )
+    })
 
   test('rejects managed routes renamed by a route group', async ({ assert }) => {
     const host = await fixture({ group: 'api' })
@@ -345,7 +332,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('rejects a mounted managed route without the blocker', async ({ assert }) => {
     const host = await fixture({ blocker: false })
@@ -357,7 +344,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('logs a bounded reason when the request gate finds the routes unverifiable', async ({
     assert,
@@ -401,7 +388,7 @@ test.group('Account Kit provider', () => {
         await host.app.terminate()
       }
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('rejects a mounted name absent from registration', async ({ assert }) => {
     const host = await fixture()
@@ -414,7 +401,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   for (const field of ['method', 'path'] as const)
     test(`rejects a registered route with a changed ${field}`, async ({ assert }) => {
@@ -436,10 +423,7 @@ test.group('Account Kit provider', () => {
         Reflect.deleteProperty(host.managedRoutes, 'registration')
         await host.app.terminate()
       }
-    }).skip(
-      !canLoadKit() && !process.env.CI,
-      'requires installed Account Kit or ACCOUNT_KIT_SOURCE'
-    )
+    })
 
   test('blocks an active actor without requiring masquerade token ability', async ({ assert }) => {
     const host = await fixture()
@@ -461,7 +445,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('reports the same managed routes and exemptions as the global blocker', async ({
     assert,
@@ -523,7 +507,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('passes idle, expired, exempt, unrelated and unauthenticated requests without extra reads', async ({
     assert,
@@ -545,7 +529,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('maps raw guard and store failures to 503', async ({ assert }) => {
     const host = await fixture()
@@ -564,7 +548,7 @@ test.group('Account Kit provider', () => {
     } finally {
       await host.app.terminate()
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 
   test('rejects missing guard users and unsupported or oversized owner identifiers', async ({
     assert,
@@ -592,5 +576,5 @@ test.group('Account Kit provider', () => {
         await host.app.terminate()
       }
     }
-  }).skip(!canLoadKit() && !process.env.CI, 'requires installed Account Kit or ACCOUNT_KIT_SOURCE')
+  })
 })

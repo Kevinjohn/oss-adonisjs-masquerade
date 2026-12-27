@@ -251,7 +251,7 @@ test.group('packed Account Kit eligibility inspection', (group) => {
         .update({ credentials_changed_at: original?.credentials_changed_at ?? null })
     }
     assert.deepEqual(await modeRow(actor.id), modeBefore)
-  }).skip(process.env.DB_CLIENT === 'pg', 'SQLite accepts malformed timestamp text for this case')
+  }).tags(['@sqlite'])
 
   test('an unresolvable PostgreSQL target identifier returns 503 and preserves active state', async ({
     assert,
@@ -283,5 +283,5 @@ test.group('packed Account Kit eligibility inspection', (group) => {
         .update({ target_id: originalMode!.target_id })
     }
     assert.deepEqual(await modeRow(actor.id), originalMode)
-  }).skip(process.env.DB_CLIENT !== 'pg', 'requires PostgreSQL integer identifier behavior')
+  }).tags(['@pg'])
 })
