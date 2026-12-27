@@ -135,6 +135,11 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
     const routes = commandMetadata.find((command) => command.commandName === 'masquerade:routes')
     assert.isDefined(routes)
     assert.isFunction(await commands.getCommand(routes!))
+    const ejectBar = commandMetadata.find(
+      (command) => command.commandName === 'masquerade:eject-bar'
+    )
+    assert.isDefined(ejectBar)
+    assert.isFunction(await commands.getCommand(ejectBar!))
     for (const subpath of [auth, http, native, lucid, testing])
       assert.equal(typeof subpath, 'object')
   })

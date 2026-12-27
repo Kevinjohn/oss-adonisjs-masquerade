@@ -170,6 +170,7 @@
       "./configure.ts",
       "./src/types.ts",
       "./providers/masquerade_provider.ts",
+      "./commands/eject_bar.ts",
       "./commands/prune.ts",
       "./commands/routes.ts",
       "./commands/status.ts",

@@ -25,6 +25,9 @@ import { deriveGuardWiring } from './guard_wiring.ts'
 import { routeGuards } from './route_guards.ts'
 import { classifyRouteGuard } from './route_guard_selection.ts'
 import { mountControlRoutes } from '../http/control_routes.ts'
+import { barSourceLoader, resolveBarOptions } from '../http/bar/inject.ts'
+import { BarSourceLoader, validateBarSource } from '../http/bar/source_loader.ts'
+import type { ResolvedBarSource } from '../http/bar/source_loader.ts'
 import { openedControlStore } from '../control_store_lifetime.ts'
 import type { ControlStoreOpener } from '../control_store.ts'
 
@@ -39,6 +42,7 @@ export interface RuntimeConfiguration {
   effectiveDrivers: Readonly<Record<string, NativeGuardDriver>>
   registeredRawGuardNames: readonly string[]
   rawAdapters: Readonly<Record<string, NativeRuntimeAdapter>>
+  barSource?: ResolvedBarSource
 }
 /** Validate native wiring without constructing the store or authenticating a request. */
 export async function resolveRuntimeConfiguration(
@@ -144,6 +148,11 @@ export async function resolveRuntimeConfiguration(
       .filter(([, factory]) => guardRegistration.isEffectiveFactory(factory))
       .map(([name]) => name)
   )
+  const barOptions = resolveBarOptions(config.bar)
+  const barSource =
+    barOptions.enabled && barOptions.source !== undefined
+      ? await validateBarSource(barOptions.source, app.makePath())
+      : undefined
   return {
     config,
     native,
@@ -153,6 +162,7 @@ export async function resolveRuntimeConfiguration(
     effectiveDrivers: Object.freeze(effectiveDrivers),
     registeredRawGuardNames: derived.registeredRawGuards,
     rawAdapters,
+    ...(barSource ? { barSource } : {}),
   }
 }
 export async function createRuntime(
@@ -242,7 +252,10 @@ export async function createRuntime(
     observerErrorHandler: reportObserverError,
   })
   const wrapped = fakes ? fakes.wrap(service as InternalService) : (service as InternalService)
-  return Object.freeze(new BootedMasqueradeRuntime(wrapped, wiring, selectGuard))
+  const loader = wiring.barSource
+    ? new BarSourceLoader(wiring.barSource, { cache: app.nodeEnvironment === 'production' })
+    : undefined
+  return Object.freeze(new BootedMasqueradeRuntime(wrapped, wiring, selectGuard, loader))
 }
 
 type InternalService = MasqueradeRuntime['service'] & {
@@ -261,11 +274,13 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
   declare readonly config: RuntimeConfiguration['config']
   declare readonly effectiveGuardName: string
   declare readonly effectiveGuardNames: readonly string[]
+  readonly [barSourceLoader]?: BarSourceLoader
 
   constructor(
     service: InternalService,
     wiring: RuntimeConfiguration,
-    selectGuard: MasqueradeRuntime['selectGuard']
+    selectGuard: MasqueradeRuntime['selectGuard'],
+    loader?: BarSourceLoader
   ) {
     super()
     this.service = service
@@ -275,6 +290,7 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
     this.#rawAdapters = wiring.rawAdapters
     this.#internal = service
     this.#selectGuard = selectGuard
+    if (loader) this[barSourceLoader] = loader
   }
 
   selectGuard(ctx: HttpContext) {

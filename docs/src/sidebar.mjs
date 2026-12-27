@@ -6,6 +6,7 @@ export const sidebar = [
       { label: 'Terms', slug: 'guide/glossary' },
       { label: 'Setup', slug: 'guide/setup' },
       { label: 'Usage', slug: 'guide/usage' },
+      { label: 'Masquerade bar', slug: 'guide/masquerade-bar' },
       { label: 'Security', slug: 'guide/security' },
       { label: 'Troubleshooting', slug: 'guide/troubleshooting' },
       { label: 'Access tokens', slug: 'guide/access-tokens' },
