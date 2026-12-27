@@ -3,5 +3,6 @@ export { default, default as MasqueradeContextMiddleware } from './context_middl
 export { default as MasqueradeRouteMarkerMiddleware } from './route_marker_middleware.ts'
 export { isMasqueradeRequestError, renderMasqueradeError } from './errors.ts'
 export { contextField, masqueradeEdge } from './edge.ts'
+export { escapeHtml } from './bar/render.ts'
 export { masqueradeAudit } from './audit_fields.ts'
 export { sensitive, allowMutation } from '../integration/route_marker_factories.ts'

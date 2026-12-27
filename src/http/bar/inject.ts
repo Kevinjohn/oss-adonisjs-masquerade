@@ -1,6 +1,8 @@
 import type { HttpContext, Router } from '@adonisjs/core/http'
+import { isSafeRelativeUrl } from '../../define_config.ts'
 import type { MasqueradeRuntime } from '../../integration/runtime.ts'
 import type { MasqueradeConfig, RequestAdmission } from '../../types.ts'
+import { CONTEXT_HEADER } from '../context_protocol.ts'
 import type {
   ActiveModeView,
   MasqueradeBarConfig,
@@ -10,15 +12,22 @@ import type {
   MasqueradeBarTargetContext,
 } from '../types.ts'
 import { DEFAULT_BAR_CSS, DEFAULT_BAR_HTML, DEFAULT_BAR_JS } from './default_bar.ts'
+import { findBodyInsertionIndex, injectBeforeBodyClose } from './html_insertion.ts'
 import { renderBarFragment } from './render.ts'
 import { BarSourceLoader, validateBarSource } from './source_loader.ts'
 import type { BarAssets } from './source_loader.ts'
 
+export { findBodyInsertionIndex, injectBeforeBodyClose } from './html_insertion.ts'
+
 /** Internal symbol attached to the booted runtime when `bar.source` was validated at boot. */
 export const barSourceLoader = Symbol('masquerade.barSourceLoader')
 
-type RuntimeWithBarLoader = MasqueradeRuntime & {
+/** Internal symbol attached to the booted runtime to check Masquerade-adapted raw guards. */
+export const hasMasqueradeRawAdapter = Symbol('masquerade.hasRawAdapter')
+
+type RuntimeWithBarInternals = MasqueradeRuntime & {
   [barSourceLoader]?: BarSourceLoader
+  [hasMasqueradeRawAdapter]?: (guard: string) => boolean
 }
 
 /** Normalised bar options with defaults applied. */
@@ -41,7 +50,7 @@ const DEFAULT_ASSETS: BarAssets = Object.freeze({
 })
 
 const DISPLAY_FIELDS = ['fullName', 'name', 'displayName', 'username', 'email'] as const
-const CLOSING_BODY_RE = /<\/body\s*>/gi
+const SKIPPED_STATUSES = new Set([204, 205, 206, 304])
 
 /** Normalise `config.bar` (`undefined`, `boolean`, or object) into concrete defaults. */
 export function resolveBarOptions<User, Request>(
@@ -94,11 +103,11 @@ export function readInjectableHtmlBody(ctx: HttpContext): string | null {
   const status = typeof response.getStatus === 'function' ? response.getStatus() : undefined
   if (
     typeof status === 'number' &&
-    (status < 200 || status === 204 || status === 304 || (status >= 300 && status < 400))
+    (status < 200 || SKIPPED_STATUSES.has(status) || (status >= 300 && status < 400))
   )
     return null
 
-  if (ctx.request.method().toUpperCase() === 'HEAD') return null
+  if (ctx.request.method()?.toUpperCase() === 'HEAD') return null
   if (
     ctx.request.header('x-inertia') !== undefined ||
     ctx.request.header('hx-request') !== undefined
@@ -109,6 +118,7 @@ export function readInjectableHtmlBody(ctx: HttpContext): string | null {
     typeof response.getHeader === 'function' ? response.getHeader(key) : undefined
   if (readHeader('x-inertia') !== undefined) return null
   if (readHeader('content-encoding') !== undefined) return null
+  if (readHeader('content-range') !== undefined) return null
 
   const disposition = headerString(readHeader('content-disposition'))
   if (disposition && disposition.trim().toLowerCase().startsWith('attachment')) return null
@@ -124,14 +134,7 @@ export function readInjectableHtmlBody(ctx: HttpContext): string | null {
     return null
   }
 
-  return findLastClosingBodyIndex(body) === -1 ? null : body
-}
-
-/** Insert `fragment` immediately before the last closing `</body>` tag. */
-export function injectBeforeBodyClose(html: string, fragment: string): string {
-  const index = findLastClosingBodyIndex(html)
-  if (index === -1) return html
-  return `${html.slice(0, index)}${fragment}${html.slice(index)}`
+  return findBodyInsertionIndex(body) === -1 ? null : body
 }
 
 /** Determine the human-readable target label shown in the masquerade bar. */
@@ -167,6 +170,15 @@ export async function maybeInjectMasqueradeBar(
   if (!options.enabled) return
   if (input.kind === 'raw' && options.scope === 'effective') return
 
+  const runtimeInternals = runtime as RuntimeWithBarInternals
+  if (
+    input.kind === 'raw' &&
+    input.rawGuard !== undefined &&
+    runtimeInternals[hasMasqueradeRawAdapter] &&
+    !runtimeInternals[hasMasqueradeRawAdapter](input.rawGuard)
+  )
+    return
+
   const html = readInjectableHtmlBody(ctx)
   if (html === null) return
 
@@ -185,7 +197,8 @@ export async function maybeInjectMasqueradeBar(
     try {
       status = await runtime.service.status(ctx)
     } catch (error) {
-      ctx.logger?.warn(
+      safeWarn(
+        ctx,
         { error: error instanceof Error ? error.message : String(error) },
         'Masquerade bar skipped because status could not be read on the raw route'
       )
@@ -205,7 +218,8 @@ export async function maybeInjectMasqueradeBar(
       request: ctx,
     })
   } catch (error) {
-    ctx.logger?.warn(
+    safeWarn(
+      ctx,
       { error: error instanceof Error ? error.message : String(error) },
       'Masquerade bar describeTarget callback failed; falling back to account identifier'
     )
@@ -221,6 +235,7 @@ export async function maybeInjectMasqueradeBar(
     ...(actor ? { actorId: actor.id } : {}),
     access: activeMode.access,
     accessLabel: activeMode.access === 'edit' ? 'Can edit' : 'View only',
+    routeKind: input.kind,
     startedAt: activeMode.startedAt,
     expiresAt: activeMode.expiresAt,
     contextToken: activeMode.contextToken,
@@ -240,15 +255,16 @@ export async function maybeInjectMasqueradeBar(
       if (typeof rendered !== 'string' || rendered.length === 0) return
       fragment = rendered
     } else {
-      const assets = await loadAssets(runtime as RuntimeWithBarLoader, options)
+      const assets = await loadAssets(runtimeInternals, options)
       fragment = renderBarFragment(assets, renderData, { shadowDom: options.shadowDom })
     }
   } catch (error) {
-    ctx.logger?.warn(
+    safeWarn(
+      ctx,
       { error: error instanceof Error ? error.message : String(error) },
-      'Masquerade bar rendering failed; returning the original HTML response'
+      'Custom masquerade bar failed to render; falling back to the built-in bar'
     )
-    return
+    fragment = renderBarFragment(DEFAULT_ASSETS, renderData, { shadowDom: true })
   }
 
   const response = ctx.response as HttpContext['response'] & {
@@ -257,19 +273,19 @@ export async function maybeInjectMasqueradeBar(
     removeHeader?: (key: string) => void
   }
   const generateEtag = response.content?.[1]
+  response.header('Cache-Control', 'private, no-store')
+  response.vary(['Accept', CONTEXT_HEADER])
   response.removeHeader?.('content-length')
+  response.removeHeader?.('etag')
+  response.removeHeader?.('content-md5')
+  response.removeHeader?.('digest')
   response.send?.(injectBeforeBodyClose(html, fragment), generateEtag)
 }
 
-function findLastClosingBodyIndex(html: string): number {
-  let lastIndex = -1
-  CLOSING_BODY_RE.lastIndex = 0
-  let match = CLOSING_BODY_RE.exec(html)
-  while (match !== null) {
-    lastIndex = match.index
-    match = CLOSING_BODY_RE.exec(html)
-  }
-  return lastIndex
+function safeWarn(ctx: HttpContext, payload: Record<string, unknown>, message: string): void {
+  try {
+    ctx.logger?.warn(payload, message)
+  } catch {}
 }
 
 function headerString(value: unknown): string | undefined {
@@ -310,15 +326,36 @@ async function resolveStopUrl(
   if (options.stopUrl !== undefined) return options.stopUrl
   try {
     const router = (await ctx.containerResolver.make('router')) as Router | undefined
-    const route = router?.find?.('masquerade.stop', undefined, 'POST', true)
-    return typeof route?.pattern === 'string' ? route.pattern : undefined
+    const route = router?.find?.('masquerade.stop', undefined, 'POST', true) as
+      { pattern?: unknown; tokens?: unknown } | null | undefined
+    if (!route || typeof route.pattern !== 'string') return undefined
+    if (hasDynamicRouteTokens(route.tokens)) return undefined
+    if (route.pattern.includes(':') || route.pattern.includes('*')) return undefined
+    return isSafeRelativeUrl(route.pattern) ? route.pattern : undefined
   } catch {
     return undefined
   }
 }
 
+function hasDynamicRouteTokens(tokens: unknown): boolean {
+  if (!Array.isArray(tokens)) return false
+  for (const group of tokens) {
+    if (!Array.isArray(group)) continue
+    for (const token of group) {
+      if (
+        token &&
+        typeof token === 'object' &&
+        'type' in token &&
+        (token as { type: unknown }).type !== 0
+      )
+        return true
+    }
+  }
+  return false
+}
+
 async function loadAssets(
-  runtime: RuntimeWithBarLoader,
+  runtime: RuntimeWithBarInternals,
   options: ResolvedBarOptions<unknown, HttpContext>
 ): Promise<BarAssets> {
   if (options.source === undefined) return DEFAULT_ASSETS

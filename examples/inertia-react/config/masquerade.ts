@@ -42,6 +42,8 @@ const config = defineConfig({
   contextEnforcement:
     process.env.MASQUERADE_CONTEXT_ENFORCEMENT === 'report' ? 'report' : 'enforce',
   retention: 'host-managed',
+  // This Inertia React example renders its own framework-native MasqueradeBanner component.
+  bar: false,
 })
 
 export const nativeAdapter = native

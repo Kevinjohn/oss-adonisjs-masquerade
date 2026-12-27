@@ -277,13 +277,20 @@ const BAR_CONFIG_KEYS = new Set([
   'render',
 ])
 
-function isSafeRelativeUrl(value: unknown): value is string {
-  return (
-    isBoundedString(value, 2048) &&
-    value.startsWith('/') &&
-    !value.startsWith('//') &&
-    !/[\r\n\0]/.test(value)
+/** Validate that a URL is a same-origin relative path without protocol-relative or backslash bypasses. */
+export function isSafeRelativeUrl(value: unknown): value is string {
+  if (
+    !isBoundedString(value, 2048) ||
+    !value.startsWith('/') ||
+    value.startsWith('//') ||
+    value.includes('\\')
   )
+    return false
+  try {
+    return new URL(value, 'https://masquerade.invalid').origin === 'https://masquerade.invalid'
+  } catch {
+    return false
+  }
 }
 
 function validateBarConfig<User, Request>(
@@ -305,9 +312,7 @@ function validateBarConfig<User, Request>(
     fail('bar.describeTarget')
   if (
     bar.source !== undefined &&
-    (!isBoundedString(bar.source, 1024) ||
-      bar.source.trim().length === 0 ||
-      bar.source.includes('\0'))
+    (!isBoundedString(bar.source, 1024) || bar.source.trim().length === 0)
   )
     fail('bar.source')
   if (bar.render !== undefined && typeof bar.render !== 'function') fail('bar.render')

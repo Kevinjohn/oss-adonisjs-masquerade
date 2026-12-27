@@ -1,6 +1,6 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { access, mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { DEFAULT_BAR_CSS, DEFAULT_BAR_HTML, DEFAULT_BAR_JS } from '../src/http/bar/default_bar.ts'
 
@@ -12,13 +12,8 @@ const BAR_FILES = [
   { name: 'bar.js', content: DEFAULT_BAR_JS },
 ] as const
 
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    await access(path)
-    return true
-  } catch {
-    return false
-  }
+function errorCode(error: unknown): string | undefined {
+  return (error as NodeJS.ErrnoException | undefined)?.code
 }
 
 /** Copy the default masquerade bar HTML, CSS and JS into the host application for customisation. */
@@ -44,13 +39,35 @@ export default class EjectBarCommand extends BaseCommand {
     const appRoot = resolve(this.app.makePath())
     const targetDir = resolve(appRoot, rawDir)
     const relativeDir = relative(appRoot, targetDir)
-    if (relativeDir === '..' || relativeDir.startsWith('../') || relativeDir.startsWith('..\\'))
+    if (
+      isAbsolute(relativeDir) ||
+      relativeDir === '..' ||
+      relativeDir.startsWith('../') ||
+      relativeDir.startsWith('..\\')
+    )
       throw new InvalidArgumentsException('--dir must stay within the application root')
+
+    try {
+      const targetInfo = await stat(targetDir)
+      if (!targetInfo.isDirectory()) {
+        throw new InvalidArgumentsException(
+          `--dir target "${relativeDir || '.'}" already exists and is not a directory`
+        )
+      }
+    } catch (error) {
+      if (error instanceof InvalidArgumentsException) throw error
+      if (errorCode(error) !== 'ENOENT') throw error
+    }
 
     const existing: string[] = []
     if (!this.force) {
       for (const file of BAR_FILES) {
-        if (await fileExists(join(targetDir, file.name))) existing.push(file.name)
+        try {
+          await stat(join(targetDir, file.name))
+          existing.push(file.name)
+        } catch (error) {
+          if (errorCode(error) !== 'ENOENT') throw error
+        }
       }
     }
     if (existing.length > 0) {
@@ -62,15 +79,35 @@ export default class EjectBarCommand extends BaseCommand {
     }
 
     await mkdir(targetDir, { recursive: true })
-    for (const file of BAR_FILES) {
-      const destination = join(targetDir, file.name)
-      await writeFile(destination, file.content, 'utf8')
-      this.logger.action(`create ${this.app.relativePath(destination)}`).succeeded()
+    const written: string[] = []
+    const writeFlag = this.force ? 'w' : 'wx'
+    try {
+      for (const file of BAR_FILES) {
+        const destination = join(targetDir, file.name)
+        await writeFile(destination, file.content, { encoding: 'utf8', flag: writeFlag })
+        written.push(destination)
+        this.logger.action(`create ${this.app.relativePath(destination)}`).succeeded()
+      }
+    } catch (error) {
+      for (const path of written) {
+        await rm(path, { force: true }).catch(() => {})
+      }
+      if (!this.force && errorCode(error) === 'EEXIST') {
+        this.logger.error(
+          `Refusing to overwrite existing file(s) in ${relativeDir || '.'}. Pass --force to replace them.`
+        )
+        this.exitCode = 1
+        return
+      }
+      throw error
     }
 
     const sourcePath = (relativeDir || '.').replace(/\\/g, '/')
     this.logger.info(
       `Point config/masquerade.ts at this folder with: bar: { source: ${JSON.stringify(sourcePath)} }`
+    )
+    this.logger.info(
+      `Copy these assets into production builds by adding { pattern: ${JSON.stringify(`${sourcePath}/**`)}, reloadServer: false } to metaFiles in adonisrc.ts.`
     )
   }
 }

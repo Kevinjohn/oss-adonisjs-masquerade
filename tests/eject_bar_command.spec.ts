@@ -40,7 +40,7 @@ test.group('masquerade:eject-bar Ace command', () => {
     assert.equal(await getCommand(entry!), EjectBarCommand)
   })
 
-  test('writes default bar.html, bar.css and bar.js into resources/masquerade-bar', async ({
+  test('writes default bar.html, bar.css and bar.js and documents metaFiles', async ({
     assert,
   }) => {
     const dir = await mkdtemp(join(tmpdir(), 'masquerade-eject-'))
@@ -53,6 +53,13 @@ test.group('masquerade:eject-bar Ace command', () => {
       assert.equal(await readFile(join(target, 'bar.js'), 'utf8'), DEFAULT_BAR_JS)
       assert.isTrue(
         logs.some((entry) => entry.message.includes('bar: { source: "resources/masquerade-bar" }'))
+      )
+      assert.isTrue(
+        logs.some(
+          (entry) =>
+            entry.message.includes('metaFiles') &&
+            entry.message.includes('"resources/masquerade-bar/**"')
+        )
       )
     } finally {
       await rm(dir, { recursive: true, force: true })
@@ -84,10 +91,13 @@ test.group('masquerade:eject-bar Ace command', () => {
     }
   })
 
-  test('rejects empty, absolute and parent-escaping --dir values', async ({ assert }) => {
+  test('rejects empty, absolute, parent-escaping and non-directory --dir values', async ({
+    assert,
+  }) => {
     const dir = await mkdtemp(join(tmpdir(), 'masquerade-eject-invalid-'))
     try {
-      for (const badDir of ['   ', '/tmp/outside', '../outside']) {
+      await writeFile(join(dir, 'occupied-file'), 'not a directory', 'utf8')
+      for (const badDir of ['   ', '/tmp/outside', '../outside', 'occupied-file']) {
         const result = await runEject(dir, [`--dir=${badDir}`])
         assert.instanceOf(result.command.error, InvalidArgumentsException)
         assert.equal(result.command.exitCode, 1)

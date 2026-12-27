@@ -1,35 +1,40 @@
 /** Default markup for the automatic masquerade bar. Ejected by `node ace masquerade:eject-bar`. */
-export const DEFAULT_BAR_HTML = `<aside class="mb-bar" data-position="{{position}}" data-access="{{access}}" role="status" aria-live="polite">
+export const DEFAULT_BAR_HTML = `<aside class="mb-bar" data-position="{{position}}" data-access="{{access}}" data-route-kind="{{routeKind}}" data-stop-url="{{stopUrl}}" role="region" aria-label="Masquerade mode active">
   <div class="mb-left">
     <span class="mb-pill">MASQUERADE ACTIVE</span>
     <span class="mb-message">You are masquerading as <strong class="mb-target">{{targetLabel}}</strong></span>
     <span class="mb-badge" data-access="{{access}}">{{accessLabel}}</span>
+    <span class="mb-route-badge">Operator page</span>
     <span class="mb-expiry">Expires <time data-masquerade-countdown datetime="{{expiresAt}}">{{expiresAt}}</time></span>
   </div>
-  <form class="mb-form" method="post" action="{{stopUrl}}" data-masquerade-stop>
-    <input type="hidden" name="_csrf" value="{{csrfToken}}">
-    <input type="hidden" name="_masqueradeContext" value="{{contextToken}}">
-    <button class="mb-exit" type="submit">Exit masquerade</button>
-  </form>
+  <div class="mb-right">
+    <span class="mb-feedback" data-masquerade-feedback role="alert" aria-live="assertive"></span>
+    <span class="mb-no-stop">No stop route configured</span>
+    <form class="mb-form" method="post" action="{{stopUrl}}" data-masquerade-stop>
+      <input type="hidden" name="_csrf" value="{{csrfToken}}">
+      <input type="hidden" name="_masqueradeContext" value="{{contextToken}}">
+      <button class="mb-exit" type="submit">Exit masquerade</button>
+    </form>
+  </div>
 </aside>
 `
 
 /** Default styles for the automatic masquerade bar (deliberately bright red, pinned over everything). */
 export const DEFAULT_BAR_CSS = `:host {
   all: initial;
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2147483647;
-  display: block;
-  pointer-events: auto;
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 2147483647 !important;
+  display: block !important;
+  pointer-events: auto !important;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 :host([data-position="top"]) {
-  top: 0;
-  bottom: auto;
+  top: 0 !important;
+  bottom: auto !important;
 }
 
 .mb-bar {
@@ -39,13 +44,15 @@ export const DEFAULT_BAR_CSS = `:host {
   right: 0;
   bottom: 0;
   z-index: 2147483647;
+  max-height: 40vh;
+  overflow-y: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
-  padding: 10px 18px;
-  background: #e11d1d;
+  gap: 8px 16px;
+  padding: 10px 18px max(10px, env(safe-area-inset-bottom));
+  background: #cc0000;
   color: #ffffff;
   border-top: 4px solid #fde047;
   box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.45);
@@ -57,16 +64,19 @@ export const DEFAULT_BAR_CSS = `:host {
 .mb-bar[data-position="top"] {
   top: 0;
   bottom: auto;
+  padding: max(10px, env(safe-area-inset-top)) 18px 10px;
   border-top: 0;
   border-bottom: 4px solid #fde047;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
 }
 
-.mb-left {
+.mb-left,
+.mb-right {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  min-width: 0;
 }
 
 .mb-pill {
@@ -83,6 +93,7 @@ export const DEFAULT_BAR_CSS = `:host {
 
 .mb-message {
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .mb-target {
@@ -91,7 +102,8 @@ export const DEFAULT_BAR_CSS = `:host {
   text-underline-offset: 2px;
 }
 
-.mb-badge {
+.mb-badge,
+.mb-route-badge {
   display: inline-block;
   padding: 2px 8px;
   border-radius: 3px;
@@ -99,9 +111,9 @@ export const DEFAULT_BAR_CSS = `:host {
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.4);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.7);
 }
 
 .mb-badge[data-access="edit"] {
@@ -110,9 +122,38 @@ export const DEFAULT_BAR_CSS = `:host {
   border-color: #fde047;
 }
 
+.mb-route-badge {
+  display: none;
+}
+
+.mb-bar[data-route-kind="raw"] .mb-route-badge {
+  display: inline-block;
+}
+
 .mb-expiry {
   font-size: 12px;
-  opacity: 0.95;
+  color: #ffffff;
+}
+
+.mb-feedback {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fde047;
+}
+
+.mb-feedback:empty {
+  display: none;
+}
+
+.mb-no-stop {
+  display: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde047;
+}
+
+.mb-bar[data-stop-url=""] .mb-no-stop {
+  display: inline;
 }
 
 .mb-form {
@@ -128,7 +169,7 @@ export const DEFAULT_BAR_CSS = `:host {
   cursor: pointer;
   padding: 6px 14px;
   background: #ffffff;
-  color: #b91c1c;
+  color: #991b1b;
   border: 2px solid #111111;
   border-radius: 4px;
   font-weight: 900;
@@ -143,7 +184,7 @@ export const DEFAULT_BAR_CSS = `:host {
 }
 
 .mb-exit:disabled {
-  opacity: 0.65;
+  opacity: 0.75;
   cursor: wait;
 }
 `
@@ -151,70 +192,118 @@ export const DEFAULT_BAR_CSS = `:host {
 /**
  * Default client script for the automatic masquerade bar.
  *
- * Executed inside an IIFE with `(root, state, host)` where `root` is the shadow root (or wrapper
- * element when `shadowDom: false`), `state` is the parsed JSON payload and `host` is the wrapper
- * element in the document body.
+ * Executed as a classic script inside an IIFE with `(root, state, host)` where `root` is the
+ * shadow root (or wrapper element when `shadowDom: false`), `state` is the parsed JSON payload
+ * and `host` is the `<adonisjs-masquerade-bar>` wrapper element in the document body.
  */
 export const DEFAULT_BAR_JS = `const countdown = root.querySelector('[data-masquerade-countdown]');
 if (countdown && state.expiresAt) {
   const expiresMs = Date.parse(state.expiresAt);
   if (!Number.isNaN(expiresMs)) {
     const updateCountdown = () => {
-      const remaining = Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
+      const remaining = Math.max(0, Math.ceil((expiresMs - Date.now()) / 1000));
       if (remaining === 0) {
         countdown.textContent = 'EXPIRED';
-        return;
+        return false;
       }
       const minutes = Math.floor(remaining / 60);
       const seconds = String(remaining % 60).padStart(2, '0');
       countdown.textContent = 'in ' + minutes + 'm ' + seconds + 's';
+      return true;
     };
-    updateCountdown();
-    const timer = window.setInterval(() => {
-      if (!host.isConnected) {
-        window.clearInterval(timer);
-        return;
-      }
-      updateCountdown();
-    }, 1000);
+    if (updateCountdown()) {
+      const timer = window.setInterval(() => {
+        if (!host.isConnected || !updateCountdown()) {
+          window.clearInterval(timer);
+        }
+      }, 1000);
+    }
   }
 }
 
+const feedback = root.querySelector('[data-masquerade-feedback]');
+const setFeedback = (message) => {
+  if (feedback) feedback.textContent = message;
+};
+
 const stopEl = root.querySelector('[data-masquerade-stop]');
 if (stopEl && state.stopUrl) {
+  let pending = false;
   const submitStop = async (event) => {
     event.preventDefault();
-    const button = stopEl.matches('button') ? stopEl : stopEl.querySelector('button[type="submit"], button');
+    if (pending) return;
+    pending = true;
+    setFeedback('');
+    const button = stopEl.matches('button')
+      ? stopEl
+      : stopEl.querySelector('button[type="submit"], button');
     const originalText = button ? button.textContent : '';
     if (button) {
       button.disabled = true;
       button.textContent = 'Exiting...';
     }
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timeoutId = controller ? window.setTimeout(() => controller.abort(), 15000) : null;
     try {
       const headers = {
         Accept: 'application/json',
-        'Content-Type': 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
         'X-Masquerade-Context': state.contextToken,
       };
       if (state.csrfToken) headers['X-CSRF-TOKEN'] = state.csrfToken;
+      const body = new URLSearchParams({ _masqueradeContext: state.contextToken });
+      if (state.csrfToken) body.set('_csrf', state.csrfToken);
       const response = await window.fetch(state.stopUrl, {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
+        redirect: 'manual',
         headers,
-        body: '{}',
+        body: body.toString(),
+        ...(controller ? { signal: controller.signal } : {}),
       });
-      if (response.ok || response.status === 409) {
-        if (state.redirectAfterStop) window.location.assign(state.redirectAfterStop);
-        else window.location.reload();
+      if (response.type === 'opaqueredirect') {
+        window.location.assign(state.redirectAfterStop || window.location.href);
         return;
       }
-    } catch {
-      // Fall through to restore the button so the operator can retry.
-    }
-    if (button) {
-      button.disabled = false;
-      button.textContent = originalText || 'Exit masquerade';
+      if (response.ok) {
+        let confirmedIdle = true;
+        const type = response.headers && response.headers.get ? response.headers.get('content-type') || '' : '';
+        if (type.toLowerCase().includes('application/json') && typeof response.json === 'function') {
+          try {
+            const payload = await response.json();
+            if (payload && payload.isMasquerading === true) confirmedIdle = false;
+          } catch {
+            confirmedIdle = false;
+          }
+        }
+        if (confirmedIdle) {
+          window.location.assign(state.redirectAfterStop || window.location.href);
+          return;
+        }
+        setFeedback('Could not confirm exit - reload to check status.');
+      } else if (response.status === 409) {
+        setFeedback('Masquerade context changed - reload to refresh.');
+      } else if (response.status === 429) {
+        setFeedback('Too many exit attempts - wait and try again.');
+      } else if (response.status === 503) {
+        setFeedback('Could not confirm exit - reload to check status.');
+      } else {
+        setFeedback('Could not exit masquerade - try again.');
+      }
+    } catch (error) {
+      if (error && error.name === 'AbortError') {
+        setFeedback('Exit request timed out - reload to check status.');
+      } else {
+        setFeedback('Could not exit masquerade - try again.');
+      }
+    } finally {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+      pending = false;
+      if (button) {
+        button.disabled = false;
+        button.textContent = originalText || 'Exit masquerade';
+      }
     }
   };
 

@@ -57,9 +57,5 @@ export default defineConfig<User, HttpContext>({
   retention: 'host-managed',
   // The automatic bottom masquerade bar is enabled by default on authenticated HTML responses.
   // Set bar: false to disable, or point source at your own HTML file or HTML/CSS/JS folder.
-  // bar: {
-  //   position: 'bottom',
-  //   describeTarget: ({ target, targetId }) => target?.user.email ?? 'Account #' + targetId,
-  //   source: 'resources/masquerade-bar',
-  // },
+  {{{ barDisabled ? 'bar: false,' : "// bar: {\n  //   position: 'bottom',\n  //   describeTarget: ({ target, targetId }) => target?.user.email ?? 'Account #' + targetId,\n  //   source: 'resources/masquerade-bar',\n  // }," }}}
 })

@@ -21,13 +21,20 @@ export interface MasqueradeBarTargetContext<User, Request> {
   readonly request: Request
 }
 
-/** Sanitised data exposed to the default bar, custom HTML/CSS/JS templates and custom renderers. */
+/**
+ * Data exposed to the default bar, custom HTML/CSS/JS templates and custom renderers.
+ *
+ * All values are raw, unescaped strings. Built-in `{{placeholder}}` interpolation HTML-escapes
+ * them automatically; programmatic `bar.render` callbacks MUST HTML-escape untrusted fields
+ * (such as `targetLabel`) before interpolating them into markup.
+ */
 export interface MasqueradeBarRenderData {
   readonly targetId: SubjectId
   readonly targetLabel: string
   readonly actorId?: SubjectId
   readonly access: ModeAccess
   readonly accessLabel: string
+  readonly routeKind: 'effective' | 'raw'
   readonly startedAt: Instant
   readonly expiresAt: Instant
   readonly contextToken: ContextToken

@@ -25,7 +25,7 @@ import { deriveGuardWiring } from './guard_wiring.ts'
 import { routeGuards } from './route_guards.ts'
 import { classifyRouteGuard } from './route_guard_selection.ts'
 import { mountControlRoutes } from '../http/control_routes.ts'
-import { barSourceLoader, resolveBarOptions } from '../http/bar/inject.ts'
+import { barSourceLoader, hasMasqueradeRawAdapter, resolveBarOptions } from '../http/bar/inject.ts'
 import { BarSourceLoader, validateBarSource } from '../http/bar/source_loader.ts'
 import type { ResolvedBarSource } from '../http/bar/source_loader.ts'
 import { openedControlStore } from '../control_store_lifetime.ts'
@@ -307,6 +307,10 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
 
   actor(ctx: HttpContext) {
     return this.#internal[authenticateActorIdentity](ctx)
+  }
+
+  [hasMasqueradeRawAdapter](guard: string): boolean {
+    return Object.hasOwn(this.#rawAdapters, guard)
   }
 
   [openedControlStore]<K extends keyof ControlStore>(required: readonly K[]) {

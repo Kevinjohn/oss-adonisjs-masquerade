@@ -7,6 +7,7 @@ const ALLOWED_PLACEHOLDERS = new Set<keyof MasqueradeBarRenderData>([
   'actorId',
   'access',
   'accessLabel',
+  'routeKind',
   'startedAt',
   'expiresAt',
   'contextToken',
@@ -14,6 +15,7 @@ const ALLOWED_PLACEHOLDERS = new Set<keyof MasqueradeBarRenderData>([
   'stopUrl',
   'redirectAfterStop',
   'position',
+  'nonce',
 ])
 
 /** Escape characters with special meaning in HTML text and attribute values. */
@@ -49,7 +51,38 @@ function escapeStyleTag(css: string): string {
 }
 
 function escapeScriptTag(js: string): string {
-  return js.replace(/<\/script/gi, '<\\/script')
+  return js.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--')
+}
+
+function buildBootstrapScript(js: string, nonceAttr: string, shadowDom: boolean): string {
+  const shadowFallback = shadowDom
+    ? [
+        'if (!host.shadowRoot) {',
+        '  var tpl = host.querySelector("template[shadowrootmode]");',
+        '  if (tpl && host.attachShadow) {',
+        '    var sr = host.attachShadow({ mode: "open" });',
+        '    sr.appendChild(tpl.content.cloneNode(true));',
+        '    tpl.remove();',
+        '  }',
+        '}',
+      ].join('\n')
+    : ''
+
+  const lines = [
+    '(function(){',
+    'var script = document.currentScript;',
+    'var host = (script && script.closest && script.closest("[data-masquerade-bar]")) || document.getElementById("adonisjs-masquerade-bar");',
+    'if (!host) return;',
+    ...(shadowFallback ? [shadowFallback] : []),
+    'var stateEl = host.querySelector("script[data-masquerade-state]");',
+    'var state = stateEl ? JSON.parse(stateEl.textContent || "{}") : {};',
+    'var root = host.shadowRoot || host;',
+    '(function(root, state, host){',
+    escapeScriptTag(js),
+    '})(root, state, host);',
+    '})();',
+  ]
+  return `<script${nonceAttr}>${lines.join('\n')}</script>`
 }
 
 /** Replace allowlisted `{{key}}` placeholders with HTML-escaped bar data. */
@@ -76,6 +109,7 @@ export function renderBarFragment(
     ...(data.actorId !== undefined ? { actorId: data.actorId } : {}),
     access: data.access,
     accessLabel: data.accessLabel,
+    routeKind: data.routeKind,
     startedAt: data.startedAt,
     expiresAt: data.expiresAt,
     contextToken: data.contextToken,
@@ -85,11 +119,9 @@ export function renderBarFragment(
     position: data.position,
   }
   const stateBlock = `<script type="application/json" data-masquerade-state>${escapeJsonForScript(clientState)}</script>`
-  const scriptBlock = assets.js
-    ? `<script${nonceAttr}>(function(){var script=document.currentScript;var host=(script&&script.closest&&script.closest('[data-masquerade-bar]'))||document.getElementById('adonisjs-masquerade-bar');if(!host)return;var stateEl=host.querySelector('script[data-masquerade-state]');var state=stateEl?JSON.parse(stateEl.textContent||'{}'):{};var root=host.shadowRoot||host;(function(root,state,host){\n${escapeScriptTag(assets.js)}\n})(root,state,host);})();</script>`
-    : ''
+  const scriptBlock = assets.js ? buildBootstrapScript(assets.js, nonceAttr, options.shadowDom) : ''
   const body = options.shadowDom
     ? `<template shadowrootmode="open">${styleBlock}${html}</template>`
     : `${styleBlock}${html}`
-  return `<div id="adonisjs-masquerade-bar" data-masquerade-bar data-position="${escapeHtml(data.position)}">${body}${stateBlock}${scriptBlock}</div>`
+  return `<adonisjs-masquerade-bar id="adonisjs-masquerade-bar" data-masquerade-bar data-position="${escapeHtml(data.position)}">${body}${stateBlock}${scriptBlock}</adonisjs-masquerade-bar>`
 }

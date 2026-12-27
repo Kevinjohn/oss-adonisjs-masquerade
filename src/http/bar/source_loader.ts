@@ -24,6 +24,11 @@ function invalidSource(): never {
   throw new InvalidArgumentsException('Invalid masquerade configuration: bar.source')
 }
 
+function isMissingEntryError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
 async function findFirstFile(
   directory: string,
   candidates: readonly string[]
@@ -33,11 +38,31 @@ async function findFirstFile(
     try {
       const info = await stat(candidate)
       if (info.isFile()) return candidate
-    } catch {
-      // Try next candidate filename.
+    } catch (error) {
+      if (isMissingEntryError(error)) continue
+      throw error
     }
   }
   return undefined
+}
+
+async function assertReadableNonEmptyFile(filePath: string): Promise<void> {
+  let content: string
+  try {
+    content = await readFile(filePath, 'utf8')
+  } catch {
+    invalidSource()
+  }
+  if (content.trim().length === 0) invalidSource()
+}
+
+async function assertReadableOptionalFile(filePath: string | undefined): Promise<void> {
+  if (!filePath) return
+  try {
+    await readFile(filePath, 'utf8')
+  } catch {
+    invalidSource()
+  }
 }
 
 /** Resolve a configured `bar.source` path against the application root when relative. */
@@ -45,7 +70,10 @@ export function resolveBarSourcePath(source: string, appRoot?: string): string {
   return isAbsolute(source) ? source : resolve(appRoot ?? process.cwd(), source)
 }
 
-/** Validate that `bar.source` points at a readable HTML file or folder with `bar.html` / `index.html`. */
+/**
+ * Validate that `bar.source` points at a readable non-empty HTML file or a folder containing
+ * readable `bar.html` / `index.html` (plus optional readable CSS and JS assets).
+ */
 export async function validateBarSource(
   source: string,
   appRoot?: string
@@ -58,11 +86,24 @@ export async function validateBarSource(
     invalidSource()
   }
   if (info.isFile()) {
+    await assertReadableNonEmptyFile(fullPath)
     return Object.freeze({ kind: 'file', path: fullPath, htmlPath: fullPath })
   }
   if (info.isDirectory()) {
-    const htmlPath = await findFirstFile(fullPath, HTML_CANDIDATES)
+    let htmlPath: string | undefined
+    let cssPath: string | undefined
+    let jsPath: string | undefined
+    try {
+      htmlPath = await findFirstFile(fullPath, HTML_CANDIDATES)
+      cssPath = await findFirstFile(fullPath, CSS_CANDIDATES)
+      jsPath = await findFirstFile(fullPath, JS_CANDIDATES)
+    } catch {
+      invalidSource()
+    }
     if (!htmlPath) invalidSource()
+    await assertReadableNonEmptyFile(htmlPath)
+    await assertReadableOptionalFile(cssPath)
+    await assertReadableOptionalFile(jsPath)
     return Object.freeze({ kind: 'directory', path: fullPath, htmlPath })
   }
   invalidSource()

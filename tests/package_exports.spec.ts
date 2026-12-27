@@ -122,6 +122,7 @@ if (process.env.TEST_BUILT_EXPORTS === '1') {
       'MasqueradeController',
       'renderMasqueradeError',
       'contextField',
+      'escapeHtml',
       'sensitive',
       'allowMutation',
     ] as const)

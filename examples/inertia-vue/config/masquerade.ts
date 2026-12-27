@@ -54,4 +54,6 @@ export default defineConfig({
   },
   contextEnforcement: 'enforce',
   retention: 'host-managed',
+  // This Inertia Vue example renders its own framework-native MasqueradeBanner component.
+  bar: false,
 })
