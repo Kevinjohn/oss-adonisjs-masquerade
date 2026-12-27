@@ -18,6 +18,7 @@ export const DEFAULT_BAR_HTML = `<aside class="mb-bar" data-position="{{position
           <circle cx="12" cy="12" r="10"></circle>
           <polyline points="12 6 12 12 16 14"></polyline>
         </svg>
+        <span class="mb-visually-hidden">Expires</span>
         <time data-masquerade-countdown datetime="{{expiresAt}}">{{expiresAt}}</time>
       </span>
       <span class="mb-no-stop">No stop<span class="mb-no-stop-suffix"> route</span></span>
@@ -50,6 +51,7 @@ export const DEFAULT_BAR_CSS = `:host {
   pointer-events: none !important;
   font-family: var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   -webkit-font-smoothing: antialiased;
+  color: #09090b;
 }
 
 :host([data-position="top"]) {
@@ -57,12 +59,16 @@ export const DEFAULT_BAR_CSS = `:host {
   padding: env(safe-area-inset-top) 12px 0 !important;
 }
 
+/*
+ * Some themes (such as ShadCN on Tailwind 3) store bare channels like "0 0% 100%" in --card. Such a
+ * gradient or color is invalid, so the white background-color and the :host color apply instead.
+ */
 .mb-bar {
-  --mb-bg: color-mix(in srgb, var(--card, #ffffff) 94%, transparent);
+  --mb-bg: var(--card, #ffffff);
   --mb-border: var(--masquerade-border, rgba(220, 38, 38, 0.58));
-  --mb-fg: var(--ink, #09090b);
+  --mb-fg: var(--ink, var(--card-foreground, #09090b));
   --mb-fg-soft: var(--ink-2, #27272a);
-  --mb-muted: var(--muted, #71717a);
+  --mb-muted: var(--muted-foreground, var(--muted, #71717a));
   --mb-secondary-bg: var(--paper, #f4f4f5);
   --mb-secondary-border: var(--line-2, #e4e4e7);
   --mb-btn-bg: var(--btn, #18181b);
@@ -86,9 +92,8 @@ export const DEFAULT_BAR_CSS = `:host {
   flex-direction: column;
   gap: 8px;
   padding: 8px 10px 8px 14px;
-  background: var(--mb-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: #ffffff;
+  background-image: linear-gradient(var(--mb-bg), var(--mb-bg));
   color: var(--mb-fg);
   border: 1px solid var(--mb-border);
   border-radius: 12px;
@@ -259,6 +264,14 @@ export const DEFAULT_BAR_CSS = `:host {
   font-size: 12px;
   color: var(--mb-muted);
   white-space: nowrap;
+}
+
+.mb-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .mb-icon {

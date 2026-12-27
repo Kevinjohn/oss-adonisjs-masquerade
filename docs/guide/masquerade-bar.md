@@ -20,11 +20,13 @@ _On authenticated raw operator pages (`scope: 'authenticated'`), the bar adds an
 badge so raw routes remain distinct from effective customer pages._
 
 The default dock is designed to be genuinely useful out of the box—inheriting CSS custom properties
-(`--card`, `--paper`, `--ink`, `--ink-2`, `--muted`, `--line-2`, `--btn`, `--btn-fg`, `--sans`,
+(`--card`, `--card-foreground`, `--paper`, `--ink`, `--ink-2`, `--muted-foreground`, `--muted`, `--line-2`, `--btn`, `--btn-fg`, `--sans`,
 `--mono`, `--masquerade-border`, `--masquerade-glow`, `--masquerade-accent`,
 `--masquerade-edit-bg`, `--masquerade-edit-fg`, `--masquerade-edit-border`) across the Shadow DOM
 boundary so it adapts to your light and dark theme automatically—while keeping a red glow so an
-operator can never forget a masquerade is active.
+operator can never forget a masquerade is active. A theme that sets `--card` must also set `--ink` or
+`--card-foreground` to a color that is readable on it. When `--card` holds bare color channels
+instead of a color, such as `0 0% 100%`, the dock stays white with dark text.
 Non-HTML responses (JSON APIs, redirects, streams, downloads, `205`/`206` range responses, `HEAD`
 requests, `X-Inertia` XHR visits, and `HX-Request` partials), public/unauthenticated routes,
 unrelated auth guards without a Masquerade adapter, and routes with ambiguous multi-guard selection

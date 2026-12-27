@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm'
 import { defineConfig } from '../index.ts'
 import { escapeHtml } from '../src/http/main.ts'
 import MasqueradeContextMiddleware from '../src/http/context_middleware.ts'
-import { DEFAULT_BAR_JS } from '../src/http/bar/default_bar.ts'
+import { DEFAULT_BAR_CSS, DEFAULT_BAR_JS } from '../src/http/bar/default_bar.ts'
 import { findBodyInsertionIndex, injectBeforeBodyClose } from '../src/http/bar/html_insertion.ts'
 import {
   barSourceLoader,
@@ -770,6 +770,18 @@ test.group('masquerade bar HTML injection middleware', () => {
   })
 })
 
+test('the default bar pairs host theme colors so its text stays readable', ({ assert }) => {
+  // ShadCN sets --card without --ink, and its --muted is a background color.
+  assert.include(DEFAULT_BAR_CSS, '--mb-fg: var(--ink, var(--card-foreground, #09090b));')
+  assert.include(DEFAULT_BAR_CSS, '--mb-muted: var(--muted-foreground, var(--muted, #71717a));')
+  // The literal colors apply when a theme variable does not hold a color.
+  assert.match(DEFAULT_BAR_CSS, /:host \{[^}]*\n {2}color: #09090b;/)
+  assert.match(
+    DEFAULT_BAR_CSS,
+    /background-color: #ffffff;\n {2}background-image: linear-gradient\(var\(--mb-bg\), var\(--mb-bg\)\);/
+  )
+})
+
 test.group('masquerade bar client script behaviour', () => {
   function runDefaultBarScript(options: {
     now?: number
@@ -781,8 +793,14 @@ test.group('masquerade bar client script behaviour', () => {
     fetchImpl?: (url: string, init: Record<string, unknown>) => Promise<unknown>
   }) {
     const countdown = { textContent: '' }
-    const feedback = { textContent: '' }
-    const button = { disabled: false, textContent: 'Exit' }
+    const feedback = { textContent: '', title: '' }
+    const exitLabel = { textContent: 'Exit' }
+    const button = {
+      disabled: false,
+      textContent: 'icon and label',
+      querySelector: (selector: string) =>
+        selector === '[data-masquerade-exit-label]' ? exitLabel : null,
+    }
     const listeners = new Map<string, (event: { preventDefault: () => void }) => Promise<void>>()
     const form = {
       tagName: 'FORM',
@@ -851,6 +869,7 @@ test.group('masquerade bar client script behaviour', () => {
       countdown,
       feedback,
       button,
+      exitLabel,
       assignedUrls,
       submit: () => listeners.get('submit')?.({ preventDefault: () => {} }),
       advanceNow: (ms: number) => {
@@ -884,6 +903,23 @@ test.group('masquerade bar client script behaviour', () => {
     active.tick()
     assert.equal(active.countdown.textContent, 'Expired')
     assert.isTrue(active.wasIntervalCleared())
+  })
+
+  test('exit changes only the button label while it waits and restores it afterwards', async ({
+    assert,
+  }) => {
+    const waiting: string[] = []
+    const run = runDefaultBarScript({
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      fetchImpl: async () => {
+        waiting.push(run.exitLabel.textContent, run.button.textContent)
+        return { ok: false, status: 409, type: 'basic' }
+      },
+    })
+    await run.submit()
+    assert.deepEqual(waiting, ['Exiting...', 'icon and label'])
+    assert.equal(run.exitLabel.textContent, 'Exit')
+    assert.equal(run.feedback.title, run.feedback.textContent)
   })
 
   test('exit sends urlencoded body with manual redirects, strips fragments for fresh GET and distinguishes 200, opaqueredirect, 409, 429, 503 and timeout', async ({
