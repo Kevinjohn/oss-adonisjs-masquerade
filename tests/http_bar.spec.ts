@@ -428,7 +428,10 @@ test.group('masquerade bar HTML injection middleware', () => {
     assert.include(output, '#cc0000')
     assert.notInclude(output, 'MASQUERADE ACTIVE')
     assert.include(output, 'flex-wrap: nowrap;')
-    assert.include(output, 'Masquerading as <strong class="mb-target">Alice Customer</strong>')
+    assert.include(
+      output,
+      '<span class="mb-prefix">Masquerading as </span><strong class="mb-target">Alice Customer</strong>'
+    )
     assert.include(output, 'Can edit')
     assert.include(output, 'role="region"')
     assert.include(output, 'role="alert"')
@@ -954,20 +957,23 @@ test.group('masquerade bar client script behaviour', () => {
     await opaqueRun.submit()
     assert.deepEqual(opaqueRun.assignedUrls, ['/orders?tab=1'])
 
-    // 2b. Unexpected non-JSON 200 (e.g. HTML login page) is NOT treated as a confirmed exit.
-    const unconfirmedRun = runDefaultBarScript({
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      redirectAfterStop: '/support',
-      fetchImpl: async () => ({
-        ok: true,
-        status: 200,
-        type: 'basic',
-        headers: new Headers({ 'content-type': 'text/html' }),
-      }),
-    })
-    await unconfirmedRun.submit()
-    assert.deepEqual(unconfirmedRun.assignedUrls, [])
-    assert.include(unconfirmedRun.feedback.textContent, 'Could not confirm exit')
+    // 2b. Unexpected non-JSON 200 (HTML or application/jsonp) is NOT treated as a confirmed exit.
+    for (const badType of ['text/html', 'application/jsonp']) {
+      const unconfirmedRun = runDefaultBarScript({
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        redirectAfterStop: '/support',
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          type: 'basic',
+          headers: new Headers({ 'content-type': badType }),
+          json: async () => ({ isMasquerading: false }),
+        }),
+      })
+      await unconfirmedRun.submit()
+      assert.deepEqual(unconfirmedRun.assignedUrls, [], badType)
+      assert.include(unconfirmedRun.feedback.textContent, 'Could not confirm exit', badType)
+    }
 
     // 3. 409 conflict MUST NOT redirect to redirectAfterStop and surfaces an alert.
     const conflictRun = runDefaultBarScript({

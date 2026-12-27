@@ -68,8 +68,9 @@ migration. Keep any custom host directories and the corresponding import aliases
 - Use `--control-routes` after configuring AdonisJS Limiter to draft `start/masquerade_routes.ts` (or `start/masquerade_form_routes.ts` with the form controller)
   and `start/masquerade_limiter.ts`, and add the routes file to the `preloads` in `adonisrc.ts`.
   Review both limiter budgets and CSRF protection.
-- Use `--banner` to draft the host-owned status middleware and Edge banner (and set `bar: false` in
-  `config/masquerade.ts` to disable the automatic [masquerade bar](masquerade-bar.md)). Configure appends the
+- Use `--banner` to draft the host-owned status middleware and Edge banner (writing `bar: false` on
+  a fresh install or with `--force`; existing installs that preserve `config/masquerade.ts` should
+  add `bar: false` explicitly to disable the automatic [masquerade bar](masquerade-bar.md)). Configure appends the
   middleware to the router stack in `start/kernel.ts`, after silent authentication; include
   `components/masquerade/banner` in an authenticated layout. The middleware shares the safe `ModeView` with Edge and Inertia on authenticated
   effective routes with `Cache-Control: private, no-store`. `--banner` also drafts the form

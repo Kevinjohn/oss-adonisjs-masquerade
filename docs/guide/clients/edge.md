@@ -22,8 +22,10 @@ storage. The controller renders no UI.
 
 By default, Masquerade injects a single-line [automatic masquerade bar](../masquerade-bar.md) into
 authenticated HTML pages (which you can customise via `bar.source` or `node ace masquerade:eject-bar`).
-Add `--banner` instead to set `bar: false`, draft the host-owned Edge banner, and register the
-status-sharing middleware. The status
+Add `--banner` instead to draft the host-owned Edge banner and register the status-sharing
+middleware (which writes `bar: false` on a fresh install or with `--force`; existing installations
+that preserve `config/masquerade.ts` should add `bar: false` explicitly to avoid duplicate banners).
+The status
 middleware shares the admitted view and hidden-field helper on authenticated effective routes
 with `Cache-Control: private, no-store`. It adds `masquerade.stopUrl` when a `POST` route is named
 `masquerade.stop`, and the banner renders its stop form only then. If you mount the form routes

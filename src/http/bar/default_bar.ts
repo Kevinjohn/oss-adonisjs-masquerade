@@ -1,19 +1,21 @@
 /** Default markup for the automatic masquerade bar. Ejected by `node ace masquerade:eject-bar`. */
 export const DEFAULT_BAR_HTML = `<aside class="mb-bar" data-position="{{position}}" data-access="{{access}}" data-route-kind="{{routeKind}}" data-stop-url="{{stopUrl}}" role="region" aria-label="Masquerade mode active">
-  <div class="mb-left">
-    <span class="mb-message" title="Masquerading as {{targetLabel}}">Masquerading as <strong class="mb-target">{{targetLabel}}</strong></span>
-    <span class="mb-badge" data-access="{{access}}">{{accessLabel}}</span>
-    <span class="mb-route-badge">Operator page</span>
-    <span class="mb-expiry">Expires <time data-masquerade-countdown datetime="{{expiresAt}}">{{expiresAt}}</time></span>
-  </div>
-  <div class="mb-right">
-    <span class="mb-feedback" data-masquerade-feedback role="alert" aria-live="assertive"></span>
-    <span class="mb-no-stop">No stop route</span>
-    <form class="mb-form" method="post" action="{{stopUrl}}" data-masquerade-stop>
-      <input type="hidden" name="_csrf" value="{{csrfToken}}">
-      <input type="hidden" name="_masqueradeContext" value="{{contextToken}}">
-      <button class="mb-exit" type="submit">Exit</button>
-    </form>
+  <div class="mb-feedback" data-masquerade-feedback role="alert" aria-live="assertive"></div>
+  <div class="mb-row">
+    <div class="mb-left">
+      <span class="mb-message" title="Masquerading as {{targetLabel}}"><span class="mb-prefix">Masquerading as </span><strong class="mb-target">{{targetLabel}}</strong></span>
+      <span class="mb-badge" data-access="{{access}}">{{accessLabel}}</span>
+      <span class="mb-route-badge">Operator page</span>
+      <span class="mb-expiry">Expires <time data-masquerade-countdown datetime="{{expiresAt}}">{{expiresAt}}</time></span>
+    </div>
+    <div class="mb-right">
+      <span class="mb-no-stop">No stop route</span>
+      <form class="mb-form" method="post" action="{{stopUrl}}" data-masquerade-stop>
+        <input type="hidden" name="_csrf" value="{{csrfToken}}">
+        <input type="hidden" name="_masqueradeContext" value="{{contextToken}}">
+        <button class="mb-exit" type="submit">Exit</button>
+      </form>
+    </div>
   </div>
 </aside>
 `
@@ -44,13 +46,7 @@ export const DEFAULT_BAR_CSS = `:host {
   bottom: 0;
   z-index: 2147483647;
   display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 14px max(6px, env(safe-area-inset-bottom));
-  overflow: hidden;
-  white-space: nowrap;
+  flex-direction: column;
   background: #cc0000;
   color: #ffffff;
   border-top: 3px solid #fde047;
@@ -63,10 +59,49 @@ export const DEFAULT_BAR_CSS = `:host {
 .mb-bar[data-position="top"] {
   top: 0;
   bottom: auto;
-  padding: max(6px, env(safe-area-inset-top)) 14px 6px;
+  flex-direction: column-reverse;
   border-top: 0;
   border-bottom: 3px solid #fde047;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+}
+
+.mb-feedback {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 5px 14px;
+  background: #111111;
+  color: #ffffff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mb-bar[data-position="top"] .mb-feedback {
+  border-bottom: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.mb-feedback:empty {
+  display: none;
+}
+
+.mb-row {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px max(6px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.mb-bar[data-position="top"] .mb-row {
+  padding: max(6px, env(safe-area-inset-top)) 14px 6px;
 }
 
 .mb-left {
@@ -139,23 +174,6 @@ export const DEFAULT_BAR_CSS = `:host {
   color: #ffffff;
 }
 
-.mb-feedback {
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 2px 8px;
-  border-radius: 3px;
-  background: #111111;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.mb-feedback:empty {
-  display: none;
-}
-
 .mb-no-stop {
   display: none;
   flex: 0 0 auto;
@@ -209,8 +227,53 @@ export const DEFAULT_BAR_CSS = `:host {
 }
 
 @media (max-width: 640px) {
+  .mb-row {
+    gap: 8px;
+    padding: 6px 10px max(6px, env(safe-area-inset-bottom));
+  }
+
+  .mb-bar[data-position="top"] .mb-row {
+    padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+  }
+
+  .mb-feedback {
+    padding: 5px 10px;
+  }
+
+  .mb-left {
+    gap: 6px;
+  }
+
+  .mb-prefix,
   .mb-expiry {
     display: none;
+  }
+
+  .mb-message {
+    min-width: 72px;
+  }
+
+  .mb-badge,
+  .mb-route-badge {
+    padding: 2px 5px;
+    font-size: 10px;
+    letter-spacing: 0.02em;
+  }
+
+  .mb-route-badge {
+    flex: 0 2 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mb-no-stop {
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+
+  .mb-exit {
+    padding: 4px 10px;
   }
 }
 `
@@ -324,8 +387,9 @@ if (stopEl && state.stopUrl) {
           response.headers && response.headers.get
             ? response.headers.get('content-type') || ''
             : '';
+        const mediaType = type.split(';')[0].trim().toLowerCase();
         if (
-          type.toLowerCase().includes('application/json') &&
+          (mediaType === 'application/json' || mediaType.endsWith('+json')) &&
           typeof response.json === 'function'
         ) {
           try {
