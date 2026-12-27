@@ -39,16 +39,6 @@ async function temporaryRoot(): Promise<string> {
   return mkdtemp(join(tmpdir(), 'masquerade-account-kit-'))
 }
 
-function canResolveAccountKitProvider(): boolean {
-  if (process.env.ACCOUNT_KIT_SOURCE) return true
-  try {
-    import.meta.resolve('@kevinjohn/adonisjs-account-kit/account_kit_provider')
-    return true
-  } catch {
-    return false
-  }
-}
-
 async function dispatch(
   server: { handle(req: IncomingMessage, res: ServerResponse): unknown },
   url: string,
@@ -269,10 +259,7 @@ test.group('Account Kit integration lifecycle', () => {
       await app.terminate()
       await rm(root, { recursive: true, force: true })
     }
-  }).skip(
-    !canResolveAccountKitProvider() && !process.env.CI,
-    'requires installed Account Kit or ACCOUNT_KIT_SOURCE'
-  )
+  })
 
   for (const covered of [true, false]) {
     test(`deferred coverage checks routes added before server boot with the exempt blocker ${covered ? 'installed' : 'missing'}`, async ({

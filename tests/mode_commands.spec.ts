@@ -307,7 +307,7 @@ test.group('masquerade:status and masquerade:stop Ace commands', () => {
     } finally {
       await sql.cleanup()
     }
-  }).skip(process.env.DB_CLIENT === 'pg', 'requires SQLite storage classes in a text column')
+  }).tags(['@sqlite'])
 
   test('stop uses the runtime authority when the config leaves it to the native adapter', async ({
     assert,

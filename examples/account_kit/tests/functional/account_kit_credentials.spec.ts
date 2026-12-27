@@ -18,7 +18,6 @@ import {
 } from '#tests/helpers/account_kit_credentials'
 
 const { control, business } = masqueradePaths()
-const sessionManagementEnabled = process.env.ACCOUNT_KIT_SESSION_MANAGEMENT === 'true'
 
 test.group('packed Account Kit credential stamps', (group) => {
   group.setup(() => testUtils.db().migrate())
@@ -230,7 +229,7 @@ test.group('packed Account Kit credential stamps', (group) => {
     assert.notDeepEqual(targetAfter.credentialsChangedAt, targetBefore.credentialsChangedAt)
     assert.lengthOf(targetAfter.sessions, 0)
     assert.lengthOf(targetAfter.tokens, 0)
-  }).skip(!sessionManagementEnabled, 'requires Account Kit sessionManagement')
+  }).tags(['@session-management'])
 
   test('a restriction change that keeps target access eligible invalidates target stamp', async ({
     assert,
@@ -354,7 +353,7 @@ test.group('packed Account Kit credential stamps', (group) => {
     assert.equal(rejected.status, 409)
     assert.equal(await errorCode(rejected), 'E_MASQUERADE_CONTEXT_CHANGED')
     assert.equal(await latestOutcome(actor.id), 'actor_stamp')
-  }).skip(!sessionManagementEnabled, 'requires Account Kit sessionManagement')
+  }).tags(['@session-management'])
 
   test('single-sign-in revocation preserves the active mode and remaining valid actor credential', async ({
     assert,
@@ -403,7 +402,7 @@ test.group('packed Account Kit credential stamps', (group) => {
       (await accountKitRequest(otherLogin.client, control, otherLogin.credential)).status,
       401
     )
-  }).skip(!sessionManagementEnabled, 'requires Account Kit sessionManagement')
+  }).tags(['@session-management'])
 
   test('revokeOthers preserves the active mode and current actor credential', async ({
     assert,
@@ -450,7 +449,7 @@ test.group('packed Account Kit credential stamps', (group) => {
       (await accountKitRequest(otherLogin.client, control, otherLogin.credential)).status,
       401
     )
-  }).skip(!sessionManagementEnabled, 'requires Account Kit sessionManagement')
+  }).tags(['@session-management'])
 
   test('logout ends one credential without changing the revision or clearing active mode', async ({
     assert,
@@ -562,10 +561,7 @@ test.group('packed Account Kit credential stamps', (group) => {
       (await accountKitRequest(otherLogin.client, business, otherLogin.credential)).status,
       200
     )
-  }).skip(
-    !sessionManagementEnabled || process.env.ACCOUNT_KIT_AUTH_STRATEGY === 'access_tokens',
-    'requires session guard with Account Kit sessionManagement'
-  )
+  }).tags(['@session-management', '@session'])
 })
 
 async function startMode(

@@ -368,7 +368,6 @@ test('a SQLite rebuild refuses what it would lose and changes nothing', async ({
   for (const [label, statement, broken] of cases) {
     const f = await sqlFixture({ createTables: false })
     try {
-      if (f.pg) return
       await createV011Tables(f)
       await f.client.rawQuery(statement)
       const before = await schemaSnapshot(f)
@@ -386,14 +385,13 @@ test('a SQLite rebuild refuses what it would lose and changes nothing', async ({
       await f.cleanup()
     }
   }
-})
+}).tags(['@sqlite'])
 
 test('a PostgreSQL upgrade rewrites only the control_noop events it changes', async ({
   assert,
 }) => {
   const f = await sqlFixture({ createTables: false })
   try {
-    if (!f.pg) return
     await createV011Tables(f)
     const versions = async (): Promise<{ id: string; kind: string; version: string }[]> => {
       const result = await f.client.rawQuery(
@@ -411,7 +409,7 @@ test('a PostgreSQL upgrade rewrites only the control_noop events it changes', as
   } finally {
     await f.cleanup()
   }
-})
+}).tags(['@pg'])
 
 test('the upgrade names a missing table', async ({ assert }) => {
   const f = await sqlFixture({ createTables: false })

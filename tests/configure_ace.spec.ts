@@ -249,7 +249,7 @@ export default defineConfig({
   })
     .timeout(10_000)
     // The generated app imports the compiled package; `pnpm test:built-exports` runs this after build.
-    .skip(process.env.TEST_BUILT_EXPORTS !== '1', 'requires the built package')
+    .tags(['@built'])
 
   test('generates route drafts, preloads them and registers the banner middleware', async ({
     assert,
@@ -319,7 +319,7 @@ export default defineConfig({
     }
   })
     .timeout(20_000)
-    .skip(process.env.TEST_BUILT_EXPORTS !== '1', 'requires the built package')
+    .tags(['@built'])
 
   test('uses custom host directories for preflight and generation', async ({ assert }) => {
     const previousProcessExitCode = process.exitCode
@@ -408,7 +408,7 @@ export default defineConfig({
     }
   })
     .timeout(30_000)
-    .skip(process.env.TEST_BUILT_EXPORTS !== '1', 'requires the built package')
+    .tags(['@built'])
 })
 
 async function starterHost(): Promise<string> {

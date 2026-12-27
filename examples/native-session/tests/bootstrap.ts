@@ -17,6 +17,15 @@ import { masqueradeApiClient } from '@kevinjohn/adonisjs-masquerade/plugins/api_
  * This file is imported by the "bin/test.ts" entrypoint file
  */
 
+// The packed Account Kit consumer overlays this app with its own functional tests.
+export const filters: Config['filters'] = {
+  tags: [
+    process.env.DB_CLIENT === 'pg' ? '!@sqlite' : '!@pg',
+    process.env.ACCOUNT_KIT_AUTH_STRATEGY === 'access_tokens' ? '!@session' : '!@access_tokens',
+    ...(process.env.ACCOUNT_KIT_SESSION_MANAGEMENT === 'true' ? [] : ['!@session-management']),
+  ],
+}
+
 /**
  * Configure Japa plugins in the plugins array.
  * Learn more - https://japa.dev/docs/runner-config#plugins-optional
@@ -45,11 +54,17 @@ export const plugins: Config['plugins'] = [
 export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
   setup: [],
   teardown: [
-    // Japa exits 0 when its filters select nothing; a run that executed no tests checked nothing.
     (runner) => {
-      if (runner.getSummary().aggregates.total > 0) return
-      console.error('No tests executed: check the suite name and filters')
-      process.exitCode = 1
+      const { passed, failed, regression, skipped, todo } = runner.getSummary().aggregates
+      const executed = passed + failed + regression
+      if (executed === 0) {
+        console.error('No tests executed: check the suite name and filters')
+        process.exitCode = 1
+      }
+      if (skipped > 0 || todo > 0) {
+        console.error(`Unexpected test results: ${skipped} skipped, ${todo} todo`)
+        process.exitCode = 1
+      }
     },
   ],
 }

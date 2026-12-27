@@ -220,8 +220,5 @@ test.group('packed Account Kit HTTP contention cost', (group) => {
     }
   })
     .timeout(60_000)
-    .skip(
-      process.env.DB_CLIENT === 'pg',
-      'SQLite contention evidence only; PostgreSQL row-locking baseline is not measured here'
-    )
+    .tags(['@sqlite'])
 })

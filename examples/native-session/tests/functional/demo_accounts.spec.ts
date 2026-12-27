@@ -158,7 +158,7 @@ test.group('demo accounts', (group) => {
     )
     const seededOperator = await User.findByOrFail('email', 'operator@example.test')
     assert.equal(verifiedOperator.id, seededOperator.id)
-  }).skip(usesPostgres, 'Demo account fixtures require SQLite')
+  }).tags(['@sqlite'])
 
   test('resets only the named demo accounts and their masquerade data', async ({ assert, db }) => {
     const { actor } = await createUsers()
@@ -187,7 +187,7 @@ test.group('demo accounts', (group) => {
     await db.assertHas('auth_access_tokens', { id: String(unrelatedToken.identifier) }, 1)
     await db.assertMissing('masquerade_events', { actor_id: String(demoOperator.id) })
     await db.assertHas('masquerade_events', { actor_id: String(actor.id) }, 1)
-  }).skip(usesPostgres, 'Demo account fixtures require SQLite')
+  }).tags(['@sqlite'])
 
   test('seeds through Ace after the app has started', async ({ assert }) => {
     assert.equal(runDemoCommand('demo:seed', 'development').exitCode, 0)
@@ -195,7 +195,7 @@ test.group('demo accounts', (group) => {
 
     assert.equal(runDemoCommand('demo:seed', 'development').exitCode, 0)
     assert.lengthOf(await User.query().whereIn('email', demoEmails), 3)
-  }).skip(usesPostgres, 'Demo account fixtures require SQLite')
+  }).tags(['@sqlite'])
 
   test('prints one restricted native bearer credential only after validating seeded accounts', async ({
     assert,
@@ -258,7 +258,7 @@ test.group('demo accounts', (group) => {
     const postgres = runDemoCommand('demo:token', 'development', 'pg')
     assert.notEqual(postgres.exitCode, 0)
     assert.notInclude(postgres.stdout, '"token"')
-  }).skip(usesPostgres, 'Demo account fixtures require SQLite')
+  }).tags(['@sqlite'])
 
   test('refuses token issuance before creating a token when demo accounts are missing or ineligible', async ({
     assert,
@@ -280,7 +280,7 @@ test.group('demo accounts', (group) => {
     assert.notEqual(ineligible.exitCode, 0)
     assert.notInclude(ineligible.stdout, '"token"')
     await db.assertCount('auth_access_tokens', 0)
-  }).skip(usesPostgres, 'Demo account fixtures require SQLite')
+  }).tags(['@sqlite'])
 
   test('runs reset through Ace using NODE_ENV instead of the console execution environment', async ({
     assert,
@@ -294,7 +294,7 @@ test.group('demo accounts', (group) => {
     assert.notEqual(productionReset.exitCode, 0)
     assert.include(productionReset.output, 'Demo commands are allowed only in development or test')
     assert.isNotNull(await User.findBy('email', 'operator@example.test'))
-  }).skip(usesPostgres, 'Demo account fixtures require SQLite')
+  }).tags(['@sqlite'])
 
   test('refuses reset in production or against PostgreSQL', ({ assert }) => {
     assert.throws(

@@ -423,7 +423,7 @@ try {
         )
         const passCount = (text: string) => {
           const match = text.match(/(\d+)\s+passed/)
-          if (!match) throw new Error('Missing consumer test pass count')
+          if (!match || Number(match[1]) === 0) throw new Error('Expected passing consumer tests')
           return Number(match[1])
         }
         results.push({

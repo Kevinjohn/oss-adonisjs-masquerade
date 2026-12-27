@@ -78,7 +78,7 @@ jobs:
             tmp/account-kit-demo-check/check.log
             tmp/account-kit-demo-check/app/tmp/browser/**
           if-no-files-found: error
-      - name: Run browser suite
+      - name: Run native UI and browser suites
         working-directory: examples/native-session
         env:
           DB_CLIENT: sqlite
@@ -86,6 +86,7 @@ jobs:
           PORT: 3391
           SESSION_DRIVER: memory
         run: |
+          pnpm test:ui
           pnpm test:browser
           pnpm test:browser
       - name: Check runnable Inertia React example
