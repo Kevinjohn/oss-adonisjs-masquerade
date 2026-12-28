@@ -6,7 +6,7 @@ import { SessionGuard } from '@adonisjs/auth/session'
 import type { GuardConfigProvider, GuardContract } from '@adonisjs/auth/types'
 import type { HttpContext } from '@adonisjs/core/http'
 import { EffectiveSessionGuard } from '../src/auth/effective_session_guard.ts'
-import { selectRouteGuard } from '../src/integration/route_guard_selection.ts'
+import { selectRouteGuard } from './helpers/select_route_guard.ts'
 import { bootEffectiveGuards, rawGuardConfig } from './helpers/effective_guard_boot.ts'
 
 const selectGuard = (ctx: HttpContext) =>

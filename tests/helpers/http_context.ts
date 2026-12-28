@@ -3,7 +3,7 @@ import { authenticateActorIdentity } from '../../src/actor_identity.ts'
 import type { RequestAdmission } from '../../src/types.ts'
 import type { MasqueradeService } from '../../src/types.ts'
 import type { RouteGuardSelection } from '../../src/types.ts'
-import { selectRouteGuard } from '../../src/integration/route_guard_selection.ts'
+import { selectRouteGuard } from './select_route_guard.ts'
 import type { fixture } from './core.ts'
 
 type RequestContextOptions = {

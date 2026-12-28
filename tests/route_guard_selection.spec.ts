@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { errors } from '../index.ts'
-import { selectRouteGuard } from '../src/integration/route_guard_selection.ts'
+import { selectRouteGuard } from './helpers/select_route_guard.ts'
 
 const route = (guards: string[]) => ({
   middleware: { all: () => [{ name: 'auth', args: [{ guards }] }] },
