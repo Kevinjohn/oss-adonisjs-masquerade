@@ -1,9 +1,9 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { E_MASQUERADE_INVALID_TRANSITION } from './errors.ts'
-import { openControlStore } from './control_store.ts'
+import { openControlStore, requireStoreCapabilities } from './control_store.ts'
 import type { ControlStore, RequestControlStore } from './types.ts'
 
-/** Internal service method that lends the service's opened store to operator commands. */
+/** Internal service method that lends the service's opened store to operator work. */
 export const openedControlStore = Symbol('openedControlStore')
 
 /** The shortest interval between two reopen attempts. */
@@ -87,5 +87,27 @@ export class ControlStoreLifetime<K extends keyof ControlStore> {
       if (!refused && store === this.#store) this.#failed = true
       throw error
     }
+  }
+
+  /**
+   * Lend the store to work that runs several operations, such as a prune pass. Each operation goes
+   * through `run`, so a failure in that work reopens the store for whatever comes next.
+   */
+  async lend<Lent extends keyof ControlStore>(
+    required: readonly Lent[]
+  ): Promise<RequestControlStore & Pick<ControlStore, Lent>> {
+    const lent = requireStoreCapabilities(await this.current(), required)
+    // The target is empty because a proxy must return a frozen store's own methods unchanged.
+    return new Proxy({} as typeof lent, {
+      get: (_target, name) => {
+        const member: unknown = Reflect.get(lent, name)
+        if (typeof member !== 'function') return member
+        return (...input: unknown[]) =>
+          this.run(async (store) => {
+            const operation = Reflect.get(store, name) as unknown as typeof member
+            return Reflect.apply(operation, store, input)
+          })
+      },
+    })
   }
 }

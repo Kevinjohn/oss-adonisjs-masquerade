@@ -52,13 +52,16 @@ const { expired, eventsDeleted, retentionDrained } = await runtime.prune({ batch
 ```
 
 `batchSize` has the command's default and range. `now` replaces the current time as the instant
-expiry and retention are measured from; a later instant expires modes that are still live. When
-`retentionDrained` is false, expired audit events remain, so run another pass.
+expiry and retention are measured from. Do not pass a future instant: it deletes events early, ends
+live modes, and the affected operators cannot start a mode until the clock reaches it. When
+`retentionDrained` is false, the pass stopped at its batch cap and more expired audit events may
+remain, so run another.
 
 It uses the application's opened store, emitter, logger and configured retention. A failure during
 the pass rejects with `errors.E_MASQUERADE_PRUNE_PROGRESS`, which carries `phase`, the confirmed
 counts in `completed`, and `indeterminate` when the failed operation may have committed. A
-`batchSize` out of range rejects with `InvalidArgumentsException`.
+`batchSize` out of range rejects with `InvalidArgumentsException`, and an invalid `now` with
+`errors.E_MASQUERADE_CLOCK_INVALID`. After a store failure, the next pass reopens the store.
 
 ## Schedule recurring work
 

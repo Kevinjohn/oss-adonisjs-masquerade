@@ -22,7 +22,6 @@ import { buildContextToken } from './context_token.ts'
 import { isModeExpired, readModeTimestamp } from './mode_lifecycle.ts'
 import { buildAdmittedProjection, buildModeView } from './mode_projection.ts'
 import { ControlStoreLifetime, openedControlStore } from './control_store_lifetime.ts'
-import { requireStoreCapabilities } from './control_store.ts'
 import { requireStartSelection } from './start_input.ts'
 import { requireControlFields, requireControlToken } from './control_fields.ts'
 import { hashSecurityStamp } from './security_stamp.ts'
@@ -253,7 +252,7 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
   async [openedControlStore]<K extends keyof ControlStore>(
     required: readonly K[]
   ): Promise<RequestControlStore & Pick<ControlStore, K>> {
-    return requireStoreCapabilities(await this.#stores.current(), required)
+    return this.#stores.lend(required)
   }
   /**
    * Read-only active-mode check: verifies expiry, account eligibility and security stamps without

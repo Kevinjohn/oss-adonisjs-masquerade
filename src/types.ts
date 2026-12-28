@@ -570,7 +570,10 @@ export interface MasqueradeService<Request> {
 export interface PruneOptions {
   /** Maximum rows or events per batch, from 1 to 1000. Defaults to 100. */
   batchSize?: number
-  /** The instant expiry and retention are measured from. Defaults to the current time. */
+  /**
+   * The instant expiry and retention are measured from. Defaults to the current time. A later one
+   * ends live modes and dates their rows in the future.
+   */
   now?: Date
 }
 
@@ -580,7 +583,7 @@ export interface PruneResult {
   expired: number
   /** Retained audit events this pass deleted. */
   eventsDeleted: number
-  /** False when retention stopped after 100 full batches; run another pass. */
+  /** False when retention stopped after 100 full batches, so more events may remain. */
   retentionDrained: boolean
 }
 

@@ -1,7 +1,13 @@
 import { test } from '@japa/runner'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { createMasqueradeService, errors } from '../index.ts'
-import { ControlStoreLifetime, STORE_REOPEN_INTERVAL_MS } from '../src/control_store_lifetime.ts'
+import {
+  ControlStoreLifetime,
+  openedControlStore,
+  STORE_REOPEN_INTERVAL_MS,
+} from '../src/control_store_lifetime.ts'
+import { pruneMasquerade } from '../src/prune.ts'
+import type { ControlStoreOpener } from '../src/control_store.ts'
 import { LucidControlStore } from '../src/stores/lucid.ts'
 import { createMasqueradeEventsTableV1, createMasqueradeModesTableV1 } from '../src/stores/lucid.ts'
 import { MemoryControlStore } from '../src/testing/main.ts'
@@ -178,5 +184,32 @@ test.group('control store lifetime', () => {
       await f.second.schema.dropTableIfExists('masquerade_modes')
       await f.cleanup()
     }
+  })
+
+  test('a failed prune on the lent store reopens it for the next prune', async ({ assert }) => {
+    const f = fixture()
+    let opens = 0
+    const service = await createMasqueradeService(
+      {
+        ...f.config,
+        store: async () => {
+          const store = new MemoryControlStore()
+          if (++opens === 1) {
+            store.expiredBatch = async () => {
+              throw new Error('Peter Parker connection closed')
+            }
+          }
+          return Object.freeze(store)
+        },
+      },
+      f.dependencies
+    )
+    const lender = service as unknown as { [openedControlStore]: ControlStoreOpener }
+    const openStore: ControlStoreOpener = (required) => lender[openedControlStore](required)
+    const prune = () => pruneMasquerade(f.config, { ...f.dependencies, openStore })
+    await assert.rejects(prune, errors.E_MASQUERADE_PRUNE_PROGRESS)
+    assert.equal(opens, 1)
+    assert.deepEqual(await prune(), { expired: 0, eventsDeleted: 0, retentionDrained: true })
+    assert.equal(opens, 2)
   })
 })

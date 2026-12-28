@@ -18,7 +18,7 @@ As a host operator, I want a scheduled bounded cleanup pass so that expired mode
 - One invocation prunes eligible events first, in batches until one comes back short or for at most 100 batches, and warns that expired events remain if all 100 batches are full, then processes one bounded batch of expired mode rows; compare-and-set protects mode transitions. It clears expired rows to idle rather than deleting the mode rows. Ace exits with code 1 on failure. A housekeeping operation failure produces one diagnostic with the failed phase and confirmed counts, plus a notice if that operation may have committed. Ace uses its usual diagnostic for validation or setup failures.
 - Configured event retention applies to every namespace visible through the store; use a scoped store for different retention periods. `host-managed` event retention is not pruned by this command.
 - `E_MASQUERADE_PRUNE_PROGRESS` is a progress exception class whose public code is `E_MASQUERADE_UNAVAILABLE`. Counts cover this invocation only. If a phase fails after earlier invalid candidates were skipped, the diagnostic also identifies the first skipped phase.
-- Malformed returned candidates, invalid reread rows and rows that cannot advance are skipped while other candidates are processed; the pass then reports a progress failure. The built-in Lucid store filters some unprocessable rows and skips malformed rows within its bounded scan before returning candidates; see [store batch behavior](../REFERENCE.md#configuration-and-persistence). Other read or commit failures stop the pass. No background worker starts automatically; the host scheduler must invoke this command.
+- Malformed returned candidates, invalid reread rows and rows that cannot advance are skipped while other candidates are processed; the pass then reports a progress failure. The built-in Lucid store filters some unprocessable rows and skips malformed rows within its bounded scan before returning candidates; see [store batch behavior](../REFERENCE.md#configuration-and-persistence). Other read or commit failures stop the pass. No background worker starts automatically; the host must schedule the command or call `runtime.prune`.
 - `runtime.prune` runs the same pass with the application's opened store, emitter, logger and retention. It returns `expired`, `eventsDeleted` and `retentionDrained`, and rejects with the same exceptions instead of printing a diagnostic.
 
 ## User flow
@@ -36,13 +36,12 @@ flowchart TD
 
 ## Code flow
 
-Scope: one command invocation; host recurrence and alerting remain outside the package.
+Scope: one command invocation. `MasqueradeRuntime.prune(options)` enters at `pruneMasquerade` and returns its result or rejects with its exception, without the Ace steps; host recurrence and alerting remain outside the package.
 
 ```mermaid
 flowchart TD
     A["PruneCommand.run"] --> B["Validate batchSize and load config and services"]
     B --> C["pruneMasquerade(config, dependencies, options)"]
-    N["MasqueradeRuntime.prune(options)"] --> C
     C --> D["Resolve clock; validate config; use runtimeStoreOpener or openControlStore"]
     B -->|Validation or setup fails| Y["Ace stores the error and sets exit code 1"]
     D -->|Setup fails| Y

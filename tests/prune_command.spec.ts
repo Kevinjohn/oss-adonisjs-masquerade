@@ -1,5 +1,7 @@
 import { defineConfig } from '../src/define_config.ts'
 import { errors } from '../index.ts'
+import type { PruneOptions, PruneResult } from '../index.ts'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { Kernel } from '@adonisjs/core/ace'
 import { test } from '@japa/runner'
 import { IgnitorFactory } from '@adonisjs/core/factories'
@@ -359,6 +361,13 @@ test.group('MasqueradeRuntime.prune', (group) => {
     const f = fixture()
     f.config.retention = { days: 1 }
     await f.start(await f.create())
+    const opens: unknown[] = []
+    f.config.store = async () => {
+      opens.push(f.store)
+      return f.store
+    }
+    const logged: unknown[] = []
+    f.config.logger = { info: (event) => void logged.push(event), error: () => {} }
     const app = createIgnitor(f.config).createApp('web')
     await app.init()
     await app.boot()
@@ -367,39 +376,76 @@ test.group('MasqueradeRuntime.prune', (group) => {
     const emitted: unknown[] = []
     const emitter = await app.container.make('emitter')
     emitter.on('masquerade:expired', (event) => void emitted.push(event))
-    return { ...f, runtime: await app.container.make('masquerade.runtime'), emitted }
+    return { ...f, runtime: await app.container.make('masquerade.runtime'), emitted, logged, opens }
   }
 
-  test('does what masquerade:prune does', async ({ assert, cleanup }) => {
-    const called = await bootExpiredMode(cleanup)
-    assert.deepEqual(await called.runtime.prune({ batchSize: 1 }), {
+  test('does what masquerade:prune does', async ({ assert, cleanup, expectTypeOf }) => {
+    // Two expired modes, one event past retention and one inside it; a pass takes one mode.
+    const seed = async (f: ReturnType<typeof fixture>) => {
+      f.config.retention = { days: 1 }
+      const service = await f.create()
+      await f.start(service)
+      f.state.now = Date.now() - 3_600_000
+      await f.start(service, { actorId: 'c' })
+    }
+    const called = fixture()
+    await seed(called)
+    const app = createIgnitor(called.config).createApp('web')
+    await app.init()
+    await app.boot()
+    cleanup(() => app.terminate())
+    await bindBootedRuntime(app, called.config)
+    const runtime = await app.container.make('masquerade.runtime')
+    expectTypeOf(runtime.prune).toEqualTypeOf<(options?: PruneOptions) => Promise<PruneResult>>()
+    assert.deepEqual(await runtime.prune({ batchSize: 1 }), {
       expired: 1,
       eventsDeleted: 1,
       retentionDrained: true,
     })
 
     const commanded = fixture()
-    commanded.config.retention = { days: 1 }
-    await commanded.start(await commanded.create())
-    const { output } = await captureAce(() =>
-      createIgnitor(commanded.config).ace().handle(['masquerade:prune', '--batch-size=1'])
-    )
+    await seed(commanded)
+    const { output, result } = await captureAce(async () => {
+      await createIgnitor(commanded.config).ace().handle(['masquerade:prune', '--batch-size=1'])
+      return process.exitCode
+    })
+    assert.equal(result, 0)
     assert.include(output, 'Expired 1 mode(s); deleted 1 event(s).')
 
-    for (const { store, owner } of [called, commanded]) {
-      const row = await store.read(owner)
-      assert.equal(row?.state, 'idle')
+    for (const { store } of [called, commanded]) {
       assert.deepEqual(
-        store.events.map(({ kind, outcomeCode, revision }) => [kind, outcomeCode, revision]),
-        [['expired', 'expired', row?.revision]]
+        store.events.map(({ kind, actorId }) => [kind, actorId]),
+        [
+          ['started', 'c'],
+          ['expired', 'a'],
+        ]
+      )
+      const live = await store.activeBatch({ limit: 10 })
+      assert.deepEqual(
+        live.map((row) => row.actorId),
+        ['c']
       )
     }
   })
 
-  test('uses the store and emitter of its own application', async ({ assert, cleanup }) => {
+  test('measures expiry and retention from the given instant', async ({ assert, cleanup }) => {
+    const f = await bootExpiredMode(cleanup)
+    assert.deepEqual(await f.runtime.prune({ now: new Date('2026-01-01T00:00:00.000Z') }), {
+      expired: 0,
+      eventsDeleted: 0,
+      retentionDrained: true,
+    })
+  })
+
+  test('uses the opened store, emitter and logger of its own application', async ({
+    assert,
+    cleanup,
+  }) => {
     const first = await bootExpiredMode(cleanup)
     const second = await bootExpiredMode(cleanup)
     await first.runtime.prune()
+    assert.lengthOf(first.opens, 1)
+    assert.lengthOf(first.logged, 1)
     assert.lengthOf(first.emitted, 1)
     assert.lengthOf(second.emitted, 0)
     const untouched = await second.store.read(second.owner)
@@ -424,10 +470,18 @@ test.group('MasqueradeRuntime.prune', (group) => {
 
   test('refuses an invalid batch size before touching the store', async ({ assert, cleanup }) => {
     const f = await bootExpiredMode(cleanup)
+    let calls = 0
+    for (const operation of ['pruneEvents', 'expiredBatch'] as const) {
+      f.store[operation] = async () => {
+        calls++
+        throw new Error('the store was used')
+      }
+    }
     await assert.rejects(
       () => f.runtime.prune({ batchSize: 0 }),
+      InvalidArgumentsException,
       'Masquerade prune batch size must be an integer from 1 to 1000'
     )
-    assert.lengthOf(f.store.events, 1)
+    assert.equal(calls, 0)
   })
 })
