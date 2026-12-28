@@ -9,6 +9,8 @@ import { getCommand, getMetaData } from './helpers/commands.ts'
 import { pruneMasquerade } from '../src/prune.ts'
 import { fixture } from './helpers/core.ts'
 import { bindBootedRuntime } from './helpers/booted_runtime.ts'
+import { nativeRuntimeFixture } from './helpers/native_runtime.ts'
+import { fakeMasquerade } from '../src/testing/main.ts'
 
 function createIgnitor(config: ReturnType<typeof fixture>['config']) {
   return new IgnitorFactory()
@@ -510,6 +512,26 @@ test.group('MasqueradeRuntime.prune', (group) => {
       assert.deepInclude(await f.runtime.prune(), { expired: 1 })
       assert.lengthOf(f.opens, 2)
     }
+  })
+
+  test('prunes and recovers through the provider and an installed fake', async ({
+    assert,
+    cleanup,
+  }) => {
+    const f = await nativeRuntimeFixture()
+    await f.app.boot()
+    cleanup(() => f.app.terminate())
+    const runtime = await f.app.container.make('masquerade.runtime')
+    using _fake = await fakeMasquerade(f.app, { status: async () => assert.fail('not called') })
+    const { expiredBatch } = f.store
+    f.store.expiredBatch = async () => {
+      throw new Error('connection closed')
+    }
+    await assert.rejects(() => runtime.prune(), errors.E_MASQUERADE_PRUNE_PROGRESS)
+    f.store.expiredBatch = expiredBatch
+    const opens = f.storeCreations()
+    assert.deepInclude(await runtime.prune(), { expired: 0 })
+    assert.equal(f.storeCreations(), opens + 1)
   })
 
   test('keeps the store after a pass that only skipped a malformed row', async ({
