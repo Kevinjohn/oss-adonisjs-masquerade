@@ -1,6 +1,6 @@
 # Account Kit integration
 
-Masquerade 0.14.0 ships adapters for the Account Kit `0.18.1` GitHub release. Install the Account
+Masquerade 0.15.0 ships adapters for the Account Kit `0.18.1` GitHub release. Install the Account
 Kit archive with pnpm:
 
 ```sh

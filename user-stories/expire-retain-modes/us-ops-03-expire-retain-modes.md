@@ -2,7 +2,7 @@
 
 As a host operator, I want a scheduled bounded cleanup pass so that expired modes and events beyond the configured retention are removed without adding a package-owned background worker.
 
-**Status:** Operator; the Ace housekeeping command is available when configured. `runtime.prune` is unreleased.
+**Status:** Operator; the Ace housekeeping command is available when configured. `runtime.prune` is available since v0.15.0.
 **Access:** Host operator with scheduler and control-store access.
 **Entry:** Schedule `node ace masquerade:prune [--batch-size n]`, or call `runtime.prune({ batchSize?, now? })` on the Masquerade runtime from the host's own periodic work.
 **Documentation:** [Schedule recurring cleanup](../../docs/guide/operations.md#schedule-recurring-work), [prune from application code](../../docs/guide/operations.md#prune-from-application-code), [retention scope](../../docs/guide/operations.md#event-retention-and-store-scope).

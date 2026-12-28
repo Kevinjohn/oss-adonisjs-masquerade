@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.0 - 2026-12-28
+
 ### Added
 
 - Add `MasqueradeRuntime.prune(options?)`, which runs the same housekeeping pass as
