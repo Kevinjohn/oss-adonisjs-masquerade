@@ -10,6 +10,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import { validateConfig } from './define_config.ts'
 import { openControlStore } from './control_store.ts'
+import { isStoreRefusal } from './control_store_lifetime.ts'
 import type { ControlStoreOpener } from './control_store.ts'
 import { requireActiveCandidate } from './active_modes.ts'
 import { commitTransition, createIdleRowAfterTransition } from './mode_transition.ts'
@@ -20,6 +21,8 @@ import type {
   AuditOutcomeCode,
   MasqueradeConfig,
   ModeRow,
+  PruneOptions,
+  PruneResult,
   RequestControlStore,
   TransitionEvent,
 } from './types.ts'
@@ -36,18 +39,6 @@ export interface PruneDependencies extends ObserverDependencies {
   openStore?: ControlStoreOpener
 }
 
-export interface PruneOptions {
-  batchSize?: number
-  now?: Date
-}
-
-export interface PruneResult {
-  expired: number
-  eventsDeleted: number
-  /** False when retention stopped at `MAX_RETENTION_BATCHES` full batches; run another pass. */
-  retentionDrained: boolean
-}
-
 export type PrunePhase =
   | 'event_retention'
   | 'expired_batch'
@@ -57,6 +48,22 @@ export type PrunePhase =
   | 'malformed_candidate'
   | 'malformed_row'
   | 'unadvanceable_row'
+
+/** Phases that skip a row and finish the pass, so they say nothing about the store's health. */
+const SKIPPED_ROW_PHASES: readonly string[] = [
+  'malformed_candidate',
+  'malformed_row',
+  'unadvanceable_row',
+] satisfies PrunePhase[]
+
+/** Whether a pass stopped because a store operation failed or had an uncertain outcome. */
+export function isPruneStoreFailure(error: unknown): boolean {
+  return (
+    error instanceof E_MASQUERADE_PRUNE_PROGRESS &&
+    !SKIPPED_ROW_PHASES.includes(error.phase) &&
+    !isStoreRefusal(error.cause)
+  )
+}
 
 function resolveNow(options: PruneOptions, dependencies: PruneDependencies): Date {
   try {

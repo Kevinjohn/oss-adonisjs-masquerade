@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- Add `MasqueradeRuntime.prune(options?)`, which runs the same housekeeping pass as
+  `masquerade:prune` from application code, and export the `PruneOptions` and `PruneResult` types.
+  An application with its own `MasqueradeRuntime` subclass must implement `prune`.
+
 ## 0.14.0 - 2026-12-27
 
 ### Added

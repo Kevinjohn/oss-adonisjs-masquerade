@@ -110,7 +110,8 @@ test.group('control store lifetime', () => {
 
   test('a refused input and a failure on a replaced store do not reopen', async ({ assert }) => {
     const { state, factory } = stores()
-    const lifetime = await ControlStoreLifetime.open(factory, 'test', ['read'], () => 0)
+    let now = 0
+    const lifetime = await ControlStoreLifetime.open(factory, 'test', ['read'], () => now)
     await assert.rejects(
       () => lifetime.run(() => Promise.reject(new errors.E_MASQUERADE_INVALID_TRANSITION())),
       errors.E_MASQUERADE_INVALID_TRANSITION
@@ -132,6 +133,7 @@ test.group('control store lifetime', () => {
     await lifetime.current()
     pending.reject(new Error('stale failure'))
     await assert.rejects(() => stale, Error, /stale failure/)
+    now += STORE_REOPEN_INTERVAL_MS
     assert.strictEqual(await lifetime.current(), state.created[1])
     assert.equal(state.opens, 2)
   })

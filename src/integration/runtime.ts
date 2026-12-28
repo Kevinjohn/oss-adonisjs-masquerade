@@ -1,6 +1,6 @@
 import type { HttpContext, RouteGroup, Router } from '@adonisjs/core/http'
 import type { MasqueradeConfig, MasqueradeService, MasqueradeRoutesOptions } from '../types.ts'
-import type { OwnerKey } from '../types.ts'
+import type { OwnerKey, PruneOptions, PruneResult } from '../types.ts'
 import type { RequestAdmission, RouteGuardSelection } from '../types.ts'
 
 /**
@@ -88,6 +88,23 @@ export abstract class MasqueradeRuntime<User = unknown> {
     router: Router,
     options: MasqueradeRoutesOptions<Guard>
   ): RouteGroup
+  /**
+   * Run one bounded housekeeping pass, as `masquerade:prune` does: delete audit events past the
+   * configured retention, then expire one batch of lapsed modes. It covers every namespace visible
+   * through the configured store. The host schedules it; the package starts no timer.
+   *
+   * Throws `errors.E_MASQUERADE_PRUNE_PROGRESS` with the confirmed counts when an operation fails
+   * part-way or a row had to be skipped, `InvalidArgumentsException` when `batchSize` is out of
+   * range, `errors.E_MASQUERADE_CLOCK_INVALID` for an invalid `now`,
+   * `errors.E_MASQUERADE_INVALID_STORE` when the store cannot prune, and
+   * `errors.E_MASQUERADE_STORE_UNAVAILABLE` when a failed store cannot be reopened.
+   *
+   * @example
+   * ```ts
+   * const { expired, eventsDeleted } = await runtime.prune({ batchSize: 100 })
+   * ```
+   */
+  abstract prune(options?: PruneOptions): Promise<PruneResult>
 }
 
 export function resolveRuntime(ctx: HttpContext): Promise<MasqueradeRuntime> {

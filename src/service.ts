@@ -21,7 +21,11 @@ import type { CompleteMasqueradeConfig } from './define_config.ts'
 import { buildContextToken } from './context_token.ts'
 import { isModeExpired, readModeTimestamp } from './mode_lifecycle.ts'
 import { buildAdmittedProjection, buildModeView } from './mode_projection.ts'
-import { ControlStoreLifetime, openedControlStore } from './control_store_lifetime.ts'
+import {
+  ControlStoreLifetime,
+  controlStoreFailed,
+  openedControlStore,
+} from './control_store_lifetime.ts'
 import { requireStoreCapabilities } from './control_store.ts'
 import { requireStartSelection } from './start_input.ts'
 import { requireControlFields, requireControlToken } from './control_fields.ts'
@@ -254,6 +258,10 @@ class CoreService<User, Request extends object> implements MasqueradeService<Req
     required: readonly K[]
   ): Promise<RequestControlStore & Pick<ControlStore, K>> {
     return requireStoreCapabilities(await this.#stores.current(), required)
+  }
+  /** Reopen `store` before the next operation, when operator work found that it failed. */
+  [controlStoreFailed](store: RequestControlStore): void {
+    this.#stores.markFailed(store)
   }
   /**
    * Read-only active-mode check: verifies expiry, account eligibility and security stamps without

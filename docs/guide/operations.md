@@ -5,7 +5,8 @@ under `@kevinjohn/adonisjs-masquerade/commands` and Lucid store lifecycle and sc
 `@kevinjohn/adonisjs-masquerade/stores/lucid` entry point.
 
 Masquerade does not start a background worker. Schedule `masquerade:prune` with the host
-application's existing scheduler so expired modes and retained audit events are processed over
+application's existing scheduler, or call [`runtime.prune()`](#prune-from-application-code) from the
+application's own periodic work, so expired modes and retained audit events are processed over
 time.
 
 ## What one pass does
@@ -38,6 +39,36 @@ Expired modes are checked during every pass, regardless of event-retention mode.
 re-reads each candidate and uses a conditional transition, so it will not clear a newer mode. A
 business request still enforces expiry when it admits a request; pruning is housekeeping, not the
 expiry boundary.
+
+## Prune from application code
+
+`prune` on the Masquerade runtime runs the same pass inside a running application, so a web process
+with its own periodic upkeep does not need to run an Ace command:
+
+```ts
+import runtime from '@kevinjohn/adonisjs-masquerade/services/main'
+
+const { expired, eventsDeleted, retentionDrained } = await runtime.prune({ batchSize: 100 })
+```
+
+`batchSize` has the command's default and range. `now` replaces the current time as the instant
+expiry and retention are measured from. Do not pass a future instant: it deletes events early, ends
+live modes, and the affected operators cannot start a mode until the clock reaches it. When
+`retentionDrained` is false, the pass stopped at its batch cap and more expired audit events may
+remain, so run another.
+
+It uses the application's opened store, emitter, logger and configured retention. A failure during
+the pass rejects with `errors.E_MASQUERADE_PRUNE_PROGRESS`, which carries `phase`, the confirmed
+counts in `completed`, and `indeterminate` when the failed operation may have committed. A
+`batchSize` out of range rejects with `InvalidArgumentsException`, and an invalid `now` with
+`errors.E_MASQUERADE_CLOCK_INVALID`. A store without the prune methods rejects with
+`errors.E_MASQUERADE_INVALID_STORE`.
+
+After a store failure, the next pass or request tries to reopen the store, at most once a second. A
+pass whose reopen fails rejects with `errors.E_MASQUERADE_STORE_UNAVAILABLE` and has done no work.
+
+Stop your periodic work before the application terminates. A pass started during shutdown can open
+the store's connection again.
 
 ## Schedule recurring work
 
