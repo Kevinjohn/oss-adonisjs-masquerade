@@ -95,8 +95,9 @@ export abstract class MasqueradeRuntime<User = unknown> {
    *
    * Throws `errors.E_MASQUERADE_PRUNE_PROGRESS` with the confirmed counts when an operation fails
    * part-way or a row had to be skipped, `InvalidArgumentsException` when `batchSize` is out of
-   * range, `errors.E_MASQUERADE_CLOCK_INVALID` for an invalid `now`, and
-   * `errors.E_MASQUERADE_INVALID_STORE` when the store cannot prune.
+   * range, `errors.E_MASQUERADE_CLOCK_INVALID` for an invalid `now`,
+   * `errors.E_MASQUERADE_INVALID_STORE` when the store cannot prune, and
+   * `errors.E_MASQUERADE_STORE_UNAVAILABLE` when a failed store cannot be reopened.
    *
    * @example
    * ```ts

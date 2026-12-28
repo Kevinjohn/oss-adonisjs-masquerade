@@ -21,7 +21,7 @@ As a host operator, I want a scheduled bounded cleanup pass so that expired mode
 - Malformed returned candidates, invalid reread rows and rows that cannot advance are skipped while other candidates are processed; the pass then reports a progress failure. The built-in Lucid store filters some unprocessable rows and skips malformed rows within its bounded scan before returning candidates; see [store batch behavior](../REFERENCE.md#configuration-and-persistence). Other read or commit failures stop the pass. No background worker starts automatically; the host must schedule the command or call `runtime.prune`.
 - `runtime.prune` runs the same pass with the application's opened store, emitter, logger and retention. It returns `expired`, `eventsDeleted` and `retentionDrained`, and rejects with the same exceptions instead of printing a diagnostic.
 - `runtime.prune` takes `batchSize`, with the command's default and range, and `now`, a valid date that replaces the current time for expiry and retention. Both are checked before the store is used.
-- A `runtime.prune` pass keeps one store throughout. If that store fails or a commit is uncertain, the next pass or request tries to reopen it, at most once a second. A skipped row, or input the store refused, does not cause a reopen. The host stops its periodic work before the application terminates.
+- A `runtime.prune` pass keeps one store throughout. If that store fails or a commit is uncertain, the next pass or request tries to reopen it, at most once a second; a pass whose reopen fails rejects with `errors.E_MASQUERADE_STORE_UNAVAILABLE`. A skipped row, or input the store refused, does not cause a reopen. The host stops its periodic work before the application terminates.
 
 ## User flow
 

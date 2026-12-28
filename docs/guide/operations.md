@@ -61,8 +61,11 @@ It uses the application's opened store, emitter, logger and configured retention
 the pass rejects with `errors.E_MASQUERADE_PRUNE_PROGRESS`, which carries `phase`, the confirmed
 counts in `completed`, and `indeterminate` when the failed operation may have committed. A
 `batchSize` out of range rejects with `InvalidArgumentsException`, and an invalid `now` with
-`errors.E_MASQUERADE_CLOCK_INVALID`. After a store failure, the
-next pass or request tries to reopen the store, at most once a second.
+`errors.E_MASQUERADE_CLOCK_INVALID`. A store without the prune methods rejects with
+`errors.E_MASQUERADE_INVALID_STORE`.
+
+After a store failure, the next pass or request tries to reopen the store, at most once a second. A
+pass whose reopen fails rejects with `errors.E_MASQUERADE_STORE_UNAVAILABLE` and has done no work.
 
 Stop your periodic work before the application terminates. A pass started during shutdown can open
 the store's connection again.

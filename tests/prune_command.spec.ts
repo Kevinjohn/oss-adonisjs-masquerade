@@ -523,6 +523,23 @@ test.group('MasqueradeRuntime.prune', (group) => {
     }
   })
 
+  test('rejects as an outage when the failed store cannot be reopened', async ({
+    assert,
+    cleanup,
+  }) => {
+    const f = await bootExpiredMode(cleanup)
+    f.store.expiredBatch = async () => {
+      throw new Error('connection closed')
+    }
+    await assert.rejects(() => f.runtime.prune(), errors.E_MASQUERADE_PRUNE_PROGRESS)
+    Object.defineProperty(f.source, 'store', {
+      get: () => {
+        throw new Error('database unavailable')
+      },
+    })
+    await assert.rejects(() => f.runtime.prune(), errors.E_MASQUERADE_STORE_UNAVAILABLE)
+  })
+
   test('prunes and recovers through the provider and an installed fake', async ({
     assert,
     cleanup,
