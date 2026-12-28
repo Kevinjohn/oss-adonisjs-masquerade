@@ -10,6 +10,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import { validateConfig } from './define_config.ts'
 import { openControlStore } from './control_store.ts'
+import { isStoreRefusal } from './control_store_lifetime.ts'
 import type { ControlStoreOpener } from './control_store.ts'
 import { requireActiveCandidate } from './active_modes.ts'
 import { commitTransition, createIdleRowAfterTransition } from './mode_transition.ts'
@@ -57,7 +58,11 @@ const SKIPPED_ROW_PHASES: readonly string[] = [
 
 /** Whether a pass stopped because a store operation failed or had an uncertain outcome. */
 export function isPruneStoreFailure(error: unknown): boolean {
-  return error instanceof E_MASQUERADE_PRUNE_PROGRESS && !SKIPPED_ROW_PHASES.includes(error.phase)
+  return (
+    error instanceof E_MASQUERADE_PRUNE_PROGRESS &&
+    !SKIPPED_ROW_PHASES.includes(error.phase) &&
+    !isStoreRefusal(error.cause)
+  )
 }
 
 function resolveNow(options: PruneOptions, dependencies: PruneDependencies): Date {

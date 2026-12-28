@@ -10,7 +10,8 @@ import { pruneMasquerade } from '../src/prune.ts'
 import { fixture } from './helpers/core.ts'
 import { bindBootedRuntime } from './helpers/booted_runtime.ts'
 import { nativeRuntimeFixture } from './helpers/native_runtime.ts'
-import { fakeMasquerade } from '../src/testing/main.ts'
+import { fakeMasquerade, MemoryControlStore } from '../src/testing/main.ts'
+import type { ControlStore } from '../src/types.ts'
 
 function createIgnitor(config: ReturnType<typeof fixture>['config']) {
   return new IgnitorFactory()
@@ -364,9 +365,10 @@ test.group('MasqueradeRuntime.prune', (group) => {
     f.config.retention = { days: 1 }
     await f.start(await f.create())
     const opens: unknown[] = []
+    const source: { store: ControlStore } = { store: f.store }
     f.config.store = async () => {
-      opens.push(f.store)
-      return f.store
+      opens.push(source.store)
+      return source.store
     }
     const logged: unknown[] = []
     f.config.logger = { info: (event) => void logged.push(event), error: () => {} }
@@ -378,7 +380,14 @@ test.group('MasqueradeRuntime.prune', (group) => {
     const emitted: unknown[] = []
     const emitter = await app.container.make('emitter')
     emitter.on('masquerade:expired', (event) => void emitted.push(event))
-    return { ...f, runtime: await app.container.make('masquerade.runtime'), emitted, logged, opens }
+    return {
+      ...f,
+      runtime: await app.container.make('masquerade.runtime'),
+      emitted,
+      logged,
+      opens,
+      source,
+    }
   }
 
   test('does what masquerade:prune does', async ({ assert, cleanup, expectTypeOf }) => {
@@ -522,7 +531,8 @@ test.group('MasqueradeRuntime.prune', (group) => {
     await f.app.boot()
     cleanup(() => f.app.terminate())
     const runtime = await f.app.container.make('masquerade.runtime')
-    using _fake = await fakeMasquerade(f.app, { status: async () => assert.fail('not called') })
+    using fake = await fakeMasquerade(f.app, { status: async () => assert.fail('not called') })
+    void fake
     const { expiredBatch } = f.store
     f.store.expiredBatch = async () => {
       throw new Error('connection closed')
@@ -534,22 +544,32 @@ test.group('MasqueradeRuntime.prune', (group) => {
     assert.equal(f.storeCreations(), opens + 1)
   })
 
-  test('keeps the store after a pass that only skipped a malformed row', async ({
-    assert,
-    cleanup,
-  }) => {
-    const f = await bootExpiredMode(cleanup)
-    const { read } = f.store
-    f.store.read = async () => {
-      throw new errors.E_MASQUERADE_INVALID_MODE_ROW()
+  test('keeps the store when it is healthy', async ({ assert, cleanup }) => {
+    const reject = (error: Error) => async () => {
+      throw error
     }
-    await assert.rejects(() => f.runtime.prune(), errors.E_MASQUERADE_PRUNE_PROGRESS)
-    f.store.read = read
-    assert.deepInclude(await f.runtime.prune(), { expired: 1 })
-    assert.lengthOf(f.opens, 1)
+    for (const [phase, override] of [
+      ['malformed_candidate', { expiredBatch: async () => [{}] }],
+      ['malformed_row', { read: reject(new errors.E_MASQUERADE_INVALID_MODE_ROW()) }],
+      ['expiry_commit', { compareAndSet: reject(new errors.E_MASQUERADE_INVALID_TRANSITION()) }],
+      ['event_retention', { pruneEvents: reject(new InvalidArgumentsException('refused')) }],
+    ] as const) {
+      const f = await bootExpiredMode(cleanup)
+      const { expiredBatch, read, compareAndSet, pruneEvents } = f.store
+      Object.assign(f.store, override)
+      const error: unknown = await f.runtime.prune().then(
+        () => assert.fail('prune should reject'),
+        (cause: unknown) => cause
+      )
+      if (!(error instanceof errors.E_MASQUERADE_PRUNE_PROGRESS)) throw error
+      assert.equal(error.phase, phase)
+      Object.assign(f.store, { expiredBatch, read, compareAndSet, pruneEvents })
+      assert.deepInclude(await f.runtime.prune(), { expired: 1 })
+      assert.lengthOf(f.opens, 1, phase)
+    }
   })
 
-  test('finishes on the store it started with when a request reopens it', async ({
+  test('finishes on the store it started with when a request replaces it', async ({
     assert,
     cleanup,
   }) => {
@@ -564,15 +584,18 @@ test.group('MasqueradeRuntime.prune', (group) => {
     }
     const pass = f.runtime.prune()
     await deleting.promise
-    // A request fails meanwhile, which marks the store for reopening.
+    // One request fails, and the next one opens an empty replacement.
     f.store.read = async () => {
       throw new Error('connection closed')
     }
     await assert.rejects(() => f.runtime.activeMode(f.owner), 'Masquerade is unavailable')
     f.store.read = read
+    f.source.store = new MemoryControlStore()
+    assert.isFalse(await f.runtime.activeMode(f.owner))
+    assert.lengthOf(f.opens, 2)
     resume.resolve()
     assert.deepInclude(await pass, { expired: 1, eventsDeleted: 1 })
-    assert.lengthOf(f.opens, 1)
+    assert.lengthOf(f.opens, 2)
   })
 
   test('refuses an invalid batch size before touching the store', async ({ assert, cleanup }) => {

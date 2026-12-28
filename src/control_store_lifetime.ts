@@ -8,6 +8,13 @@ export const openedControlStore = Symbol('openedControlStore')
 /** Internal service method that records a failure of the store lent to operator work. */
 export const controlStoreFailed = Symbol('controlStoreFailed')
 
+/** Whether a store refused an invalid transition or argument, which says nothing about its health. */
+export function isStoreRefusal(error: unknown): boolean {
+  return (
+    error instanceof E_MASQUERADE_INVALID_TRANSITION || error instanceof InvalidArgumentsException
+  )
+}
+
 /** The shortest interval between two reopen attempts. */
 export const STORE_REOPEN_INTERVAL_MS = 1000
 
@@ -73,8 +80,8 @@ export class ControlStoreLifetime<K extends keyof ControlStore> {
   }
 
   /**
-   * Run one store operation. A rejection marks that store failed, except a refused invalid
-   * transition or invalid argument, which is the store validating its input rather than failing.
+   * Run one store operation. A rejection marks that store failed, unless the store refused its
+   * input; see `isStoreRefusal`.
    */
   async run<T>(
     operation: (store: RequestControlStore & Pick<ControlStore, K>) => Promise<T>
@@ -83,10 +90,7 @@ export class ControlStoreLifetime<K extends keyof ControlStore> {
     try {
       return await operation(store)
     } catch (error) {
-      const refused =
-        error instanceof E_MASQUERADE_INVALID_TRANSITION ||
-        error instanceof InvalidArgumentsException
-      if (!refused) this.markFailed(store)
+      if (!isStoreRefusal(error)) this.markFailed(store)
       throw error
     }
   }
