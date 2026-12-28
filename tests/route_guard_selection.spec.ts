@@ -76,6 +76,19 @@ test('route selection rejects mixed, ambiguous and unknown explicit guards', ({ 
   )
 })
 
+test('an unguarded route requires a primary raw guard', ({ assert }) => {
+  assert.throws(
+    () =>
+      selectRouteGuard({
+        route: undefined,
+        defaultGuard: 'unknown',
+        effectiveRawGuards: effective,
+        registeredRawGuards: ['web', 'api'],
+      }),
+    errors.E_MASQUERADE_GUARD_WIRING
+  )
+})
+
 test('empty auth options select the configured default in both forms', ({ assert }) => {
   for (const configured of [
     route([]),

@@ -40,6 +40,9 @@ test.group('masquerade HTTP boundary', () => {
     const mode = await masqueradeEdge.share(ctx)
     assert.equal(reads, 1)
     assert.deepEqual(shared?.masquerade, mode)
+    const renderField = shared?.masqueradeContextField
+    assert.isFunction(renderField)
+    assert.equal((renderField as () => string)(), contextField(mode))
     assert.equal(responseState.headers.get('cache-control'), 'private, no-store')
     assert.deepEqual(await masqueradeEdge.share(ctx), mode)
     assert.equal(reads, 1)
