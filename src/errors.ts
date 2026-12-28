@@ -1,7 +1,8 @@
 import { errors as authErrors } from '@adonisjs/auth'
 import { Exception, RuntimeException } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
-import type { PrunePhase, PruneResult } from './prune.ts'
+import type { PrunePhase } from './prune.ts'
+import type { PruneResult } from './types.ts'
 import type { StopPhase } from './stop_modes.ts'
 
 import type {

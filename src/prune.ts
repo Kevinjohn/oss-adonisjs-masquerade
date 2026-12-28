@@ -20,6 +20,8 @@ import type {
   AuditOutcomeCode,
   MasqueradeConfig,
   ModeRow,
+  PruneOptions,
+  PruneResult,
   RequestControlStore,
   TransitionEvent,
 } from './types.ts'
@@ -34,18 +36,6 @@ export interface PruneDependencies extends ObserverDependencies {
   clock?: () => Date
   /** Reuses the runtime's opened store instead of opening another. */
   openStore?: ControlStoreOpener
-}
-
-export interface PruneOptions {
-  batchSize?: number
-  now?: Date
-}
-
-export interface PruneResult {
-  expired: number
-  eventsDeleted: number
-  /** False when retention stopped at `MAX_RETENTION_BATCHES` full batches; run another pass. */
-  retentionDrained: boolean
 }
 
 export type PrunePhase =

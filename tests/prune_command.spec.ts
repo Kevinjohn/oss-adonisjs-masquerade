@@ -343,3 +343,91 @@ test.group('masquerade:prune Ace command', () => {
     assert.notInclude(output, 'Prune failed during')
   })
 })
+
+test.group('MasqueradeRuntime.prune', (group) => {
+  group.each.setup(() => {
+    const environment = process.env.NODE_ENV
+    process.env.NODE_ENV = 'test'
+    return () => {
+      if (environment === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = environment
+    }
+  })
+
+  /** An expired mode whose `started` event is past retention, in an application of its own. */
+  async function bootExpiredMode(cleanup: (callback: () => Promise<void>) => void) {
+    const f = fixture()
+    f.config.retention = { days: 1 }
+    await f.start(await f.create())
+    const app = createIgnitor(f.config).createApp('web')
+    await app.init()
+    await app.boot()
+    cleanup(() => app.terminate())
+    await bindBootedRuntime(app, f.config)
+    const emitted: unknown[] = []
+    const emitter = await app.container.make('emitter')
+    emitter.on('masquerade:expired', (event) => void emitted.push(event))
+    return { ...f, runtime: await app.container.make('masquerade.runtime'), emitted }
+  }
+
+  test('does what masquerade:prune does', async ({ assert, cleanup }) => {
+    const called = await bootExpiredMode(cleanup)
+    assert.deepEqual(await called.runtime.prune({ batchSize: 1 }), {
+      expired: 1,
+      eventsDeleted: 1,
+      retentionDrained: true,
+    })
+
+    const commanded = fixture()
+    commanded.config.retention = { days: 1 }
+    await commanded.start(await commanded.create())
+    const { output } = await captureAce(() =>
+      createIgnitor(commanded.config).ace().handle(['masquerade:prune', '--batch-size=1'])
+    )
+    assert.include(output, 'Expired 1 mode(s); deleted 1 event(s).')
+
+    for (const { store, owner } of [called, commanded]) {
+      const row = await store.read(owner)
+      assert.equal(row?.state, 'idle')
+      assert.deepEqual(
+        store.events.map(({ kind, outcomeCode, revision }) => [kind, outcomeCode, revision]),
+        [['expired', 'expired', row?.revision]]
+      )
+    }
+  })
+
+  test('uses the store and emitter of its own application', async ({ assert, cleanup }) => {
+    const first = await bootExpiredMode(cleanup)
+    const second = await bootExpiredMode(cleanup)
+    await first.runtime.prune()
+    assert.lengthOf(first.emitted, 1)
+    assert.lengthOf(second.emitted, 0)
+    const untouched = await second.store.read(second.owner)
+    assert.equal(untouched?.state, 'active')
+  })
+
+  test('rejects with the confirmed counts after a partial failure', async ({ assert, cleanup }) => {
+    const f = await bootExpiredMode(cleanup)
+    f.store.expiredBatch = async () => {
+      throw new Error('batch failed')
+    }
+    try {
+      await f.runtime.prune()
+      assert.fail('prune should reject')
+    } catch (error) {
+      if (!(error instanceof errors.E_MASQUERADE_PRUNE_PROGRESS)) throw error
+      assert.equal(error.phase, 'expired_batch')
+      assert.deepEqual(error.completed, { expired: 0, eventsDeleted: 1 })
+      assert.equal((error.cause as Error).message, 'batch failed')
+    }
+  })
+
+  test('refuses an invalid batch size before touching the store', async ({ assert, cleanup }) => {
+    const f = await bootExpiredMode(cleanup)
+    await assert.rejects(
+      () => f.runtime.prune({ batchSize: 0 }),
+      'Masquerade prune batch size must be an integer from 1 to 1000'
+    )
+    assert.lengthOf(f.store.events, 1)
+  })
+})

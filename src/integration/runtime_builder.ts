@@ -16,8 +16,10 @@ import { admitOnce } from '../request_admission.ts'
 import { checkActiveMode } from '../active_mode.ts'
 import { authenticateActorIdentity } from '../actor_identity.ts'
 import type { ControlStore, RequestAdmission } from '../types.ts'
-import type { MasqueradePermissions, NativeAuthority, OwnerKey } from '../types.ts'
+import type { MasqueradePermissions, NativeAuthority, OwnerKey, PruneOptions } from '../types.ts'
 import type { MasqueradeRoutesOptions, NativeRuntimeAdapter } from '../types.ts'
+import { pruneMasquerade } from '../prune.ts'
+import type { PruneDependencies } from '../prune.ts'
 import { MasqueradeRuntime } from './runtime.ts'
 import { guardRegistration } from './guard_registration.ts'
 import type { NativeGuardDriver } from './guard_registration.ts'
@@ -199,8 +201,16 @@ export async function createRuntime(
     }
     throw new E_MASQUERADE_GUARD_WIRING()
   }
-  const service = await createMasqueradeService(wiring.config, {
+  const dependencies: PruneDependencies = {
     environment: app.nodeEnvironment,
+    emitter: { emit: (name, event) => emitter.emit(name as TransitionName, event) },
+    logger: wiring.config.logger ?? debugLogger,
+    // Native emitter.emit dispatches listener rejection to its registered onError handler.
+    // A failed logger, missing handler or throwing handler reaches this safe diagnostic fallback.
+    observerErrorHandler: reportObserverError,
+  }
+  const service = await createMasqueradeService(wiring.config, {
+    ...dependencies,
     authenticateActor: (ctx) => {
       const selected = selectGuard(ctx)
       const adapter =
@@ -245,17 +255,14 @@ export async function createRuntime(
       }
       return adapter.authenticateActor(ctx)
     },
-    emitter: { emit: (name, event) => emitter.emit(name as TransitionName, event) },
-    logger: wiring.config.logger ?? debugLogger,
-    // Native emitter.emit dispatches listener rejection to its registered onError handler.
-    // A failed logger, missing handler or throwing handler reaches this safe diagnostic fallback.
-    observerErrorHandler: reportObserverError,
   })
   const wrapped = fakes ? fakes.wrap(service as InternalService) : (service as InternalService)
   const loader = wiring.barSource
     ? new BarSourceLoader(wiring.barSource, { cache: app.nodeEnvironment === 'production' })
     : undefined
-  return Object.freeze(new BootedMasqueradeRuntime(wrapped, wiring, selectGuard, loader))
+  return Object.freeze(
+    new BootedMasqueradeRuntime(wrapped, wiring, selectGuard, dependencies, loader)
+  )
 }
 
 type InternalService = MasqueradeRuntime['service'] & {
@@ -269,6 +276,7 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
   #internal: InternalService
   #selectGuard: MasqueradeRuntime['selectGuard']
   #rawAdapters: RuntimeConfiguration['rawAdapters']
+  #pruneDependencies: PruneDependencies
 
   declare readonly service: MasqueradeRuntime['service']
   declare readonly config: RuntimeConfiguration['config']
@@ -280,6 +288,7 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
     service: InternalService,
     wiring: RuntimeConfiguration,
     selectGuard: MasqueradeRuntime['selectGuard'],
+    pruneDependencies: PruneDependencies,
     loader?: BarSourceLoader
   ) {
     super()
@@ -290,6 +299,7 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
     this.#rawAdapters = wiring.rawAdapters
     this.#internal = service
     this.#selectGuard = selectGuard
+    this.#pruneDependencies = pruneDependencies
     if (loader) this[barSourceLoader] = loader
   }
 
@@ -307,6 +317,11 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
 
   actor(ctx: HttpContext) {
     return this.#internal[authenticateActorIdentity](ctx)
+  }
+
+  prune(options?: PruneOptions) {
+    const openStore: ControlStoreOpener = (required) => this[openedControlStore](required)
+    return pruneMasquerade(this.config, { ...this.#pruneDependencies, openStore }, options)
   }
 
   [hasMasqueradeRawAdapter](guard: string): boolean {

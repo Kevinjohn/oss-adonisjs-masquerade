@@ -566,6 +566,24 @@ export interface MasqueradeService<Request> {
    */
   resolveView(request: Request): Promise<ModeView>
 }
+/** Settings for one `MasqueradeRuntime.prune` pass. */
+export interface PruneOptions {
+  /** Maximum rows or events per batch, from 1 to 1000. Defaults to 100. */
+  batchSize?: number
+  /** The instant expiry and retention are measured from. Defaults to the current time. */
+  now?: Date
+}
+
+/** What one completed `MasqueradeRuntime.prune` pass did. */
+export interface PruneResult {
+  /** Expired modes this pass cleared to idle. */
+  expired: number
+  /** Retained audit events this pass deleted. */
+  eventsDeleted: number
+  /** False when retention stopped after 100 full batches; run another pass. */
+  retentionDrained: boolean
+}
+
 /** Runtime dependencies are ports, never serializable application configuration. */
 export interface ServiceDependencies<User, Request> {
   environment: string
