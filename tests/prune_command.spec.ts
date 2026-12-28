@@ -435,6 +435,22 @@ test.group('MasqueradeRuntime.prune', (group) => {
       eventsDeleted: 0,
       retentionDrained: true,
     })
+    // Nothing is due in a mode started now, until the pass is told it is two days later.
+    const live = fixture()
+    live.config.retention = { days: 1 }
+    live.state.now = Date.now()
+    await live.start(await live.create())
+    const app = createIgnitor(live.config).createApp('web')
+    await app.init()
+    await app.boot()
+    cleanup(() => app.terminate())
+    await bindBootedRuntime(app, live.config)
+    const runtime = await app.container.make('masquerade.runtime')
+    assert.deepInclude(await runtime.prune(), { expired: 0, eventsDeleted: 0 })
+    assert.deepInclude(await runtime.prune({ now: new Date(Date.now() + 2 * 86_400_000) }), {
+      expired: 1,
+      eventsDeleted: 1,
+    })
   })
 
   test('uses the opened store, emitter and logger of its own application', async ({
@@ -465,7 +481,76 @@ test.group('MasqueradeRuntime.prune', (group) => {
       assert.equal(error.phase, 'expired_batch')
       assert.deepEqual(error.completed, { expired: 0, eventsDeleted: 1 })
       assert.equal((error.cause as Error).message, 'batch failed')
+      assert.isFalse(error.indeterminate)
     }
+  })
+
+  test('reopens the store for the next pass after a store failure', async ({ assert, cleanup }) => {
+    const failures: ((store: ReturnType<typeof fixture>['store']) => void)[] = [
+      (store) => {
+        store.expiredBatch = async () => {
+          throw new Error('connection closed')
+        }
+      },
+      // The write reports an uncertain outcome instead of rejecting.
+      (store) => {
+        store.compareAndSet = async ({ event }) => ({
+          status: 'indeterminate',
+          transitionId: event.id,
+        })
+      },
+    ]
+    for (const breakStore of failures) {
+      const f = await bootExpiredMode(cleanup)
+      const { expiredBatch, compareAndSet } = f.store
+      breakStore(f.store)
+      await assert.rejects(() => f.runtime.prune(), errors.E_MASQUERADE_PRUNE_PROGRESS)
+      assert.lengthOf(f.opens, 1)
+      Object.assign(f.store, { expiredBatch, compareAndSet })
+      assert.deepInclude(await f.runtime.prune(), { expired: 1 })
+      assert.lengthOf(f.opens, 2)
+    }
+  })
+
+  test('keeps the store after a pass that only skipped a malformed row', async ({
+    assert,
+    cleanup,
+  }) => {
+    const f = await bootExpiredMode(cleanup)
+    const { read } = f.store
+    f.store.read = async () => {
+      throw new errors.E_MASQUERADE_INVALID_MODE_ROW()
+    }
+    await assert.rejects(() => f.runtime.prune(), errors.E_MASQUERADE_PRUNE_PROGRESS)
+    f.store.read = read
+    assert.deepInclude(await f.runtime.prune(), { expired: 1 })
+    assert.lengthOf(f.opens, 1)
+  })
+
+  test('finishes on the store it started with when a request reopens it', async ({
+    assert,
+    cleanup,
+  }) => {
+    const f = await bootExpiredMode(cleanup)
+    const deleting = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const { pruneEvents, read } = f.store
+    f.store.pruneEvents = async (input) => {
+      deleting.resolve()
+      await resume.promise
+      return Reflect.apply(pruneEvents, f.store, [input])
+    }
+    const pass = f.runtime.prune()
+    await deleting.promise
+    // A request fails meanwhile, which marks the store for reopening.
+    f.store.read = async () => {
+      throw new Error('connection closed')
+    }
+    await assert.rejects(() => f.runtime.activeMode(f.owner), 'Masquerade is unavailable')
+    f.store.read = read
+    resume.resolve()
+    assert.deepInclude(await pass, { expired: 1, eventsDeleted: 1 })
+    assert.lengthOf(f.opens, 1)
   })
 
   test('refuses an invalid batch size before touching the store', async ({ assert, cleanup }) => {

@@ -15,10 +15,10 @@ import { createMasqueradeService } from '../service.ts'
 import { admitOnce } from '../request_admission.ts'
 import { checkActiveMode } from '../active_mode.ts'
 import { authenticateActorIdentity } from '../actor_identity.ts'
-import type { ControlStore, RequestAdmission } from '../types.ts'
+import type { ControlStore, RequestAdmission, RequestControlStore } from '../types.ts'
 import type { MasqueradePermissions, NativeAuthority, OwnerKey, PruneOptions } from '../types.ts'
 import type { MasqueradeRoutesOptions, NativeRuntimeAdapter } from '../types.ts'
-import { pruneMasquerade } from '../prune.ts'
+import { isPruneStoreFailure, pruneMasquerade } from '../prune.ts'
 import type { PruneDependencies } from '../prune.ts'
 import { MasqueradeRuntime } from './runtime.ts'
 import { guardRegistration } from './guard_registration.ts'
@@ -30,7 +30,7 @@ import { mountControlRoutes } from '../http/control_routes.ts'
 import { barSourceLoader, hasMasqueradeRawAdapter, resolveBarOptions } from '../http/bar/inject.ts'
 import { BarSourceLoader, validateBarSource } from '../http/bar/source_loader.ts'
 import type { ResolvedBarSource } from '../http/bar/source_loader.ts'
-import { openedControlStore } from '../control_store_lifetime.ts'
+import { controlStoreFailed, openedControlStore } from '../control_store_lifetime.ts'
 import type { ControlStoreOpener } from '../control_store.ts'
 
 type TransitionName =
@@ -270,6 +270,7 @@ type InternalService = MasqueradeRuntime['service'] & {
   [checkActiveMode](owner: OwnerKey): Promise<boolean>
   [authenticateActorIdentity](ctx: HttpContext): Promise<{ id: string; incarnation: string }>
   [openedControlStore]: ControlStoreOpener
+  [controlStoreFailed](store: RequestControlStore): void
 }
 
 class BootedMasqueradeRuntime extends MasqueradeRuntime {
@@ -319,9 +320,20 @@ class BootedMasqueradeRuntime extends MasqueradeRuntime {
     return this.#internal[authenticateActorIdentity](ctx)
   }
 
-  prune(options?: PruneOptions) {
-    const openStore: ControlStoreOpener = (required) => this[openedControlStore](required)
-    return pruneMasquerade(this.config, { ...this.#pruneDependencies, openStore }, options)
+  async prune(options?: PruneOptions) {
+    let opened: RequestControlStore | undefined
+    // One store serves the whole pass; a failure is recorded for whatever comes next.
+    const openStore: ControlStoreOpener = async (required) => {
+      const store = await this[openedControlStore](required)
+      opened = store
+      return store
+    }
+    try {
+      return await pruneMasquerade(this.config, { ...this.#pruneDependencies, openStore }, options)
+    } catch (error) {
+      if (opened && isPruneStoreFailure(error)) this.#internal[controlStoreFailed](opened)
+      throw error
+    }
   }
 
   [hasMasqueradeRawAdapter](guard: string): boolean {

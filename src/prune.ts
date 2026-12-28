@@ -48,6 +48,18 @@ export type PrunePhase =
   | 'malformed_row'
   | 'unadvanceable_row'
 
+/** Phases that skip a row and finish the pass, so they say nothing about the store's health. */
+const SKIPPED_ROW_PHASES: readonly string[] = [
+  'malformed_candidate',
+  'malformed_row',
+  'unadvanceable_row',
+] satisfies PrunePhase[]
+
+/** Whether a pass stopped because a store operation failed or had an uncertain outcome. */
+export function isPruneStoreFailure(error: unknown): boolean {
+  return error instanceof E_MASQUERADE_PRUNE_PROGRESS && !SKIPPED_ROW_PHASES.includes(error.phase)
+}
+
 function resolveNow(options: PruneOptions, dependencies: PruneDependencies): Date {
   try {
     const value = options.now ?? (dependencies.clock ?? (() => new Date()))()

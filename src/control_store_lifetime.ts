@@ -1,10 +1,12 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { E_MASQUERADE_INVALID_TRANSITION } from './errors.ts'
-import { openControlStore, requireStoreCapabilities } from './control_store.ts'
+import { openControlStore } from './control_store.ts'
 import type { ControlStore, RequestControlStore } from './types.ts'
 
 /** Internal service method that lends the service's opened store to operator work. */
 export const openedControlStore = Symbol('openedControlStore')
+/** Internal service method that records a failure of the store lent to operator work. */
+export const controlStoreFailed = Symbol('controlStoreFailed')
 
 /** The shortest interval between two reopen attempts. */
 export const STORE_REOPEN_INTERVAL_MS = 1000
@@ -84,30 +86,13 @@ export class ControlStoreLifetime<K extends keyof ControlStore> {
       const refused =
         error instanceof E_MASQUERADE_INVALID_TRANSITION ||
         error instanceof InvalidArgumentsException
-      if (!refused && store === this.#store) this.#failed = true
+      if (!refused) this.markFailed(store)
       throw error
     }
   }
 
-  /**
-   * Lend the store to work that runs several operations, such as a prune pass. Each operation goes
-   * through `run`, so a failure in that work reopens the store for whatever comes next.
-   */
-  async lend<Lent extends keyof ControlStore>(
-    required: readonly Lent[]
-  ): Promise<RequestControlStore & Pick<ControlStore, Lent>> {
-    const lent = requireStoreCapabilities(await this.current(), required)
-    // The target is empty because a proxy must return a frozen store's own methods unchanged.
-    return new Proxy({} as typeof lent, {
-      get: (_target, name) => {
-        const member: unknown = Reflect.get(lent, name)
-        if (typeof member !== 'function') return member
-        return (...input: unknown[]) =>
-          this.run(async (store) => {
-            const operation = Reflect.get(store, name) as unknown as typeof member
-            return Reflect.apply(operation, store, input)
-          })
-      },
-    })
+  /** Record that `store` failed, so the next operation reopens it. A replaced store is ignored. */
+  markFailed(store: RequestControlStore): void {
+    if (store === this.#store) this.#failed = true
   }
 }
