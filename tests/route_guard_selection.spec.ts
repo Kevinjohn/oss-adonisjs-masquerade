@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { errors } from '../index.ts'
-import { selectRouteGuard } from '../src/integration/route_guard_selection.ts'
+import { selectRouteGuard } from './helpers/select_route_guard.ts'
 
 const route = (guards: string[]) => ({
   middleware: { all: () => [{ name: 'auth', args: [{ guards }] }] },
@@ -73,6 +73,19 @@ test('route selection rejects mixed, ambiguous and unknown explicit guards', ({ 
       registeredRawGuards: ['web', 'api'],
     }),
     { kind: 'ambiguous' }
+  )
+})
+
+test('an unguarded route requires a primary raw guard', ({ assert }) => {
+  assert.throws(
+    () =>
+      selectRouteGuard({
+        route: undefined,
+        defaultGuard: 'unknown',
+        effectiveRawGuards: effective,
+        registeredRawGuards: ['web', 'api'],
+      }),
+    errors.E_MASQUERADE_GUARD_WIRING
   )
 })
 

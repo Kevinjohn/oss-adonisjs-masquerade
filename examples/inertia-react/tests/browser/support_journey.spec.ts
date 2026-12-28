@@ -5,10 +5,7 @@ import User from '#models/user'
 import testUtils from '@adonisjs/core/services/test_utils'
 import limiter from '@adonisjs/limiter/services/main'
 import { resetDemoAccounts, seedDemoAccounts } from '#services/demo_accounts'
-import {
-  setMasqueradeStoreUnavailable,
-  setMasqueradeTestTime,
-} from '#services/masquerade_fixture_boundary'
+import { setMasqueradeStoreUnavailable } from '#services/masquerade_fixture_boundary'
 
 test.group('React support browser journey', (group) => {
   const base = () => `http://${process.env.HOST ?? '127.0.0.1'}:${process.env.PORT ?? '3371'}`
@@ -57,7 +54,6 @@ test.group('React support browser journey', (group) => {
   })
   group.each.teardown(async () => {
     setMasqueradeStoreUnavailable(false)
-    setMasqueradeTestTime(undefined)
     await limiter.clear(['memory'])
     await resetDemoAccounts()
   })
@@ -328,7 +324,6 @@ test.group('React support browser journey', (group) => {
       await page.waitForURL('**/support/customer')
       const deadline = Date.parse((await page.locator('time').getAttribute('datetime'))!)
       mock.timers.setTime(deadline)
-      setMasqueradeTestTime(deadline)
       await page.evaluate(() => {
         new MutationObserver(() => {
           if (document.documentElement.dataset.identityPending === 'true') {
@@ -368,7 +363,6 @@ test.group('React support browser journey', (group) => {
       await page.getByRole('link', { name: 'Check current status' }).click()
       await page.getByRole('button', { name: 'Stop support mode' }).waitFor()
     } finally {
-      setMasqueradeTestTime(undefined)
       setMasqueradeStoreUnavailable(false)
       mock.timers.reset()
     }

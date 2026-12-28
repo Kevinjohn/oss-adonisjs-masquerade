@@ -1,4 +1,3 @@
-import { E_MASQUERADE_GUARD_WIRING } from '../errors.ts'
 import { hasAuthMiddleware, routeGuards } from './route_guards.ts'
 import type { RouteGuardSelection } from '../types.ts'
 
@@ -21,13 +20,6 @@ type InvalidSelection = {
 type ClassifiedRouteGuard = {
   guards: readonly string[]
   selection: RouteGuardSelection | InvalidSelection
-}
-
-/** Resolve a route to one raw guard before authenticating or reading mode state. */
-export function selectRouteGuard(input: RouteGuardInput): RouteGuardSelection {
-  const { selection } = classifyRouteGuard(input)
-  if (selection.kind === 'invalid') throw new E_MASQUERADE_GUARD_WIRING()
-  return selection
 }
 
 /** Inspect the same selection used by runtime, with a reason when auth metadata is invalid. */

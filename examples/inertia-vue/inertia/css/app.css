@@ -210,11 +210,6 @@ input {
 :root[data-theme='dark'] .field__input[data-invalid='true'] {
   border-color: #e0685c;
 }
-.field__hint {
-  font-size: 12.5px;
-  color: var(--muted);
-  text-wrap: pretty;
-}
 .field__error {
   font-size: 12.5px;
   color: #c0392b;
@@ -461,20 +456,8 @@ input {
   font-size: 13.5px;
   white-space: nowrap;
 }
-.lrow__arrow {
-  margin-left: auto;
-  color: var(--subtle);
-  display: inline-flex;
-  transition:
-    transform 0.15s,
-    color 0.15s;
-}
 .lrow:hover {
   padding-left: 8px;
-}
-.lrow:hover .lrow__arrow {
-  color: var(--ink);
-  transform: translateX(3px);
 }
 
 /* stack pile of icons */
@@ -699,30 +682,6 @@ input {
   border: 1px solid var(--line-2);
   border-radius: var(--r-lg);
   padding: 28px;
-}
-.section + .section {
-  margin-top: 24px;
-  padding-top: 24px;
-  border-top: 1px solid var(--line);
-}
-.section__title {
-  font-size: 15px;
-  font-weight: 560;
-  letter-spacing: -0.01em;
-}
-.section__description {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 13.5px;
-  text-wrap: pretty;
-}
-.section__body {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-.section__header + .section__body {
-  margin-top: 18px;
 }
 .sidebar-layout {
   display: grid;

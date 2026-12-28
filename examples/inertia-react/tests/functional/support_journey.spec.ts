@@ -4,10 +4,7 @@ import User from '#models/user'
 import testUtils from '@adonisjs/core/services/test_utils'
 import limiter from '@adonisjs/limiter/services/main'
 import { cleanUsers, createUsers } from '#tests/helpers/users'
-import {
-  setMasqueradeStoreUnavailable,
-  setMasqueradeTestTime,
-} from '#services/masquerade_fixture_boundary'
+import { setMasqueradeStoreUnavailable } from '#services/masquerade_fixture_boundary'
 
 test.group('Inertia support journey', (group) => {
   function pageData(html: string): any {
@@ -21,7 +18,6 @@ test.group('Inertia support journey', (group) => {
   group.setup(() => testUtils.db().migrate())
   group.each.teardown(async () => {
     setMasqueradeStoreUnavailable(false)
-    setMasqueradeTestTime(undefined)
     await limiter.clear(['memory'])
     await cleanUsers()
   })
@@ -297,7 +293,6 @@ test.group('Inertia support journey', (group) => {
       started.assertStatus(200)
       const deadline = Date.parse(started.body().expiresAt)
       mock.timers.setTime(deadline)
-      setMasqueradeTestTime(deadline)
       const denied = await client
         .post('/support/customer/preference')
         .withCsrfToken()
@@ -306,7 +301,6 @@ test.group('Inertia support journey', (group) => {
       denied.assertStatus(409)
       await db.assertMissing('demo_preferences', { user_id: target.id })
     } finally {
-      setMasqueradeTestTime(undefined)
       mock.timers.reset()
     }
   })
