@@ -3,11 +3,11 @@ import { join } from 'node:path'
 
 export const kitReleaseUrl =
   'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.18.2/kevinjohn-adonisjs-account-kit-0.18.2.tgz'
-export const kitReleaseSha256 = 'ccb3d6ac97bf066a961afbccfb3c8876fa93e8ab6668878e0c60e9a38b5929ba'
+export const kitReleaseSha256 = 'eccd61131f95f8bc0273de91c6863ab6e2fe4a192876f429416992d9c864d773'
 export const admissionReleaseUrl =
   'https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.12.1/kevinjohn-adonisjs-account-admission-0.12.1.tgz'
 export const kitReleaseVersion = '0.18.2'
-export const kitSourceRevision = '93b1139736b781da7105973ae7770903d7c39081'
+export const kitSourceRevision = '4deb21c479db1ebfda636298443cd5f1203ee607'
 
 export async function overlay(sourceDir: string, destinationDir: string): Promise<void> {
   for (const entry of await readdir(sourceDir, { withFileTypes: true })) {

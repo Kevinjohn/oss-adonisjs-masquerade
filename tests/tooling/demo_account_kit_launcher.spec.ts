@@ -33,7 +33,7 @@ const overlaySource = path.join(repoRoot, 'examples/account_kit_demo')
 const wiringSource = path.join(helperSource, 'account_kit_host_wiring.ts')
 const kitUrl =
   'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.18.2/kevinjohn-adonisjs-account-kit-0.18.2.tgz'
-const kitSha = 'ccb3d6ac97bf066a961afbccfb3c8876fa93e8ab6668878e0c60e9a38b5929ba'
+const kitSha = 'eccd61131f95f8bc0273de91c6863ab6e2fe4a192876f429416992d9c864d773'
 const syntheticKit = Buffer.from('synthetic Account Kit release for isolated launcher tests\n')
 const syntheticSha = createHash('sha256').update(syntheticKit).digest('hex')
 const stopTimeoutMs = 8_000
