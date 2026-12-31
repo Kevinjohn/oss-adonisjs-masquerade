@@ -59,4 +59,4 @@ flowchart TD
     C -->|Authenticated| T["Return actor subject to the calling status, control or admission flow"]
 ```
 
-**Code references:** [Runtime validation and request authentication](../../src/integration/runtime_builder.ts#L71), [route selection](../../src/integration/route_guard_selection.ts#L27), [Kit session guard](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/2de2db24364ef5bbbd4acd5e842b28fece2358d6/src/auth/session_guard.ts#L52-L54).
+**Code references:** [Runtime validation and request authentication](../../src/integration/runtime_builder.ts#L71), [route selection](../../src/integration/route_guard_selection.ts#L27), [Kit session guard](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/4deb21c479db1ebfda636298443cd5f1203ee607/src/auth/session_guard.ts#L52-L54).
