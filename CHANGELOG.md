@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.15.2 - 2026-12-31
+
+- Use Account Kit `0.18.3` exactly when the optional integration is installed.
+- Document how to export, customise, and render the masquerade bar.
 - Keep bar exports inside the application and refuse to replace linked bar files.
 
 ## 0.15.1 - 2026-12-29
