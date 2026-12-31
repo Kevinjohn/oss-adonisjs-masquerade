@@ -1,7 +1,7 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { lstat, mkdir, open, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { DEFAULT_BAR_CSS, DEFAULT_BAR_HTML, DEFAULT_BAR_JS } from '../src/http/bar/default_bar.ts'
 
 const DEFAULT_DIR = 'resources/masquerade-bar'
@@ -14,6 +14,30 @@ const BAR_FILES = [
 
 function errorCode(error: unknown): string | undefined {
   return (error as NodeJS.ErrnoException | undefined)?.code
+}
+
+function relativeTarget(root: string, target: string): string {
+  const path = relative(root, target)
+  if (isAbsolute(path) || path === '..' || path.startsWith('../') || path.startsWith('..\\')) {
+    throw new InvalidArgumentsException('--dir must stay within the application root')
+  }
+  return path
+}
+
+/** Check the existing parent before recursive creation, including linked resource folders. */
+async function checkTarget(root: string, target: string): Promise<void> {
+  const physicalRoot = await realpath(root)
+  let parent = target
+  while (parent !== root) {
+    try {
+      const resolved = await realpath(parent)
+      relativeTarget(physicalRoot, resolved)
+      return
+    } catch (error) {
+      if (errorCode(error) !== 'ENOENT') throw error
+      parent = dirname(parent)
+    }
+  }
 }
 
 /** Copy the default masquerade bar HTML, CSS and JS into the host application for customisation. */
@@ -38,14 +62,8 @@ export default class EjectBarCommand extends BaseCommand {
 
     const appRoot = resolve(this.app.makePath())
     const targetDir = resolve(appRoot, rawDir)
-    const relativeDir = relative(appRoot, targetDir)
-    if (
-      isAbsolute(relativeDir) ||
-      relativeDir === '..' ||
-      relativeDir.startsWith('../') ||
-      relativeDir.startsWith('..\\')
-    )
-      throw new InvalidArgumentsException('--dir must stay within the application root')
+    const relativeDir = relativeTarget(appRoot, targetDir)
+    await checkTarget(appRoot, targetDir)
 
     try {
       const targetInfo = await stat(targetDir)
@@ -60,14 +78,16 @@ export default class EjectBarCommand extends BaseCommand {
     }
 
     const existing: string[] = []
-    if (!this.force) {
-      for (const file of BAR_FILES) {
-        try {
-          await stat(join(targetDir, file.name))
-          existing.push(file.name)
-        } catch (error) {
-          if (errorCode(error) !== 'ENOENT') throw error
+    for (const file of BAR_FILES) {
+      const destination = join(targetDir, file.name)
+      try {
+        const info = await lstat(destination)
+        if (info.isSymbolicLink()) {
+          throw new InvalidArgumentsException(`Refusing to overwrite linked file ${file.name}`)
         }
+        if (!this.force) existing.push(file.name)
+      } catch (error) {
+        if (errorCode(error) !== 'ENOENT') throw error
       }
     }
     if (existing.length > 0) {

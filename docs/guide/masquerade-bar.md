@@ -119,6 +119,9 @@ node ace masquerade:eject-bar
 node ace masquerade:eject-bar --dir=resources/my-masquerade-bar
 ```
 
+The destination must stay inside the application, including when a parent directory is a
+symbolic link. The command refuses to overwrite linked bar files even with `--force`.
+
 Then point `config/masquerade.ts` at that folder (or a single `.html` file):
 
 ```ts
