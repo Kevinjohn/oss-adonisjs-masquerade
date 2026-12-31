@@ -5,6 +5,7 @@
 ## 0.15.2 - 2026-12-31
 
 - Use Account Kit `0.18.3` exactly when the optional integration is installed.
+  Update the demo to use Account Admission `0.12.2`.
 - Document how to export, customise, and render the masquerade bar.
 - Keep bar exports inside the application and refuse to replace linked bar files.
 

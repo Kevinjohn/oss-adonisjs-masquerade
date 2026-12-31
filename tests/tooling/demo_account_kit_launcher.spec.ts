@@ -32,8 +32,8 @@ const nativeSource = path.join(repoRoot, 'examples/native-session')
 const overlaySource = path.join(repoRoot, 'examples/account_kit_demo')
 const wiringSource = path.join(helperSource, 'account_kit_host_wiring.ts')
 const kitUrl =
-  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.18.2/kevinjohn-adonisjs-account-kit-0.18.2.tgz'
-const kitSha = 'eccd61131f95f8bc0273de91c6863ab6e2fe4a192876f429416992d9c864d773'
+  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.18.3/kevinjohn-adonisjs-account-kit-0.18.3.tgz'
+const kitSha = '2ba4ae274a27ab060c4f75c169e6c1dd4bbb77e06ad24688d17dff7d3b3f4aed'
 const syntheticKit = Buffer.from('synthetic Account Kit release for isolated launcher tests\n')
 const syntheticSha = createHash('sha256').update(syntheticKit).digest('hex')
 const stopTimeoutMs = 8_000
@@ -888,7 +888,7 @@ test.group('Account Kit demo launcher', (group) => {
       ),
       1
     )
-    await writeFile(path.join(demo.stateRoot, 'account-kit-0.18.2.tgz'), 'tampered on relaunch')
+    await writeFile(path.join(demo.stateRoot, 'account-kit-0.18.3.tgz'), 'tampered on relaunch')
     const calls = await commandLog(demo)
     const callsBeforeTamper = calls.length
     const tamperedRelaunch = launch(demo, [], cleanup)
@@ -1020,7 +1020,7 @@ test.group('Account Kit demo launcher', (group) => {
     cleanup(() => cleanupFixture(tampered))
     await mkdir(tampered.stateRoot, { recursive: true })
     await writeFile(path.join(tampered.stateRoot, 'recipe.json'), JSON.stringify({ schema: 1 }))
-    await writeFile(path.join(tampered.stateRoot, 'account-kit-0.18.2.tgz'), 'tampered cache')
+    await writeFile(path.join(tampered.stateRoot, 'account-kit-0.18.3.tgz'), 'tampered cache')
     const first = launch(tampered, [], cleanup)
     const firstResult = await exitOf(first)
     assert.equal(firstResult.code, 1, firstResult.text)
@@ -1037,7 +1037,7 @@ test.group('Account Kit demo launcher', (group) => {
     await writeFile(path.join(unmodified.stateRoot, 'recipe.json'), JSON.stringify({ schema: 1 }))
     await copyFile(
       unmodified.releaseBytes,
-      path.join(unmodified.stateRoot, 'account-kit-0.18.2.tgz')
+      path.join(unmodified.stateRoot, 'account-kit-0.18.3.tgz')
     )
     const second = launch(unmodified, [], cleanup)
     const secondResult = await exitOf(second)

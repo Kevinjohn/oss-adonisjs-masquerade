@@ -2,12 +2,12 @@ import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export const kitReleaseUrl =
-  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.18.2/kevinjohn-adonisjs-account-kit-0.18.2.tgz'
-export const kitReleaseSha256 = 'eccd61131f95f8bc0273de91c6863ab6e2fe4a192876f429416992d9c864d773'
+  'https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.18.3/kevinjohn-adonisjs-account-kit-0.18.3.tgz'
+export const kitReleaseSha256 = '2ba4ae274a27ab060c4f75c169e6c1dd4bbb77e06ad24688d17dff7d3b3f4aed'
 export const admissionReleaseUrl =
-  'https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.12.1/kevinjohn-adonisjs-account-admission-0.12.1.tgz'
-export const kitReleaseVersion = '0.18.2'
-export const kitSourceRevision = '4deb21c479db1ebfda636298443cd5f1203ee607'
+  'https://github.com/Kevinjohn/oss-adonisjs-account-admission/releases/download/v0.12.2/kevinjohn-adonisjs-account-admission-0.12.2.tgz'
+export const kitReleaseVersion = '0.18.3'
+export const kitSourceRevision = '0c28269181f7e1981be49d55ff53f28a5317e27a'
 
 export async function overlay(sourceDir: string, destinationDir: string): Promise<void> {
   for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
