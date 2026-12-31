@@ -2,7 +2,7 @@ import { Kernel } from '@adonisjs/core/ace'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { IgnitorFactory } from '@adonisjs/core/factories'
 import { test } from '@japa/runner'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -106,6 +106,49 @@ test.group('masquerade:eject-bar Ace command', () => {
       assert.equal(await readFile(htmlPath, 'utf8'), '<div>original custom html</div>')
     } finally {
       await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('does not overwrite files through a linked resources directory', async ({ assert }) => {
+    const parent = await mkdtemp(join(tmpdir(), 'masquerade-eject-linked-'))
+    const dir = join(parent, 'application')
+    const shared = join(parent, 'shared-resources')
+    try {
+      await mkdir(dir)
+      await mkdir(join(shared, 'masquerade-bar'), { recursive: true })
+      for (const name of ['bar.html', 'bar.css', 'bar.js']) {
+        await writeFile(join(shared, 'masquerade-bar', name), `shared ${name}`, 'utf8')
+      }
+      await symlink(shared, join(dir, 'resources'), 'dir')
+
+      const result = await runEject(dir, ['--force'])
+
+      for (const name of ['bar.html', 'bar.css', 'bar.js']) {
+        assert.equal(await readFile(join(shared, 'masquerade-bar', name), 'utf8'), `shared ${name}`)
+      }
+      assert.equal(result.command.exitCode, 1)
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
+  })
+
+  test('refuses a linked bar file before replacing other files', async ({ assert }) => {
+    const parent = await mkdtemp(join(tmpdir(), 'masquerade-eject-linked-file-'))
+    const dir = join(parent, 'application')
+    const target = join(dir, 'resources/masquerade-bar')
+    const shared = join(parent, 'shared.css')
+    try {
+      await mkdir(target, { recursive: true })
+      await writeFile(shared, 'shared style')
+      await symlink(shared, join(target, 'bar.css'))
+
+      const { command } = await runEject(dir, ['--force'])
+      assert.equal(await readFile(shared, 'utf8'), 'shared style')
+      assert.equal(command.exitCode, 1)
+      assert.instanceOf(command.error, InvalidArgumentsException)
+      assert.deepEqual(await readdir(target), ['bar.css'])
+    } finally {
+      await rm(parent, { recursive: true, force: true })
     }
   })
 
