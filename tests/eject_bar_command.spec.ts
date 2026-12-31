@@ -132,6 +132,30 @@ test.group('masquerade:eject-bar Ace command', () => {
     }
   })
 
+  test('checks linked parents before creating a new folder and allows in-app targets', async ({
+    assert,
+  }) => {
+    const parent = await mkdtemp(join(tmpdir(), 'masquerade-eject-parents-'))
+    const app = join(parent, 'application')
+    try {
+      await mkdir(join(app, 'assets'), { recursive: true })
+      await symlink(parent, join(app, 'shared'), 'dir')
+      const outside = await runEject(app, ['--dir=shared/new-bar'])
+      assert.instanceOf(outside.command.error, InvalidArgumentsException)
+      assert.deepEqual(await readdir(parent), ['application'])
+
+      await symlink(join(app, 'assets'), join(app, 'resources'), 'dir')
+      const inside = await runEject(app)
+      assert.notEqual(inside.command.exitCode, 1)
+      assert.equal(
+        await readFile(join(app, 'assets/masquerade-bar/bar.html'), 'utf8'),
+        DEFAULT_BAR_HTML
+      )
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
+  })
+
   test('refuses a linked bar file before replacing other files', async ({ assert }) => {
     const parent = await mkdtemp(join(tmpdir(), 'masquerade-eject-linked-file-'))
     const dir = join(parent, 'application')

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep bar exports inside the application and refuse to replace linked bar files.
+
 ## 0.15.1 - 2026-12-29
 
 - Use Account Kit `0.18.2` exactly when the optional integration is installed. Update the
