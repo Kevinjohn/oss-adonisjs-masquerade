@@ -2,7 +2,7 @@
 
 The catalogue covers integrating Masquerade, using its HTTP controls and effective identity, hosting the Account Kit blocker, operating the control store, and testing an integration. Named example and host recipe journeys carry their own availability.
 
-Source baseline: [`c9ee064a135599b07d4541a353c8847bbfd994f1`](https://github.com/Kevinjohn/oss-adonisjs-masquerade/commit/c9ee064a135599b07d4541a353c8847bbfd994f1) (Masquerade 0.13.4 with optional Account Kit 0.17.4). All 29 stories carry forward from `a61febd7eb393aaf598ee604238ae1f75e3c3dfa`. Availability is source-reviewed. No application journey was run for this refresh.
+Source baseline: `27175a32b08db726ecd222f3295bc790d3ef336e` (Masquerade 0.15.1). The catalogue contains 30 stories: 29 carried forward and US-SETUP-05 added for the shipped bar customisation command and request integration. Availability is source-reviewed; no application journey was run for this refresh.
 
 ## Index
 
@@ -36,6 +36,7 @@ Source baseline: [`c9ee064a135599b07d4541a353c8847bbfd994f1`](https://github.com
 | [US-CONTEXT-03 — Recover a stale or restored browser workspace](submit-context-token/us-context-03-recover-browser-intent.md)                | Recover a stale or restored browser workspace         | Signed-in example operator                                            | Demo     |
 | [US-SETUP-03 — Register integration callbacks during provider boot](configure-masquerade/us-setup-03-register-integration-callbacks.md)      | Register integration callbacks during provider boot   | Application developer                                                 | Operator |
 | [US-SETUP-04 — Upgrade the pre-0.12 Lucid tables](configure-masquerade/us-setup-04-upgrade-lucid-tables.md)                                  | Upgrade the pre-0.12 Lucid tables                     | Application maintainer with migration access                          | Operator |
+| [US-SETUP-05 — Customise the active-mode bar](configure-masquerade/us-setup-05-customise-masquerade-bar.md)                                  | Customise the active-mode bar                         | Application developer                                                 | Operator |
 | [US-TESTING-03 — Override Masquerade service methods in a test](testing/us-testing-03-fake-masquerade.md)                                    | Override Masquerade service methods in a test         | Application test author in test environment with provider registered  | Current  |
 
 ## Catalogue records

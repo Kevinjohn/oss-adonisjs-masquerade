@@ -65,4 +65,4 @@ flowchart TD
     I -->|Yes| H
 ```
 
-**Code references:** [allowMutation and routeMarkers](../../src/integration/route_markers.ts), [MasqueradeContextMiddleware](../../src/http/context_middleware.ts), [route guard selection](../../src/integration/route_guard_selection.ts), [MasqueradeService[admitOnce]](../../src/service.ts#L745), [effective authentication flow](../view-effective-account/us-actor-02-view-effective-account.md#code-flow), [shared context flow](../submit-context-token/us-context-01-submit-context-token.md#code-flow).
+**Code references:** [allowMutation and routeMarkers](../../src/integration/route_markers.ts), [MasqueradeContextMiddleware](../../src/http/context_middleware.ts), [route guard selection](../../src/integration/route_guard_selection.ts), [MasqueradeService[admitOnce]](../../src/service.ts#L753), [effective authentication flow](../view-effective-account/us-actor-02-view-effective-account.md#code-flow), [shared context flow](../submit-context-token/us-context-01-submit-context-token.md#code-flow).

@@ -69,4 +69,4 @@ flowchart TD
 
 `resolve` returns the admitted context and preserves the cached rejection. `resolveView` alone may recover the cached idle projection after this request successfully invalidated or expired the mode; it does not retry admission or allow the original business request. Both methods propagate other failures. [Shared persistence handoff](../REFERENCE.md#configuration-and-persistence).
 
-**Code references:** [Admission and invalidation](../../src/service.ts#L745), [runtime admission](../../src/integration/runtime_builder.ts#L285), [authority stamp selector](../../src/native/stamp_from.ts), [owner-bound context token](../../src/context_token.ts), [scheduled expiry](../../src/prune.ts).
+**Code references:** [Admission and invalidation](../../src/service.ts#L753), [runtime admission](../../src/integration/runtime_builder.ts#L311), [authority stamp selector](../../src/native/stamp_from.ts), [owner-bound context token](../../src/context_token.ts), [scheduled expiry](../../src/prune.ts).
