@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.15.3 - 2027-01-01
+
+- Use Account Kit `0.19.0` exactly when the optional integration is installed.
+  Update the demo to use Account Admission `0.13.0`.
+
 ## 0.15.2 - 2026-12-31
 
 - Use Account Kit `0.18.3` exactly when the optional integration is installed.
