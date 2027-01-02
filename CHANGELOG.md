@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.15.4 - 2027-01-02
+
+- Use Account Kit `0.19.1` exactly when the optional integration is installed.
+  Update the demo to use Account Admission `0.13.1`.
+- Build and test with patched `minimatch` and `glob` releases. Applications never install them
+  through this package, and its published code is unchanged.
+
 ## 0.15.3 - 2027-01-01
 
 - Use Account Kit `0.19.0` exactly when the optional integration is installed.
